@@ -30,6 +30,17 @@ SLUS-21782:
   name: "Persona 4"
   region: "NTSC-U"
   compat: 6
+SLUS-21385:
+  name: "Cars"
+  region: "NTSC-U"
+  compat: 5
+`;
+const PS3_TITLES = `TITLES = https://www.gametdb.com (type: PS3 language: EN version: 1)
+BLUS30443 = Demon's Souls
+BCJS30022 = Demon's Souls
+BLUS30464 = Skate 3
+BLUS31000 = Persona 3
+NOTANID = ignored
 `;
 const SHAD_DB = {
   CUSA00900: {
@@ -104,6 +115,7 @@ function fakeFetch({
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
 } = {}) {
   const calls = [];
+  const urls = [];
   const wikidata = (url) => {
     const params = url.searchParams;
     if (params.get("list") === "search") {
@@ -119,7 +131,9 @@ function fakeFetch({
   const fetcher = async (url, init = {}) => {
     const { hostname, pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${hostname}`);
+    urls.push(url);
     if (hang) return new Promise(() => {});
+    if (hostname === "www.gametdb.com") return new Response(PS3_TITLES);
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
     if (pc) return pc;
@@ -156,6 +170,9 @@ function fakeFetch({
     return new Response("", { status: 404 }); // emulator wikis: no page
   };
   fetcher.calls = calls;
+  fetcher.urls = urls;
+  /** rpcs3.net requests that carry the search text (its name search), not a title id. */
+  fetcher.rpcs3NameSearches = () => urls.filter((u) => /rpcs3\.net/.test(u) && /[?&]g=(?![A-Z]{4}\d{5}(&|$))/.test(u));
   fetcher.to = (host) => calls.filter((call) => call.endsWith(` ${host}`)).length;
   return fetcher;
 }
@@ -270,8 +287,10 @@ test("with plain search off, the slot triggers only when every word is a title i
 
 test("with plain search on, names trigger the slot too", () => {
   slot.configure({});
-  for (const query of ["hollow knight", "skate 3", "BLUS30464"]) assert.equal(slot.trigger(query), true, query);
-  for (const query of ["", "a", "god of war ps2", "x".repeat(61), null]) {
+  for (const query of ["hollow knight", "skate 3", "BLUS30464", "god of war ps2", "bloodborne ps4"]) {
+    assert.equal(slot.trigger(query), true, query);
+  }
+  for (const query of ["", "a", "ps2", "x".repeat(61), null]) {
     assert.equal(slot.trigger(query), false, String(query));
   }
 });
@@ -672,17 +691,63 @@ const PERSONA_ON_STEAM = {
 test("plain search adds exact PlayStation matches as tabs", async () => {
   await setup({ steamApps: PERSONA_ON_STEAM, settings: { showDescription: "false" } });
   const { html } = await run("persona 3");
-  assert.deepEqual(tabLabels(html), ["Persona 3 (PC, 2024)", "Persona 3 (PS2)"]);
+  assert.deepEqual(tabLabels(html), ["Persona 3 (PC, 2024)", "Persona 3 (PS2)", "Persona 3 (PS3)"]);
   const ps2 = html.split('class="ps3-tab-panel"')[2] ?? "";
   assert.match(ps2, /SLUS-21621/);
   assert.doesNotMatch(ps2, /SLPM-66445/, "\"Persona 3 [Japan]\" is not the exact name");
   assertTranslatable(html);
 });
 
-test("plain search shows no PlayStation tab without a popular PC match", async () => {
+test("plain search without a PC match finds a console-only game by its exact name", async () => {
   const fetcher = await setup();
-  assert.deepEqual(await run("persona 3"), { title: "", html: "" });
-  assert.equal(fetcher.to("rpcs3.net"), 0, "PlayStation sources are not asked");
+  const { html } = await run("persona 3");
+  assert.equal(nameOf(html), "Persona 3", "PS2 card from the local PCSX2 database");
+  assert.deepEqual(fetcher.rpcs3NameSearches(), [], "the typed text never goes to rpcs3.net");
+  assert.deepEqual(await run("persona"), { title: "", html: "" }, "a partial name is not enough");
+});
+
+test("plain search finds PS3 games in the local GameTDB list, with no platform word", async () => {
+  const fetcher = await setup();
+  const { html } = await run("skate 3 game");
+  assert.equal(nameOf(html), "Skate 3", "card for the PS3 title id, compatibility asked by id");
+  assert.match(html, /<span class="ps3-id">BLUS30464<\/span>/);
+  // The fake rpcs3.net knows no Demon's Souls id, so no card: both releases are listed instead.
+  const list = (await run("demon's souls")).html;
+  assert.match(list, /BLUS30443/);
+  assert.match(list, /BCJS30022/);
+  assert.deepEqual(fetcher.rpcs3NameSearches(), [], "only title-id requests reach rpcs3.net");
+});
+
+test("a console-only name on several platforms gives one tab per platform", async () => {
+  await setup();
+  const { html } = await run("persona 3");
+  const tabs = [...html.matchAll(/class="ps3-tab-label"[^>]*>([^<]*)/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ["Persona 3 (PS2)", "Persona 3 (PS3)"]);
+});
+
+test("a PC match adds PS3 tabs from the local list too, not from rpcs3.net search", async () => {
+  const fetcher = await setup();
+  await run("skate 3 game");
+  assert.deepEqual(fetcher.rpcs3NameSearches(), []);
+});
+
+test("a short one-word console name needs a game word on plain searches", async () => {
+  await setup();
+  assert.deepEqual(await run("cars"), { title: "", html: "" }, "a common short word is not a game card");
+  assert.equal(nameOf((await run("cars game")).html), "Cars");
+  assert.equal(nameOf((await run("bloodborne")).html), "Bloodborne", "PS4-only game, long name");
+  assert.equal(nameOf((await run("skate 3")).html), "Skate 3", "two words: no game word needed");
+});
+
+test("a platform in a plain search works like !game for that platform", async () => {
+  const fetcher = await setup();
+  const { html } = await run("persona ps2");
+  assert.equal(nameOf(html), "Persona 3");
+  assert.doesNotMatch(html, /nameSearch\.empty/, "no 'nothing found' notice in the slot");
+  assert.deepEqual(await run("zzzz ps2"), { title: "", html: "" }, "nothing found: empty slot");
+  assert.equal(fetcher.to("rpcs3.net"), 0);
+  await run("skate ps3");
+  assert.ok(fetcher.to("rpcs3.net") >= 1, "ps3 in the query is an explicit ask");
 });
 
 /* ---------------------- PlayStation tabs as full cards --------------------- */

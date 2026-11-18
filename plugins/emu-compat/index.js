@@ -9,7 +9,7 @@ import { get as httpsGet } from "node:https";
 const PLUGIN_ID = "emu-compat";
 const I18N_NAMESPACE = `plugin-${PLUGIN_ID}`;
 // Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
-const USER_AGENT = "degoog-emu-compat/1.3 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+const USER_AGENT = "degoog-emu-compat/1.4 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -43,6 +43,8 @@ const INSECURE_TLS_HOSTS = new Set([SONY_PATCH_HOST]);
 const PCSX2_INDEX_URL =
   "https://raw.githubusercontent.com/PCSX2/pcsx2/master/bin/resources/GameIndex.yaml";
 const PCSX2_COMPAT_URL = "https://pcsx2.net/compatibility-list.html";
+/** "ID = Title" for every PS3 title (~400 KB, daily). Lets plain searches find PS3 games locally. */
+const PS3_TITLES_URL = "https://www.gametdb.com/ps3tdb.txt?LANG=EN";
 
 const SHAD_REPO_URL = "https://github.com/shadps4-compatibility/shadps4-game-compatibility";
 const SHAD_DB_URLS = [`${SHAD_REPO_URL}/releases/latest/download/compatibility_data.json`];
@@ -97,6 +99,13 @@ const PC_MIN_SIMILARITY = 0.7;
 const PC_PREFIX_SIMILARITY = 0.9;
 const PC_PREFIX_REVIEW_FACTOR = 3;
 const PC_OVERLAP_REVIEW_FACTOR = 8;
+/**
+ * Plain searches with no PC match look up PS2/PS4 by exact name in the local databases (no
+ * request per search). A one-word name shorter than this needs "game"/"oyunu" too, so "cars"
+ * or "up" do not open a game card; names of two or more words ("skate 3") do not.
+ */
+const CONSOLE_PLAIN_PLATFORMS = Object.freeze(["ps2", "ps3", "ps4"]);
+const CONSOLE_PLAIN_MIN_KEY = 8;
 const NON_GAME_PATTERN =
   /^(how\s|what\s(is|are|does|do)\s(a|an|the)?\s?(best\s)?(way|method|difference|meaning|purpose|reason)|why\s|where\s(can|do|is)|when\s(did|does|is|was)|can\si|should\si|how\sto|define\s|weather|recipe|price\sof|buy\s|download\s|install\s|code\s|error\s|fix\s|debug\s|www\.|https?:)/i;
 const GAME_QUERY_SUFFIX = /\s+(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
@@ -590,8 +599,12 @@ const _analyzeQuery = (query) => {
   const { hint, words } = _splitQuery(text);
   const targets = text.length >= 6 && text.length <= 100 ? _idTargets(words) : null;
   if (targets) return { kind: "ids", targets };
-  if (!settings.pcPlainSearch || hint || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERN.test(text)) {
-    return null;
+  if (!settings.pcPlainSearch || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERN.test(text)) return null;
+  if (hint) {
+    // "god of war ps2": the platform says it is a game search, like `!game god of war ps2`.
+    const title = _nameWords(words).join(" ").replace(GAME_QUERY_SUFFIX, "").trim();
+    const key = _normalizeName(title);
+    return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key } : null;
   }
   const withoutGameWord = text.replace(GAME_QUERY_SUFFIX, "").trim();
   const names = [
@@ -758,6 +771,22 @@ const ps2Db = _createRemoteDb({
 });
 
 const _lookupPs2 = async (id, fetcher) => (await ps2Db.load(fetcher)).get(id) ?? null;
+
+const _parsePs3Titles = (text) => {
+  const db = new Map();
+  for (const line of String(text ?? "").split(/\r?\n/)) {
+    const match = /^([A-Z]{4}\d{5})\s*=\s*(.+?)\s*$/.exec(line);
+    if (match && _identify(match[1])?.platform === "ps3") db.set(match[1], match[2]);
+  }
+  return db;
+};
+
+const ps3Db = _createRemoteDb({
+  name: "gametdb-ps3",
+  urls: [PS3_TITLES_URL],
+  parse: _parsePs3Titles,
+  empty: () => new Map(),
+});
 
 const _shadStatusRank = (status) =>
   Math.max(0, SHAD_STATUS_ORDER.indexOf(String(status ?? "").replace(/^status-/, "")));
@@ -1403,7 +1432,31 @@ const _searchPs3 = async (title, key, fetcher) => {
   return rows ?? [];
 };
 
+/**
+ * PS3 by name from the local GameTDB list, for plain searches: unlike rpcs3.net's search, the
+ * typed text never leaves the server. The compatibility status comes with the card (by title id).
+ */
+const _searchPs3Local = async (_title, key, fetcher) => {
+  const db = await ps3Db.load(fetcher);
+  const rows = [];
+  for (const [id, name] of db) {
+    if (!_normalizeName(name).includes(key)) continue;
+    rows.push({
+      id,
+      platform: "ps3",
+      name,
+      region: _regionOf("ps3", id),
+      tone: "unknown",
+      url: `https://rpcs3.net/compatibility?g=${encodeURIComponent(id)}`,
+      compatUrl: "",
+    });
+  }
+  return rows;
+};
+
 const NAME_SEARCHERS = Object.freeze({ ps2: _searchPs2, ps3: _searchPs3, ps4: _searchPs4 });
+/** Plain searches use only local data: PS2/PS4 already are, PS3 swaps rpcs3.net for GameTDB. */
+const PLAIN_SEARCHERS = Object.freeze({ ...NAME_SEARCHERS, ps3: _searchPs3Local });
 
 const _rankRows = (rows, key) => {
   const score = (row) => {
@@ -1422,8 +1475,8 @@ const _rankRows = (rows, key) => {
     .map(({ row }) => row);
 };
 
-const _searchTitles = async (platform, title, key, fetcher) => {
-  const rows = await NAME_SEARCHERS[platform](title, key, fetcher);
+const _searchTitles = async (platform, title, key, fetcher, { local = false } = {}) => {
+  const rows = await (local ? PLAIN_SEARCHERS : NAME_SEARCHERS)[platform](title, key, fetcher);
   return _rankRows(rows, key).slice(0, MAX_NAME_RESULTS);
 };
 
@@ -1727,15 +1780,16 @@ const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, pl
         language: settings.browserLanguage ? _steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve([]);
-  if (plain && !(await pcSearch).length) return "";
+  // A plain PC search shows nothing without a PC hit; console-only plain searches skip this.
+  if (plain && platforms.includes("pc") && !(await pcSearch).length) return "";
   const exact = _pcMatchKey(title);
   const psTabs = (
     await Promise.all(
       platforms
         .filter((platform) => platform !== "pc")
         .map((platform) =>
-          _searchTitles(platform, title, key, fetcher)
-            .then((rows) => (plain ? rows.filter((row) => _pcMatchKey(row.name) === exact) : rows))
+          _searchTitles(platform, title, key, fetcher, { local: Boolean(plain && !plain.hinted) })
+            .then((rows) => (plain && !plain.hinted ? rows.filter((row) => _pcMatchKey(row.name) === exact) : rows))
             .then(async (rows) =>
               rows.length
                 ? [{
@@ -1784,6 +1838,7 @@ async function _clearCaches() {
   caches.clear();
   inflight.clear();
   ps2Db.reset();
+  ps3Db.reset();
   shadDb.reset();
 }
 
@@ -1838,9 +1893,21 @@ export const slot = {
     }
     const minReviews = _pcMinReviews();
     const _firstMatch = async () => {
+      if (analysis.kind === "console") {
+        return _renderNameSearch(analysis, fetcher, context, { hinted: true });
+      }
       for (const name of analysis.names) {
         const plain = { minReviews, intent: name.intent };
         const html = await _renderNameSearch({ ...name, platforms: ALL_PLATFORMS }, fetcher, context, plain);
+        if (html) return html;
+      }
+      // No PC game: console-only games by exact name, from the local databases.
+      for (const name of analysis.names) {
+        // A lone short word ("cars", "up") needs a game word; "skate 3" is specific enough.
+        const oneWord = !/\s/.test(name.title.trim());
+        if (!name.intent && oneWord && name.key.length < CONSOLE_PLAIN_MIN_KEY) continue;
+        const plain = { minReviews, intent: name.intent };
+        const html = await _renderNameSearch({ ...name, platforms: CONSOLE_PLAIN_PLATFORMS }, fetcher, context, plain);
         if (html) return html;
       }
       return "";
@@ -1849,7 +1916,7 @@ export const slot = {
       const html = await _withTimeout(_firstMatch(), CARD_TIMEOUT_MS);
       return html ? { title: "", html } : EMPTY_RESULT;
     } catch (error) {
-      _debug(`plain search failed for "${analysis.names[0].title}":`, error);
+      _debug(`plain search failed for "${analysis.title ?? analysis.names[0].title}":`, error);
       return EMPTY_RESULT;
     }
   },
