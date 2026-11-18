@@ -90,6 +90,7 @@ function pcResponse(url, apps) {
       const descriptions = app.descriptions ?? {};
       return {
         appid,
+        type: app.type,
         // Steam localises names too ("ELDEN RING" stays, others do not); the card must not use it.
         name: language === "english" ? app.name : `${app.name} [${language}]`,
         basic_info: { short_description: descriptions[language] ?? descriptions.english ?? "" },
@@ -444,6 +445,22 @@ test("pcMatchKey strips marks and edition suffixes", () => {
   assert.equal(pcMatchKey("DARK SOULS™: REMASTERED"), "darksouls");
   assert.equal(pcMatchKey("The Witcher 3: Wild Hunt – Game of the Year Edition"), "thewitcher3wildhunt");
   assert.equal(pcMatchKey("Portal 2"), "portal2");
+  assert.equal(pcMatchKey("Kentucky Route Zero: PC Edition"), "kentuckyroutezero");
+  assert.equal(pcMatchKey("METRO 2033 Redux"), "metro2033");
+  assert.equal(pcMatchKey("Disco Elysium - The Final Cut"), "discoelysium");
+  assert.equal(pcMatchKey("Final Cut"), "finalcut", "a name is not a suffix");
+});
+
+test("searchPc leaves out soundtracks, DLC and demos", async () => {
+  const app = (name, type) => ({ name, type, reviews: 5000, year: 2017, deck: 3, tagids: [], platforms: {} });
+  const fetcher = await setup({ steamApps: { 1: app("Okami HD", 0), 2: app("Okami Original Soundtrack Vol. 1", 11), 3: app("Okami Demo", 1), 4: app("Okami DLC", 4) } });
+  const games = await _internals.searchPc("okami", "okami", fetcher, {});
+  assert.deepEqual(games.map((game) => game.name), ["Okami HD"]);
+});
+
+test("a patch title loses Sony's '(Patch Ver.x)' tag", () => {
+  const xml = PATCH_XML.replace("Skate 3 DLC", "TOKYO JUNGLE(Patch Ver.1.02)");
+  assert.equal(_internals.parseLookup("BLUS30464", xml).name, "TOKYO JUNGLE");
 });
 
 test("searchPc strict keeps exact, popular matches", async () => {

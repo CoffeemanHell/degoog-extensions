@@ -701,7 +701,9 @@ const _parseLookup = (id, xml) => {
 
   const latest = _parsePackages(xml).at(-1);
   if (!latest?.version || !latest.size) return null;
-  return { id, name: latest.title || _parseXmlTitle(xml) || id, version: latest.version };
+  // Sony names some patches "TOKYO JUNGLE(Patch Ver.1.02)"; the card wants the game's name.
+  const name = (latest.title || _parseXmlTitle(xml)).replace(/\s*\(Patch Ver[^)]*\)\s*$/i, "");
+  return { id, name: name || id, version: latest.version };
 };
 
 const _lookupPs3 = (id, fetcher) =>
@@ -855,7 +857,7 @@ const _fetchRpcs3Compatibility = (id, fetcher) =>
 
 const STEAM_API_URL = "https://api.steampowered.com";
 const PC_EDITION_SUFFIX =
-  /[\s:–-]+(?:(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold)\s+Edition|Remastered|Remaster|GOTY)\b.*$/i;
+  /[\s:–-]+(?:(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold|PC)\s+Edition|Remastered|Remaster|Redux|(?:The\s+)?Final\s+Cut|Director'?s\s+Cut|GOTY)\b.*$/i;
 
 const _pcMatchKey = (name) =>
   _normalizeName(String(name ?? "").replace(/[™®©]/g, "").replace(PC_EDITION_SUFFIX, ""));
@@ -939,7 +941,8 @@ const _steamItems = async (appids, fetcher, language = "english") => {
     _steamTagNames(fetcher),
   ]);
   return (items ?? [])
-    .filter((item) => Number.isInteger(item?.appid) && item.name)
+    // Steam item type 0 is a game; 1 demo, 4 DLC, 11 soundtrack would only crowd the tabs.
+    .filter((item) => Number.isInteger(item?.appid) && item.name && (item.type ?? 0) === 0)
     .map((item) => {
       const released = Number(item.release?.steam_release_date);
       const platforms = item.platforms ?? {};
@@ -1146,9 +1149,10 @@ const _loadWikipediaSummary = async (title, hint, fetcher, language = "en") => {
   for (const candidate of await _searchWikipediaTitles(title, hint, fetcher)) {
     const summary = await _getWikipediaSummary(candidate, fetcher);
     if (!summary) continue;
-    const isGame = /video game|PlayStation/i.test(summary.extract);
-    if (isGame || !found) found = { candidate, summary };
-    if (isGame) break;
+    // Only a game article: the first hit for an odd title can be e.g. "List of Nintendo DS games".
+    if (!/video game|PlayStation/i.test(summary.extract)) continue;
+    found = { candidate, summary };
+    break;
   }
   if (!found || language === "en") return found?.summary ?? null;
   try {
