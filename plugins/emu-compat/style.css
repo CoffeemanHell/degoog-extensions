@@ -55,6 +55,12 @@
   text-transform: none;
 }
 
+.ps3-id--year {
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+}
+
 /* .ps3-card prefix: degoog's `.degoog-panel--slot-body a` (primary blue) would win otherwise. */
 .ps3-card .ps3-name,
 .ps3-card .ps3-name:visited {
@@ -259,15 +265,16 @@
   color: var(--text-snippet, var(--text-secondary));
 }
 
-.ps3-more {
+/* Scoped: degoog's .degoog-panel--slot-body a { color: var(--primary) } beats a bare class. */
+.ps3-card .ps3-more {
   align-self: flex-start;
   font-size: 0.875rem;
   color: var(--text-secondary);
   text-decoration: none;
 }
 
-.ps3-more:hover,
-.ps3-more:focus-visible {
+.ps3-card .ps3-more:hover,
+.ps3-card .ps3-more:focus-visible {
   color: var(--text-primary);
   text-decoration: underline;
 }
@@ -338,7 +345,21 @@
 .ps3-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  align-items: center;
+  align-self: stretch;
+  justify-content: flex-end;
+  gap: 0.25rem 0.75rem;
+}
+
+.ps3-card .ps3-store {
+  display: inline-flex;
+  color: var(--text-secondary);
+  border-radius: 4px;
+}
+
+.ps3-card .ps3-store:hover,
+.ps3-card .ps3-store:focus-visible {
+  color: var(--text-primary);
 }
 
 /* Several matches: tabs without JavaScript (hidden radios + :checked, see renderTabs) */

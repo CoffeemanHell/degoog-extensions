@@ -1600,6 +1600,18 @@ const _coverImg = (url) =>
 const _externalLink = (url, labelHtml) =>
   `<a class="ps3-more" href="${_escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${labelHtml} ${EXTERNAL_ICON}</a>`;
 
+/** Store logos from Simple Icons (CC0, simpleicons.org); drawn in the text colour. */
+const STORE_ICONS = Object.freeze({
+  steam: "M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z",
+  gog: "M7.15 15.24H4.36a.4.4 0 0 0-.4.4v2c0 .21.18.4.4.4h2.8v1.32h-3.5c-.56 0-1.02-.46-1.02-1.03v-3.39c0-.56.46-1.02 1.03-1.02h3.48v1.32zM8.16 11.54c0 .58-.47 1.05-1.05 1.05H2.63v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4H4.39a.4.4 0 0 0-.41.4v2.02c0 .23.18.4.4.4H6v1.35H3.68c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04H7.1c.58 0 1.05.47 1.05 1.04v5.86zM21.36 19.36h-1.32v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.42c0-.56.46-1.02 1.03-1.02h5.61v5.44zM21.37 11.54c0 .58-.47 1.05-1.05 1.05h-4.48v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4h-2.03a.4.4 0 0 0-.4.4v2.02c0 .23.18.4.4.4h1.62v1.35H16.9c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04h3.43c.58 0 1.05.47 1.05 1.04v5.86zM13.72 4.64h-3.44c-.58 0-1.04.47-1.04 1.04v3.44c0 .58.46 1.04 1.04 1.04h3.44c.57 0 1.04-.46 1.04-1.04V5.68c0-.57-.47-1.04-1.04-1.04m-.3 1.75v2.02a.4.4 0 0 1-.4.4h-2.03a.4.4 0 0 1-.4-.4V6.4c0-.22.17-.4.4-.4H13c.23 0 .4.18.4.4zM12.63 13.92H9.24c-.57 0-1.03.46-1.03 1.02v3.39c0 .57.46 1.03 1.03 1.03h3.39c.57 0 1.03-.46 1.03-1.03v-3.39c0-.56-.46-1.02-1.03-1.02m-.3 1.72v2a.4.4 0 0 1-.4.4v-.01H9.94a.4.4 0 0 1-.4-.4v-1.99c0-.22.18-.4.4-.4h2c.22 0 .4.18.4.4zM23.49 1.1a1.74 1.74 0 0 0-1.24-.52H1.75A1.74 1.74 0 0 0 0 2.33v19.34a1.74 1.74 0 0 0 1.75 1.75h20.5A1.74 1.74 0 0 0 24 21.67V2.33c0-.48-.2-.92-.51-1.24m0 20.58a1.23 1.23 0 0 1-1.24 1.24H1.75A1.23 1.23 0 0 1 .5 21.67V2.33a1.23 1.23 0 0 1 1.24-1.24h20.5a1.24 1.24 0 0 1 1.24 1.24v19.34z",
+});
+
+/** Icon-only store link; the store's name stays as the accessible name and the hover tooltip. */
+const _storeLink = (url, store, labelKey) =>
+  `<a class="ps3-store ps3-store--${store}" href="${_escapeHtml(url)}" target="_blank" rel="noopener noreferrer"` +
+  ` title="${_t(labelKey)}" aria-label="${_t(labelKey)}">` +
+  `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${STORE_ICONS[store]}"/></svg></a>`;
+
 const DECK_STATUS = Object.freeze({ 0: "unknown", 1: "unsupported", 2: "playable", 3: "verified" });
 
 const DECK_ICON_SHAPES = Object.freeze({
@@ -1654,6 +1666,8 @@ const _renderPcCard = async (game, fetcher, context) => {
 
   return _renderTemplate({
     id: _escapeHtml(game.year),
+    // A year, not a title id: same font as "PC" beside it.
+    idClass: " ps3-id--year",
     name: _escapeHtml(game.name),
     url: _escapeHtml(steamUrl),
     platform: _t("platform.pc"),
@@ -1667,8 +1681,8 @@ const _renderPcCard = async (game, fetcher, context) => {
         ? `<p class="ps3-description">${_escapeHtml(game.description)}</p>`
         : "",
     linkBlock:
-      `<div class="ps3-links">${_externalLink(steamUrl, _t("viewSteam"))}` +
-      `${gog ? _externalLink(gog, _t("viewGog")) : ""}</div>`,
+      `<div class="ps3-links">${_storeLink(steamUrl, "steam", "viewSteam")}` +
+      `${gog ? _storeLink(gog, "gog", "viewGog") : ""}</div>`,
   });
 };
 

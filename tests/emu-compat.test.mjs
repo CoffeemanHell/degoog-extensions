@@ -513,6 +513,9 @@ test("!game hollow knight pc renders tabs for PC matches", async () => {
   assert.match(panel, /labels\.steamDeck/);
   assert.match(panel, /href="https:\/\/www\.gog\.com\/en\/game\/hollow_knight"/);
   assert.match(panel, /href="https:\/\/store\.steampowered\.com\/app\/367520\/"/);
+  // Store links are logos; the name stays as accessible name and tooltip
+  assert.match(panel, /class="ps3-store ps3-store--steam"[^>]*aria-label="\{\{ t:plugin-emu-compat\.viewSteam \}\}"><svg[^>]*aria-hidden="true"/);
+  assert.match(panel, /class="ps3-store ps3-store--gog"[^>]*title="\{\{ t:plugin-emu-compat\.viewGog \}\}"/);
   assertTranslatable(html);
   assert.doesNotMatch(html, /<script/i);
   assert.doesNotMatch(html, /\son\w+=/i);
