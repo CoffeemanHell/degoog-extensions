@@ -478,9 +478,13 @@
 @container (max-width: 440px) {
   .ps3-head { display: flow-root; }
   .ps3-main { display: block; }
-  .ps3-cover { float: left; width: 72px; height: 102px; margin: 0 0.75rem 0.3rem 0; }
+  .ps3-cover { float: left; width: 60px; height: 85px; margin: 0 0.75rem 0.3rem 0; }
   .ps3-card .ps3-name { display: block; font-size: 1.15rem; margin: 0.2rem 0 0.35rem; }
-  /* Inline rows (not a flex container) so they can wrap around the float. */
-  .ps3-details { display: block; }
-  .ps3-detail { display: inline-flex; margin: 0 1.25rem 0.25rem 0; }
+  /* Only the title beside the cover; rows below it at full width, all starting at the same edge. */
+  .ps3-details { display: block; clear: both; padding-top: 0.5rem; }
+  /* Label and value run as one line of text; a long value wraps to the row's start, not a column. */
+  .ps3-detail { display: block; margin: 0 0 0.3rem; line-height: 1.35; }
+  .ps3-label, .ps3-value { display: inline; }
+  .ps3-label { margin-right: 0.4rem; }
+  .ps3-value { font-size: 0.9rem; overflow-wrap: normal; }
 }
