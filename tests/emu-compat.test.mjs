@@ -99,8 +99,23 @@ function pcResponse(url, apps) {
 }
 
 /** A fetch that answers for every upstream the plugin talks to and records each request. */
-function fakeFetch({ rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false } = {}) {
+function fakeFetch({
+  rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false,
+  wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
+} = {}) {
   const calls = [];
+  const wikidata = (url) => {
+    const params = url.searchParams;
+    if (params.get("list") === "search") {
+      const ok = wikidataSitelinks && /haswbstatement:P31=Q7889 haswbstatement:P400=Q10683 /.test(params.get("srsearch"));
+      return json({ query: { search: ok ? [{ title: "Q1653694" }] : [] } });
+    }
+    const wanted = (params.get("sitefilter") ?? "").split("|");
+    const sitelinks = Object.fromEntries(
+      Object.entries(wikidataSitelinks ?? {}).filter(([site]) => wanted.includes(site)).map(([site, title]) => [site, { site, title }]),
+    );
+    return json({ entities: { Q1653694: { id: "Q1653694", sitelinks } } });
+  };
   const fetcher = async (url, init = {}) => {
     const { hostname, pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${hostname}`);
@@ -123,6 +138,7 @@ function fakeFetch({ rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steam
         ? json({ data: sgdbGames })
         : json({ data: [{ url: "https://cdn2.steamgriddb.com/grid/cover.png" }] });
     }
+    if (hostname === "www.wikidata.org") return wikidataSitelinks ? wikidata(new URL(url)) : new Response("", { status: 404 });
     if (hostname === "en.wikipedia.org") {
       const params = new URL(url).searchParams;
       // Only the Turkish Wikipedia has a translation of the article.
@@ -731,6 +747,26 @@ test("PS description falls back to English, and stays English with browserLangua
   ({ html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" }));
   assert.equal(description(html), "Skate 3 is a skateboarding video game.");
   assert.equal(fetcher.to("tr.wikipedia.org"), 0);
+});
+
+test("PS description via Wikidata goes straight to the visitor's page, no text search", async () => {
+  const fetcher = await setup({ wikidataSitelinks: { enwiki: "Skate 3", trwiki: "Skate 3 (oyun)" } });
+  const { html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" });
+  assert.equal(description(html), "Skate 3, bir kaykay video oyunudur.");
+  assert.equal(fetcher.to("en.wikipedia.org"), 0, "neither the English search nor langlinks are needed");
+});
+
+test("Wikidata game without a page in the visitor's language uses its English page", async () => {
+  const fetcher = await setup({ wikidataSitelinks: { enwiki: "Skate 3" } });
+  const { html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" });
+  assert.equal(description(html), "Skate 3 is a skateboarding video game.");
+  assert.equal(fetcher.to("tr.wikipedia.org"), 0);
+});
+
+test("Wikidata game with no Wikipedia page at all falls back to the text search", async () => {
+  await setup({ wikidataSitelinks: {} });
+  const { html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" });
+  assert.equal(description(html), "Skate 3, bir kaykay video oyunudur.", "old search + langlinks path");
 });
 
 test("browserLanguage off renders the plugin's own text in English", async () => {

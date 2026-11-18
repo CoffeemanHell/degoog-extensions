@@ -55,7 +55,9 @@
   text-transform: none;
 }
 
-.ps3-name {
+/* .ps3-card prefix: degoog's `.degoog-panel--slot-body a` (primary blue) would win otherwise. */
+.ps3-card .ps3-name,
+.ps3-card .ps3-name:visited {
   font-size: 1.4rem;
   font-weight: 600;
   line-height: 1.25;
@@ -445,7 +447,19 @@
   outline-offset: -2px;
 }
 
-@media (max-width: 480px) {
-  .ps3-name { font-size: 1.15rem; }
-  .ps3-cover { width: 90px; height: 128px; }
+/*
+ * Narrow card (sidebar slot or phone): a floated small cover; the title and detail rows flow
+ * beside it, then use the full width once it ends. A container query, because the sidebar is
+ * narrow even on a wide screen.
+ */
+.ps3-card { container-type: inline-size; }
+
+@container (max-width: 440px) {
+  .ps3-head { display: flow-root; }
+  .ps3-main { display: block; }
+  .ps3-cover { float: left; width: 72px; height: 102px; margin: 0 0.75rem 0.3rem 0; }
+  .ps3-card .ps3-name { display: block; font-size: 1.15rem; margin: 0.2rem 0 0.35rem; }
+  /* Inline rows (not a flex container) so they can wrap around the float. */
+  .ps3-details { display: block; }
+  .ps3-detail { display: inline-flex; margin: 0 1.25rem 0.25rem 0; }
 }

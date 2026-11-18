@@ -8,7 +8,8 @@ import { get as httpsGet } from "node:https";
 
 const PLUGIN_ID = "emu-compat";
 const I18N_NAMESPACE = `plugin-${PLUGIN_ID}`;
-const USER_AGENT = "degoog-emu-compat";
+// Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
+const USER_AGENT = "degoog-emu-compat/1.3 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -1061,7 +1062,57 @@ const _wikiTranslationTitle = async (title, language, fetcher) => {
   return translated ? String(translated) : null;
 };
 
+const WIKIDATA_URL = "https://www.wikidata.org";
+/** Wikidata items of the platforms (P400) behind each wiki hint. */
+const WIKIDATA_PLATFORMS = Object.freeze({ PS2: "Q10680", PS3: "Q10683", PS4: "Q5014725" });
+
+/**
+ * Language-independent lookup: Wikidata items that are video games (P31=Q7889) on the card's
+ * platform (P400) and match the title, then their `<language>wiki` page (English as fallback).
+ * Returns null when Wikidata has no such game with a page, so the text search below still runs.
+ */
+const _wikidataGameSummary = async (title, hint, fetcher, language) => {
+  const platform = WIKIDATA_PLATFORMS[hint];
+  if (!platform) return null;
+  try {
+    const search = new URLSearchParams({
+      action: "query",
+      list: "search",
+      srsearch: `haswbstatement:P31=Q7889 haswbstatement:P400=${platform} ${title}`,
+      srlimit: "3",
+      format: "json",
+    });
+    const ids = ((await _getJson(`${WIKIDATA_URL}/w/api.php?${search}`, { fetcher }))?.query?.search ?? [])
+      .map((hit) => hit?.title)
+      .filter((id) => /^Q\d+$/.test(id ?? ""));
+    if (!ids.length) return null;
+    const sites = [...new Set([`${language}wiki`, "enwiki"])];
+    const links = new URLSearchParams({
+      action: "wbgetentities",
+      ids: ids.join("|"),
+      props: "sitelinks",
+      sitefilter: sites.join("|"),
+      format: "json",
+    });
+    const entities = (await _getJson(`${WIKIDATA_URL}/w/api.php?${links}`, { fetcher }))?.entities ?? {};
+    // The best-ranked game that has a page in some wanted language decides; no mixing of games.
+    const id = ids.find((qid) => sites.some((site) => entities[qid]?.sitelinks?.[site]?.title));
+    const page = (site) => entities[id]?.sitelinks?.[site]?.title;
+    if (!id) return null;
+    if (language !== "en" && page(`${language}wiki`)) {
+      const local = await _getWikipediaSummary(page(`${language}wiki`), fetcher, language);
+      if (local) return local;
+    }
+    return page("enwiki") ? await _getWikipediaSummary(page("enwiki"), fetcher, "en") : null;
+  } catch (error) {
+    _debug(`wikidata lookup failed for "${title}":`, error);
+    return null;
+  }
+};
+
 const _loadWikipediaSummary = async (title, hint, fetcher, language = "en") => {
+  const viaWikidata = await _wikidataGameSummary(title, hint, fetcher, language);
+  if (viaWikidata) return viaWikidata;
   let found = null;
   for (const candidate of await _searchWikipediaTitles(title, hint, fetcher)) {
     const summary = await _getWikipediaSummary(candidate, fetcher);
