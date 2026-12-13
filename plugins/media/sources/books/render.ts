@@ -15,7 +15,7 @@ export const bookLabel = (doc: Doc) =>
 
 type Book = { doc: Doc; description: string; coverUrl: string; isbn: string | null; more?: string; facts?: Facts };
 
-// Same card as a film: "BOOK · year · pages · genres", title, author, then ISBN and editions.
+// Same card as a film: "year · pages · genres", title, author, then ISBN and editions.
 export function renderCard({ doc, description, coverUrl, isbn, more = "", facts = NO_FACTS }: Book, ctx: Ctx): string {
   const pages = doc.number_of_pages_median ? `${doc.number_of_pages_median} ${t("labels.pages")}` : "";
   // Open Library subjects are an English mixed bag; only shown when Wikidata has no genre.
@@ -23,7 +23,7 @@ export function renderCard({ doc, description, coverUrl, isbn, more = "", facts 
   const isbnLine = [label("isbn", isbn ?? doc.isbn?.find((i) => i.length === 13) ?? doc.isbn?.[0]), label("editions", doc.edition_count)];
   return card({
     poster: coverUrl && typeof ctx?.signProxyUrl === "function" ? ctx.signProxyUrl(coverUrl) : "",
-    meta: ["Book", esc(facts.year || doc.first_publish_year), pages, esc(genres)],
+    meta: [esc(facts.year || doc.first_publish_year), pages, esc(genres)],
     title: doc.title,
     href: `${API}${doc.key}`,
     lines: [

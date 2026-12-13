@@ -88,6 +88,7 @@ test("a film based on a novel gets the book as a second tab", async () => {
   const book = html.indexOf(">The Silence of the Lambs (Book, 1988)</label>");
   assert.ok(film >= 0 && book > film, "film tab first, book tab next");
   assert.match(html, /Thomas Harris/);
+  assert.doesNotMatch(html, /media-meta">(?:Movie|TV Series|Book) /, "the tab label already names the type");
   assertNoInlineScript(html);
   // Tabs work without JavaScript: one radio per tab, first checked, each label points at its radio.
   const radios = [...html.matchAll(/<input type="radio" class="media-tab-input" name="([^"]+)" id="([^"]+)"( checked)?>/g)];

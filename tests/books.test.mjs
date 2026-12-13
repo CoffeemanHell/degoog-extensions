@@ -113,8 +113,8 @@ test("books.tabs returns a book tab with ref", async () => {
   assert.deepEqual(tabs[0].ref, { type: "book", id: "/works/OL1W" });
   assert.equal(tabs[0].label, "Nineteen Eighty-Four (Book, 1949)");
   assert.match(tabs[0].html, /openlibrary\.org\/works/);
-  // Same layout as a film card: shared media-* classes, a "Book · year" line, the author as a labelled line.
-  assert.match(tabs[0].html, /<div class="media-hero"><div class="media-hero-text"><div class="media-meta">Book · 1949 · 328 \{\{ t:plugin-media\.labels\.pages \}\}<\/div>/);
+  // Same layout as a film card: shared media-* classes, a "year · pages" line (the tab already says Book), the author as a labelled line.
+  assert.match(tabs[0].html, /<div class="media-hero"><div class="media-hero-text"><div class="media-meta">1949 · 328 \{\{ t:plugin-media\.labels\.pages \}\}<\/div>/);
   assert.match(tabs[0].html, /<h3 class="media-title">Nineteen Eighty-Four<\/h3>/);
   assert.match(tabs[0].html, /<div class="media-line"><span class="media-label">\{\{ t:plugin-media\.labels\.author \}\}<\/span> George Orwell<\/div>/);
   assert.doesNotMatch(tabs[0].html, /ol-|&#123;/, "no old classes, no escaped translation tag");
