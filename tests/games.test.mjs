@@ -1255,3 +1255,15 @@ test("a slow Steam miss, a stalled GOG and a slow wiki still give the console ca
   });
   assert.equal(nameOf((await run("persona 3")).html), "Persona 3");
 });
+
+test("a slow Steam match and a stalled RPCS3 keep the PC card and the PS3 card", { timeout: 15000 }, async () => {
+  await setup({
+    steamApps: { 1: pcApp("Skate 3", 5000, 2010) },
+    stalled: ["rpcs3.net"],
+    delays: { "store.steampowered.com": 4000 },
+    settings: { showDescription: "false" },
+  });
+  const { html } = await run("skate 3");
+  assert.deepEqual(tabLabels(html), ["Skate 3 (PC, 2010)", "Skate 3 (PS3)"]);
+  assert.deepEqual(compatLines(html), [], "no RPCS3 line without its answer");
+});

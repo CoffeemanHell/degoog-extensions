@@ -12,7 +12,7 @@ const MAX_NAME_RESULTS = 8;
 export type ConsolePlatform = {
   wikiHint: string;
   adoptArtworkTitle: boolean;
-  resolve(id: string, fetcher: Fetch | null): Promise<ConsoleCard | null>;
+  resolve(id: string, fetcher: Fetch | null, until?: number): Promise<ConsoleCard | null>;
   compat?(name: string, fetcher: Fetch | null): Promise<NamedCompat | null>;
 };
 

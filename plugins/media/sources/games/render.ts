@@ -3,7 +3,7 @@ import { PLATFORMS, searchTitles } from "./consoles/index.ts";
 import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { normalizeName } from "./util/url.ts";
-import { withTimeout } from "./util/http.ts";
+import { optional, withTimeout } from "./util/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
@@ -28,10 +28,6 @@ export type GameTab = { label: string; panel: string };
 
 /** When a search must be done: the slot's card deadline, less a margin for rendering. */
 export const searchDeadline = () => Date.now() + CARD_TIMEOUT_MS - 500;
-
-/** Waits for an optional lookup only until the deadline; a late one is dropped, never the card. */
-const optional = <T>(task: Promise<T> | T, until: number): Promise<T | null> =>
-  withTimeout(Promise.resolve(task), Math.max(0, until - Date.now())).catch(() => null);
 
 /** Tab labels: "Mario Kart Wii (Wii)". */
 const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
@@ -203,7 +199,8 @@ const renderTarget = async (
   { region = false, until = searchDeadline() } = {},
 ): Promise<GameTab | null> => {
   try {
-    const game = await PLATFORMS[key].resolve(id, fetcher);
+    // A card that cannot be resolved in time is dropped; the other tabs of the search stay.
+    const game = await optional(PLATFORMS[key].resolve(id, fetcher, until), until);
     if (!game) return null;
     // A PS2-shaped serial can resolve to a PS1 game: describe it as one.
     const platform = PLATFORMS[game.platform];
