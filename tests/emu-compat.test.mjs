@@ -486,6 +486,18 @@ test("searchPc loose lists name matches", async () => {
   assert.equal(games[1].year, "", "no release date, no year");
 });
 
+test("searchPc matches a multi-word query to the name after the colon", async () => {
+  const app = (name, reviews) => ({ name, type: 0, reviews, year: 2016, deck: 3, tagids: [], platforms: {} });
+  const fetcher = await setup({ steamApps: {
+    489830: app("The Elder Scrolls V: Skyrim Special Edition", 200000),
+    582160: app("Assassin's Creed: Origins", 150000),
+  } });
+  const plain = { minReviews: 1000 };
+  const names = async (q, key) => (await _internals.searchPc(q, key, fetcher, { plain })).map((game) => game.name);
+  assert.deepEqual(await names("skyrim special edition", "skyrim"), ["The Elder Scrolls V: Skyrim Special Edition"]);
+  assert.deepEqual(await names("origins", "origins"), [], "a lone word is too vague for a subtitle match");
+});
+
 test("protonTier and gogUrl", async () => {
   const fetcher = await setup();
   assert.equal(await _internals.protonTier(999, fetcher), "gold");

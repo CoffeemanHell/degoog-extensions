@@ -996,7 +996,13 @@ const _pcSimilarity = (query, name) => {
   if (!q.length || !t.length) return 0;
   const _startsWith = (words, prefix) => prefix.every((word, i) => words[i] === word);
   if (_startsWith(t, q) || _startsWith(q, t)) return PC_PREFIX_SIMILARITY;
-  return q.filter((word) => t.includes(word)).length / Math.max(q.length, t.length);
+  const overlap = q.filter((word) => t.includes(word)).length / Math.max(q.length, t.length);
+  // "skyrim special edition" → "The Elder Scrolls V: Skyrim Special Edition". Counts as a loose match
+  // (needs PC_OVERLAP_REVIEW_FACTOR × reviews), and only for several words: a lone "origins" is too vague.
+  const subtitle = String(name).split(":").at(-1);
+  const subtitleMatch =
+    subtitle !== String(name) && /\s/.test(String(query).trim()) && _pcMatchKey(query) === _pcMatchKey(subtitle);
+  return subtitleMatch ? Math.max(overlap, PC_MIN_SIMILARITY) : overlap;
 };
 
 const _isConfidentPcMatch = (similarity, reviews, { minReviews, intent }) =>
