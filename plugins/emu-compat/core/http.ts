@@ -1,0 +1,80 @@
+import { USER_AGENT } from "../state.ts";
+import type { Fetch } from "../types.ts";
+
+const HTTP_TIMEOUT_MS = 5 * 1000;
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
+
+export type HttpResponse = { status: number; ok: boolean; text: string };
+
+export type HttpOptions = {
+  fetcher?: Fetch | null;
+  method?: string;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  maxBytes?: number;
+};
+
+const readResponse = async (response: Response, maxBytes: number, headOnly = false): Promise<HttpResponse> => {
+  if (!response) throw new Error("empty response");
+  if (headOnly) {
+    await response.body?.cancel?.().catch(() => {});
+    const status = Number(response.status) || 0;
+    return { status, ok: status >= 200 && status < 300, text: "" };
+  }
+  const declared = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`response too large (${declared} bytes)`);
+  }
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength > maxBytes) throw new Error(`response too large (${buffer.byteLength} bytes)`);
+  const status = Number(response.status) || 0;
+  return {
+    status,
+    ok: typeof response.ok === "boolean" ? response.ok : status >= 200 && status < 300,
+    text: new TextDecoder().decode(buffer),
+  };
+};
+
+export const httpGet = async (url: string, options: HttpOptions = {}) => {
+  const {
+    fetcher,
+    method = "GET",
+    headers = {},
+    timeoutMs = HTTP_TIMEOUT_MS,
+    maxBytes = MAX_BODY_BYTES,
+  } = options;
+  const requestHeaders = { "User-Agent": USER_AGENT, ...headers };
+  const send: Fetch = typeof fetcher === "function" ? fetcher : (input, init) => globalThis.fetch(input, init);
+  return withTimeout(
+    (async () =>
+      readResponse(
+        await send(url, {
+          method,
+          headers: requestHeaders,
+          signal: AbortSignal.timeout(timeoutMs),
+        }),
+        maxBytes,
+        method === "HEAD",
+      ))(),
+    timeoutMs,
+  );
+};
+
+export const getJson = async (url: string, options: HttpOptions = {}): Promise<any> => {
+  const response = await httpGet(url, {
+    ...options,
+    headers: { Accept: "application/json", ...options.headers },
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+  return JSON.parse(response.text);
+};

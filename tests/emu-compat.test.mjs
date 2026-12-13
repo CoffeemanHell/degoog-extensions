@@ -9,8 +9,21 @@ const read = (url) => readFile(url, "utf8");
 const manifest = JSON.parse(await read(new URL("package.json", root)));
 const template = await read(new URL("template.html", pluginUrl));
 const locale = JSON.parse(await read(new URL("locales/en.json", pluginUrl)));
-const mod = await import(new URL("index.js", pluginUrl).href);
-const { slot, _internals } = mod;
+const mod = await import(new URL("index.ts", pluginUrl).href);
+const { slot } = mod;
+const at = (path) => import(new URL(path, pluginUrl).href);
+const _internals = {
+  ...(await at("query.ts")),
+  ...(await at("consoles/ps2.ts")),
+  ...(await at("consoles/ps4.ts")),
+  ...(await at("consoles/common.ts")),
+  ...(await at("core/cache.ts")),
+  ...(await at("pc/steam.ts")),
+  ...(await at("pc/proton.ts")),
+  ...(await at("pc/gog.ts")),
+  ...(await at("wiki.ts")),
+  ...(await at("render.ts")),
+};
 
 /* ------------------------------- fixtures -------------------------------- */
 
@@ -239,7 +252,8 @@ test("store manifest lists the plugin", async () => {
   assert.ok(entry);
   assert.equal(entry.type, "slot");
   assert.match(entry.version, /^\d+\.\d+\.\d+$/);
-  await read(new URL(`${entry.path}/index.js`, root));
+  await assert.rejects(read(new URL(`${entry.path}/index.js`, root)), "index.js would load before index.ts");
+  await read(new URL(`${entry.path}/index.ts`, root));
 });
 
 test("every locale has the same keys as en.json", async () => {

@@ -1,0 +1,128 @@
+import { normalizeName } from "./core/html.ts";
+import { DEFAULT_SETTINGS, state } from "./state.ts";
+import type { Console, Platform, Target } from "./types.ts";
+
+const PS3_PREFIXES = new Set([
+  "BLES", "BLUS", "BCES", "BCUS", "BLJM", "BLAS", "BLKS", "BCJS", "BCAS",
+  "NPEB", "NPUB", "NPJB", "NPAB", "NPHB", "NPMB", "NPRB", "NPEG", "NPUG",
+]);
+
+const PS2_PREFIXES = new Set([
+  "ALCH", "CPCS", "FVGK", "GUST", "GWS", "PAPX", "PBGP", "PBPX", "PCPX", "PDPX", "PSXC",
+  "PUPX", "SCAJ", "SCCS", "SCED", "SCES", "SCKA", "SCPM", "SCPN", "SCPS", "SCUS", "SLAJ",
+  "SLED", "SLES", "SLKA", "SLPM", "SLPS", "SLUF", "SLUS", "SRPM", "TCES", "TCPS", "TLES",
+]);
+
+const PS4_PREFIXES = new Set(["CUSA"]);
+
+const ID_RULES: { platform: Console; prefixes: Set<string>; pattern: RegExp; join(p: string, n: string): string }[] = [
+  { platform: "ps2", prefixes: PS2_PREFIXES, pattern: /^([A-Z]{3,4})-?(\d{4,5})$/, join: (p: string, n: string) => `${p}-${n}` },
+  { platform: "ps4", prefixes: PS4_PREFIXES, pattern: /^([A-Z]{4})-?(\d{5})$/, join: (p: string, n: string) => `${p}${n}` },
+  { platform: "ps3", prefixes: PS3_PREFIXES, pattern: /^([A-Z]{4})-?(\d{5})$/, join: (p: string, n: string) => `${p}${n}` },
+];
+
+const MAX_TARGETS = 4;
+
+const NAME_MIN_LENGTH = 2;
+
+const PC_QUERY_MAX_LENGTH = 60;
+
+/**
+ * Plain searches with no PC match look up PS2/PS4 by exact name in the local databases (no
+ * request per search). A one-word name shorter than this needs "game"/"oyunu" too, so "cars"
+ * or "up" do not open a game card; names of two or more words ("skate 3") do not.
+ */
+export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps2", "ps3", "ps4"]);
+
+export const CONSOLE_PLAIN_MIN_KEY = 8;
+
+// Questions and tasks, not game names. Several small patterns instead of one huge alternation.
+const NON_GAME_PATTERNS = [
+  /^what\s(?:is|are|does|do)\s(?:a|an|the)?\s?(?:best\s)?(?:way|method|difference|meaning|purpose|reason)/i,
+  /^(?:how|why|define|buy|download|install|code|error|fix|debug)\s/i,
+  /^(?:where\s(?:can|do|is)|when\s(?:did|does|is|was)|(?:can|should)\si|price\sof)/i,
+  /^(?:weather|recipe|www\.|https?:)/i,
+];
+
+const GAME_QUERY_SUFFIX = /\s+(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
+
+const PLATFORM_KEYWORD = /\b(?:ps|playstation)\s?([234])\b/gi;
+
+const QUERY_NOISE_WORDS = new Set([
+  "patch", "patches", "update", "updates", "id", "ids", "serial", "title", "compat", "compatibility",
+]);
+
+export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps2", "ps3", "ps4"]);
+
+export type Name = { title: string; key: string; intent: boolean };
+
+export type Analysis =
+  | { kind: "ids"; targets: Target[] }
+  | { kind: "console"; platforms: Platform[]; title: string; key: string }
+  | { kind: "pc"; names: Name[] };
+
+export const identify = (query: unknown): Target | null => {
+  if (typeof query !== "string") return null;
+  const text = query.trim().toUpperCase();
+  if (text.length < 6 || text.length > 16) return null;
+  for (const rule of ID_RULES) {
+    const match = rule.pattern.exec(text);
+    if (match && rule.prefixes.has(match[1])) {
+      return { platform: rule.platform, id: rule.join(match[1], match[2]) };
+    }
+  }
+  return null;
+};
+
+const splitQuery = (text: string) => {
+  let hint: Console | null = null;
+  const stripped = text.replace(PLATFORM_KEYWORD, (_, digit: string) => {
+    hint ??= `ps${digit}` as Console;
+    return " ";
+  });
+  return { hint, words: stripped.split(/[\s,;]+/).filter(Boolean) };
+};
+
+const isNoise = (word: string) => QUERY_NOISE_WORDS.has(word.toLowerCase());
+
+const idTargets = (words: string[]) => {
+  const ids = words.filter((word) => !isNoise(word)).map(identify);
+  return ids.length && ids.every((id) => id !== null) ? uniqueTargets(ids as Target[]) : null;
+};
+
+const nameWords = (words: string[]) => {
+  let end = words.length;
+  while (end > 1 && isNoise(words[end - 1])) end -= 1;
+  return words.slice(0, end);
+};
+
+const uniqueTargets = (targets: Target[]) =>
+  [...new Map(targets.map((target) => [target.id, target])).values()].slice(0, MAX_TARGETS);
+
+export const analyzeQuery = (query: unknown): Analysis | null => {
+  if (typeof query !== "string") return null;
+  const text = query.trim();
+  const { hint, words } = splitQuery(text);
+  const targets = text.length >= 6 && text.length <= 100 ? idTargets(words) : null;
+  if (targets) return { kind: "ids", targets };
+  if (!state.settings.pcPlainSearch || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERNS.some((re) => re.test(text))) return null;
+  if (hint) {
+    // "god of war ps2": the platform says it is a game search.
+    const title = nameWords(words).join(" ").replace(GAME_QUERY_SUFFIX, "").trim();
+    const key = normalizeName(title);
+    return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key } : null;
+  }
+  const withoutGameWord = text.replace(GAME_QUERY_SUFFIX, "").trim();
+  const names: Name[] = [
+    { title: text, intent: false },
+    ...(withoutGameWord === text ? [] : [{ title: withoutGameWord, intent: true }]),
+  ]
+    .map((name) => ({ ...name, key: normalizeName(name.title) }))
+    .filter(({ key }) => key.length >= NAME_MIN_LENGTH);
+  return names.length ? { kind: "pc", names } : null;
+};
+
+export const pcMinReviews = () => {
+  const value = Number.parseInt(state.settings.pcMinReviews, 10);
+  return Number.isInteger(value) && value >= 0 ? value : Number(DEFAULT_SETTINGS.pcMinReviews);
+};
