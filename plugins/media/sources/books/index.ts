@@ -1,4 +1,4 @@
-import { similarity } from "../../core/match.ts";
+import { similarity, words } from "../../core/match.ts";
 import type { Ctx, InitCtx, Query, Source, Tab } from "../../core/types.ts";
 import { debug, setupEnv } from "./env.ts";
 import {
@@ -73,7 +73,17 @@ export const books: Source = {
   fallback: true,
   wants: (q: Query) => q.isbn !== null || q.bookTitle !== null,
   async tabs(q: Query, ctx: Ctx) {
-    const found = await lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null);
+    // "The Jungle Book" is a title, not "the jungle" + book: the whole query wins when a book has exactly that name.
+    const typed = q.raw.trim().toLocaleLowerCase("tr");
+    const titleEndsInBook = typed.endsWith(" book") && typed.slice(0, -5).trimEnd() === q.bookTitle;
+    const [whole, part] = await Promise.all([
+      titleEndsInBook ? lookup(q.raw.trim(), ctx, true) : null,
+      lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null),
+    ]);
+    // Same words in the same order: "The Book Jungle" is not "The Jungle Book".
+    const exact = whole && words(q.raw).join(" ") === words(whole.doc.title).join(" ") ? whole : null;
+    if (exact) return [toTab(exact, 1)];
+    const found = part;
     if (!found) return [];
     return [toTab(found, q.isbn ? 1 : similarity(q.bookTitle ?? "", found.doc.title, BOOK_WEIGHTS))];
   },

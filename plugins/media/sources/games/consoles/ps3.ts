@@ -1,10 +1,10 @@
 import { indexed, regionOf, toTone } from "./common.ts";
 import { cached } from "../util/cache.ts";
 import { normalizeName } from "../util/url.ts";
-import { getJson } from "../util/http.ts";
+import { getJson, optional } from "../util/http.ts";
 import { createRemoteDb } from "../util/remote-db.ts";
 import { identify } from "../query.ts";
-import { TTL, state } from "../state.ts";
+import { CARD_TIMEOUT_MS, TTL, state } from "../state.ts";
 import type { ConsoleCard, Fetch, Row } from "../types.ts";
 import { wikiSlug } from "../wiki.ts";
 
@@ -46,10 +46,11 @@ const fetchRpcs3Compatibility = (id: string, fetcher: Fetch | null) =>
     TTL.rpcs3,
   );
 
-export const resolvePs3Card = async (id: string, fetcher: Fetch | null): Promise<ConsoleCard | null> => {
+export const resolvePs3Card = async (id: string, fetcher: Fetch | null, until = Date.now() + CARD_TIMEOUT_MS): Promise<ConsoleCard | null> => {
   const [titles, compat] = await Promise.all([
     ps3Db.load(fetcher),
-    state.settings.showCompatibility ? fetchRpcs3Compatibility(id, fetcher) : null,
+    // A late RPCS3 answer only costs the compatibility line: the card comes from the GameTDB list.
+    state.settings.showCompatibility ? optional(fetchRpcs3Compatibility(id, fetcher), until - 250) : null,
   ]);
   const listed = titles.get(id);
   if (!listed && !compat) return null;

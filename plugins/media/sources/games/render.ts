@@ -3,8 +3,8 @@ import { PLATFORMS, searchTitles } from "./consoles/index.ts";
 import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { normalizeName } from "./util/url.ts";
-import { withTimeout } from "./util/http.ts";
-import { gogUrl } from "./pc/gog.ts";
+import { optional, withTimeout } from "./util/http.ts";
+import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
@@ -25,6 +25,14 @@ export const t = (key: string) => {
 };
 
 export type GameTab = { label: string; panel: string };
+
+/** When a search must be done: the slot's card deadline, less a margin for rendering. */
+export const searchDeadline = () => Date.now() + CARD_TIMEOUT_MS - 500;
+
+/** Tab labels: "Mario Kart Wii (Wii)". */
+const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
+  ps1: "PS1", ps2: "PS2", ps3: "PS3", ps4: "PS4", gc: "GameCube", wii: "Wii", wiiu: "Wii U", ds: "DS", "3ds": "3DS", switch: "Switch",
+});
 
 const line = (labelKey: string, valueHtml: string) =>
   `<div class="media-line">${labelled(t("labels." + labelKey), valueHtml)}</div>`;
@@ -54,10 +62,10 @@ export const bestRow = (rows: Row[]) => {
   }, rows[0]);
 };
 
-const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context?: Ctx) => {
+const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const topName = normalizeName(rows[0].name);
   const best = bestRow(rows.filter((row) => normalizeName(row.name) === topName));
-  const tab = await withTimeout(renderTarget({ platform, id: best.id }, fetcher, context), CARD_TIMEOUT_MS).catch(() => null);
+  const tab = await withTimeout(renderTarget({ platform, id: best.id }, fetcher, context, { until }), CARD_TIMEOUT_MS).catch(() => null);
   return tab?.panel ?? "";
 };
 
@@ -110,12 +118,12 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
   return `${linux} ${os("macOS", platforms.mac)} ${os("Windows", platforms.windows)}`;
 };
 
-const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) => {
+const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
   const [artwork, proton, gog] = await Promise.all([
-    state.settings.showCover ? resolveSteamArtwork(game.appid, fetcher) : null,
-    state.settings.showDetails && !game.platforms.linux ? protonTier(game.appid, fetcher) : null,
-    gogUrl(game.name, fetcher),
+    state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
+    state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
+    optional(gogUrl(game.name, fetcher), until),
   ]);
 
   const details = state.settings.showDetails;
@@ -132,10 +140,10 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) 
   });
 };
 
-const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context?: Ctx): Promise<GameTab[]> => {
+const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | undefined, until: number): Promise<GameTab[]> => {
   const panels = await Promise.all(
     games.map((game) =>
-      withTimeout(renderPcCard(game, fetcher, context), CARD_TIMEOUT_MS).catch((error) => {
+      withTimeout(renderPcCard(game, fetcher, context, until), CARD_TIMEOUT_MS).catch((error) => {
         debug(`could not render PC game ${game.appid}:`, error);
         return "";
       }),
@@ -144,6 +152,25 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context?: Ctx): Pr
   return games
     .map((game, i) => ({ label: game.year ? `${game.name} (PC, ${game.year})` : `${game.name} (PC)`, panel: panels[i] }))
     .filter((tab) => tab.panel);
+};
+
+/** A PC game Steam does not sell (often an older one), from GOG. */
+const gogTab = (game: GogGame, context?: Ctx): GameTab => ({
+  label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
+  panel: card({
+    poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
+    meta: [t("platform.pc"), esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""],
+    title: game.title,
+    href: game.url,
+    lines: [],
+    plot: "",
+    body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
+  }),
+});
+
+const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
+  const game = await gogGame(title, fetcher).catch(() => null);
+  return game && (plain.intent || game.reviews >= GOG_MIN_REVIEWS) ? game : null;
 };
 
 type CardExtras = { wiki: Wiki | null; emuWiki: string | null; coverUrl: string; region: boolean };
@@ -156,7 +183,8 @@ const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
     meta: [t(`platform.${game.platform}`), region ? renderRegion(game.region) : "", `<span class="media-game-id">${esc(game.id)}</span>`],
     title: game.name,
     href: links.page,
-    lines: state.settings.showDetails && game.compat ? [line(game.compat.labelKey, compatBadge(game.compat))] : [],
+    // An unknown rating is no data: no line, same as a console with no emulator list.
+    lines: state.settings.showDetails && game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: links.more
       ? `<a class="media-game-more" href="${esc(links.more)}" target="_blank" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`
@@ -164,44 +192,59 @@ const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
   });
 };
 
-const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null, context?: Ctx, { region = false } = {}): Promise<GameTab | null> => {
-  const platform = PLATFORMS[key];
+const renderTarget = async (
+  { platform: key, id }: Target,
+  fetcher: Fetch | null,
+  context?: Ctx,
+  { region = false, until = searchDeadline() } = {},
+): Promise<GameTab | null> => {
   try {
-    const game = await platform.resolve(id, fetcher);
+    // A card that cannot be resolved in time is dropped; the other tabs of the search stay.
+    const game = await optional(PLATFORMS[key].resolve(id, fetcher, until), until);
     if (!game) return null;
+    // A PS2-shaped serial can resolve to a PS1 game: describe it as one.
+    const platform = PLATFORMS[game.platform];
 
     const wantsCover = state.settings.showCover && Boolean(state.settings.steamGridDbApiKey);
-    const artworkTask = wantsCover ? resolveArtwork(game.name, fetcher) : Promise.resolve(null);
+    const artworkTask = wantsCover ? optional(resolveArtwork(game.name, fetcher), until) : Promise.resolve(null);
     if (platform.adoptArtworkTitle) {
       const artwork = await artworkTask;
       if (artwork?.title) game.name = artwork.title;
     }
     const language = state.settings.browserLanguage ? wikiLanguage(context?.locale) : "en";
-    const [artwork, wiki, emuWiki] = await Promise.all([
+    const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
-      state.settings.showDescription ? fetchWikiSummary(game.name, fetcher, platform.wikiHint, language) : null,
-      findEmulatorWikiPage(key, game.name, fetcher),
+      state.settings.showDescription ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
+      optional(findEmulatorWikiPage(game.platform, game.name, fetcher), until),
+      platform.compat ? optional(platform.compat(game.name, fetcher), until) : null,
     ]);
+    if (named?.compat) game.compat = named.compat;
+    const emuWiki = named?.page ?? emuWikiPage;
 
     const coverUrl =
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return { label: `${game.name} (${key.toUpperCase()})`, panel: renderCard(game, { wiki, emuWiki, coverUrl, region }) };
+    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, emuWiki, coverUrl, region }) };
   } catch (error) {
     debug(`could not render ${id}:`, error);
     return null;
   }
 };
 
-export const renderTargets = async (targets: Target[], fetcher: Fetch | null, context?: Ctx): Promise<GameTab[]> =>
+export const renderTargets = async (targets: Target[], fetcher: Fetch | null, context?: Ctx, until = searchDeadline()): Promise<GameTab[]> =>
   (
     await Promise.all(
       targets.map((target) =>
-        withTimeout(renderTarget(target, fetcher, context, { region: true }), CARD_TIMEOUT_MS).catch(() => null),
+        withTimeout(renderTarget(target, fetcher, context, { region: true, until }), CARD_TIMEOUT_MS).catch(() => null),
       ),
     )
   ).filter((tab): tab is GameTab => tab !== null);
+
+/** How long a name search waits for a console list still downloading, and for GOG after a Steam miss. */
+const CONSOLE_LIST_WAIT_MS = 3000;
+
+const GOG_WAIT_MS = 2500;
 
 type NameSearch = { platforms: readonly Platform[]; title: string; key: string };
 
@@ -216,25 +259,29 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
         language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
-  // A plain PC search shows nothing without a PC hit; console-only plain searches skip this.
-  if (platforms.includes("pc") && !(await pcSearch).length) return [];
+  // Console lists load alongside Steam; a list still downloading is skipped, not waited for.
   const exact = pcMatchKey(title);
-  const psTabs = (
-    await Promise.all(
-      platforms
-        .filter((platform): platform is Console => platform !== "pc")
-        .map((platform) =>
-          searchTitles(platform, key, fetcher)
-            .then((rows) => (!plain.hinted ? rows.filter((row) => pcMatchKey(row.name) === exact) : rows))
-            .then(async (rows): Promise<GameTab[]> => {
-              const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context) : "";
-              return panel ? [{ label: `${rows[0].name} (${platform.toUpperCase()})`, panel }] : [];
-            })
-            .catch(failed(platform)),
-        ),
-    )
-  ).flat();
-  const pcRoom = MAX_TABS - psTabs.length;
-  const pc = pcRoom > 0 ? await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context) : [];
-  return [...pc, ...psTabs].slice(0, MAX_TABS);
+  const consoleRows = platforms
+    .filter((platform): platform is Console => platform !== "pc")
+    .map((platform) =>
+      withTimeout(searchTitles(platform, key, fetcher), CONSOLE_LIST_WAIT_MS)
+        .then((rows) => ({ platform, rows: plain.hinted ? rows : rows.filter((row) => pcMatchKey(row.name) === exact) }))
+        .catch((error: unknown) => ({ platform, rows: failed(platform)(error) as Row[] })),
+    );
+  // A plain PC search shows nothing without a PC hit (Steam, else GOG); console-only plain searches skip this.
+  const steamMissed = platforms.includes("pc") && !(await pcSearch).length;
+  const until = plain.until ?? searchDeadline();
+  const gog = steamMissed ? await optional(findGog(title, fetcher, plain), Math.min(until, Date.now() + GOG_WAIT_MS)) : null;
+  if (steamMissed && !gog) return [];
+  const [psTabs, pcAll] = await Promise.all([
+    Promise.all(
+      consoleRows.map(async (search): Promise<GameTab[]> => {
+        const { platform, rows } = await search;
+        const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context, until).catch(() => "") : "";
+        return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
+      }),
+    ).then((tabs) => tabs.flat()),
+    gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
+  ]);
+  return [...pcAll.slice(0, MAX_TABS - psTabs.length), ...psTabs].slice(0, MAX_TABS);
 };

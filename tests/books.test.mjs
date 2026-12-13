@@ -120,6 +120,30 @@ test("books.tabs returns a book tab with ref", async () => {
   assert.deepEqual(await books.tabs({ raw: "x", isbn: null, bookTitle: "zzz" }, { fetch: async () => json({ docs: [] }) }), []);
 });
 
+test("a title ending in 'book' is looked up whole first", async () => {
+  const json = (d) => new Response(JSON.stringify(d));
+  const doc = (key, title) => ({ key, title, author_name: ["A"], first_publish_year: 1900 });
+  const fetch = async (url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname !== "/search.json") return json({});
+    const q = searchParams.get("q");
+    return json({ docs: [q === "The Jungle Book" ? doc("/works/OL2W", "The Jungle Book") : doc("/works/OL3W", "The Jungle")] });
+  };
+  books.init({});
+  const [tab] = await books.tabs({ raw: "The Jungle Book", isbn: null, bookTitle: "the jungle" }, { fetch });
+  assert.equal(tab?.ref.id, "/works/OL2W");
+  const [dune] = await books.tabs({ raw: "the jungle kitabı", isbn: null, bookTitle: "the jungle" }, { fetch });
+  assert.equal(dune?.ref.id, "/works/OL3W", "a Turkish keyword is never part of the title");
+  const shuffled = async (url) => {
+    const q = new URL(url).searchParams.get("q");
+    if (!q) return json({});
+    return json({ docs: [q === "The Jungle Book" ? doc("/works/OL4W", "The Book Jungle") : doc("/works/OL3W", "The Jungle")] });
+  };
+  books.init({}); // fresh cache: the same query again
+  const [ordered] = await books.tabs({ raw: "The Jungle Book", isbn: null, bookTitle: "the jungle" }, { fetch: shuffled });
+  assert.equal(ordered?.ref.id, "/works/OL3W", "the same words in another order are not the title");
+});
+
 test("a book without a Wikipedia summary is a miss, not a day-long hit", async () => {
   const ttls = new Map();
   books.init({ useCache: () => ({ get: async () => null, set: async (k, v, ttl) => void ttls.set(k, ttl) }) });

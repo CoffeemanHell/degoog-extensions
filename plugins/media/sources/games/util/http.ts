@@ -13,6 +13,10 @@ export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
+/** Waits for an optional lookup only until `until` (epoch ms); a late one gives null. */
+export const optional = <T>(task: Promise<T> | T, until: number): Promise<T | null> =>
+  withTimeout(Promise.resolve(task), Math.max(0, until - Date.now())).catch(() => null);
+
 export type HttpResponse = { status: number; ok: boolean; text: string };
 
 export type HttpOptions = {

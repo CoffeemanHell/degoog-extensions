@@ -53,8 +53,8 @@
         "description": "List the detail rows (compatibility, genre, platforms) below the title."
       },
       "showCompatibility": {
-        "label": "Show RPCS3 / ShadPS4 compatibility",
-        "description": "Look up PS3 titles in the RPCS3 database and PS4 titles in the ShadPS4 database."
+        "label": "Show emulator compatibility (RPCS3, ShadPS4, DuckStation, Azahar, Cemu)",
+        "description": "Show emulator compatibility for PS1, PS3, PS4, 3DS and Wii U games. Games with no data show no line."
       },
       "showCompat": {
         "label": "Show PCSX2 compatibility",
@@ -102,10 +102,17 @@
     "more": "More results",
     "games": {
       "platform": {
+        "ps1": "PlayStation",
         "ps2": "PlayStation 2",
         "ps3": "PlayStation 3",
         "ps4": "PlayStation 4",
-        "pc": "PC"
+        "pc": "PC",
+        "gc": "GameCube",
+        "wii": "Wii",
+        "wiiu": "Wii U",
+        "ds": "Nintendo DS",
+        "3ds": "Nintendo 3DS",
+        "switch": "Nintendo Switch"
       },
       "viewPage": "Read more",
       "labels": {
@@ -114,7 +121,10 @@
         "compatibilityShadps4": "ShadPS4 compatibility",
         "genre": "Genre",
         "platforms": "Platforms",
-        "steamDeck": "Steam Deck"
+        "steamDeck": "Steam Deck",
+        "compatibilityDuckstation": "DuckStation compatibility",
+        "compatibilityAzahar": "Azahar compatibility",
+        "compatibilityCemu": "Cemu compatibility"
       },
       "compat": {
         "unknown": "Unknown",

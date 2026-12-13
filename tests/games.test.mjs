@@ -15,6 +15,7 @@ const { slot } = mod;
 const at = (path) => import(new URL(path, gamesUrl).href);
 const _internals = {
   ...(await at("query.ts")),
+  ...(await at("consoles/ps1.ts")),
   ...(await at("consoles/ps2.ts")),
   ...(await at("consoles/ps4.ts")),
   ...(await at("consoles/common.ts")),
@@ -40,6 +41,9 @@ SLUS-21782:
   name: "Persona 4"
   region: "NTSC-U"
   compat: 6
+SLUS-29999:
+  name: "Unrated Test Game"
+  region: "NTSC-U"
 SLUS-21385:
   name: "Cars"
   region: "NTSC-U"
@@ -51,6 +55,38 @@ BCJS30022 = Demon's Souls
 BLUS30464 = Skate 3
 BLUS31000 = Persona 3
 NOTANID = ignored
+`;
+const tdb = (type, rows) => `TITLES = https://www.gametdb.com (type: ${type} language: EN version: 1)\n${rows}`;
+const TDB_FILES = {
+  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\nGLZE69 = 007: From Russia with Love\nGNAE4Q = The Chronicles of Narnia: The Lion, the Witch and the Wardrobe\n"),
+  "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
+  "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
+  "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
+  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\n"),
+};
+const AZAHAR_LIST = [
+  { compatibility: 0, directory: "mario-kart-7", releases: [{ id: "0004000000030800" }], title: "Mario Kart 7" },
+];
+const DUCK_DB = `SLUS-00594:
+  name: "Metal Gear Solid (Disc 1)"
+  saveName: "Metal Gear Solid (USA) (Disc 1)"
+  compatibility:
+    rating: NoIssues
+    versionTested: "0.1"
+  metadata:
+    genre: "Action"
+SLUS-00067:
+  name: "Castlevania: Symphony of the Night"
+  metadata:
+    releaseDate: "1997-10-02"
+SCES-03876:
+  name: "Lilo & Stitch - First"
+SCEs-03880:
+  name: "Lilo & Stitch - Second"
+SLUS-21621:
+  name: "Not Persona 3"
+  compatibility:
+    rating: NoIssues
 `;
 const SHAD_DB = {
   CUSA00900: {
@@ -97,6 +133,9 @@ const GOG_PRODUCTS = [
   { title: "The Witcher 3: Wild Hunt — Songs of the Past", slug: "the_witcher_3_wild_hunt_songs_of_the_past", productType: "pack" },
   { title: "The Witcher 3: Wild Hunt — Remastered", slug: "the_witcher_3_wild_hunt_game_of_the_year_edition", productType: "pack" },
   { title: "Stardew Valley", slug: "stardew_valley", productType: "game" },
+  { title: "Fallout 2", slug: "fallout_2", productType: "game", releaseDate: "1998.09.30", reviewsCount: 500,
+    genres: [{ name: "Role-playing" }, { name: "Turn-based" }], coverVertical: "https://images.gog-statics.com/fallout2.jpg" },
+  { title: "Obscure Retro", slug: "obscure_retro", productType: "game", releaseDate: "1995.01.01", reviewsCount: 5 },
 ];
 const STEAM_HOSTS = new Set(["store.steampowered.com", "api.steampowered.com"]);
 
@@ -147,6 +186,8 @@ function pcResponse(url, apps) {
 /** A fetch that answers for every upstream the plugin talks to and records each request. */
 function fakeFetch({
   rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false,
+  azahar = AZAHAR_LIST, cemuDown = false, stalled = [], // hosts that never answer
+  stalledPaths = [], delays = {}, // URL parts that never answer; ms of delay per host
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
 } = {}) {
   const calls = [];
@@ -167,15 +208,24 @@ function fakeFetch({
     const { hostname, pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${hostname}`);
     urls.push(url);
-    if (hang) return new Promise(() => {});
-    if (hostname === "www.gametdb.com") return new Response(PS3_TITLES);
+    if (hang || stalled.includes(hostname) || stalledPaths.some((part) => url.includes(part))) return new Promise(() => {});
+    if (delays[hostname]) await new Promise((resolve) => setTimeout(resolve, delays[hostname]));
+    if (hostname === "www.gametdb.com") return new Response(TDB_FILES[pathname] ?? PS3_TITLES);
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
     if (pc) return pc;
     if (hostname === "rpcs3.net") {
       return json({ results: { BLUS30464: { title: rpcs3Title, status: "Playable" } } });
     }
-    if (hostname === "raw.githubusercontent.com") return new Response(GAME_INDEX);
+    if (hostname === "raw.githubusercontent.com") {
+      if (pathname.includes("/azahar-emu/")) return json(azahar);
+      return new Response(pathname.includes("/duckstation/") ? DUCK_DB : GAME_INDEX);
+    }
+    if (hostname === "wiki.cemu.info") {
+      if (cemuDown) return new Response("", { status: 500 });
+      const page = new URL(url).searchParams.get("page");
+      return json({ parse: { title: page, wikitext: { "*": "{{Infobox VG\n|title = x\n|rating = Perfect \n}}" } } });
+    }
     if (hostname === "github.com") return json(SHAD_DB);
     if (hostname === "www.steamgriddb.com") {
       const steamId = /\/grids\/steam\/(\d+)$/.exec(pathname)?.[1];
@@ -308,7 +358,7 @@ test("with plain search on, names trigger the slot too", () => {
   for (const query of ["hollow knight", "skate 3", "BLUS30464", "god of war ps2", "bloodborne ps4"]) {
     assert.equal(slot.trigger(query), true, query);
   }
-  for (const query of ["", "a", "ps2", "x".repeat(61)]) {
+  for (const query of ["", "a", "ps2", "x".repeat(101)]) {
     assert.equal(slot.trigger(query), false, String(query));
   }
 });
@@ -405,12 +455,35 @@ test("replacing the API key clears cached artwork, the first key does not", asyn
 test("pcMatchKey strips marks and edition suffixes", () => {
   const { pcMatchKey } = _internals;
   assert.equal(pcMatchKey("DARK SOULS™: REMASTERED"), "darksouls");
-  assert.equal(pcMatchKey("The Witcher 3: Wild Hunt – Game of the Year Edition"), "thewitcher3wildhunt");
+  assert.equal(pcMatchKey("The Witcher 3: Wild Hunt – Game of the Year Edition"), "witcher3wildhunt");
   assert.equal(pcMatchKey("Portal 2"), "portal2");
   assert.equal(pcMatchKey("Kentucky Route Zero: PC Edition"), "kentuckyroutezero");
   assert.equal(pcMatchKey("METRO 2033 Redux"), "metro2033");
   assert.equal(pcMatchKey("Disco Elysium - The Final Cut"), "discoelysium");
   assert.equal(pcMatchKey("Final Cut"), "finalcut", "a name is not a suffix");
+});
+
+test("pcMatchKey matches a film's name to its licensed game", () => {
+  const { pcMatchKey } = _internals;
+  assert.equal(pcMatchKey("The Call of Cthulhu"), pcMatchKey("Call of Cthulhu"), "leading article");
+  assert.equal(pcMatchKey("007: From Russia with Love"), pcMatchKey("From Russia with Love"));
+  assert.equal(pcMatchKey("Peter Jackson's King Kong: The Official Game of the Movie"), pcMatchKey("King Kong"));
+  assert.equal(pcMatchKey("Disney's Aladdin"), pcMatchKey("Aladdin"));
+  assert.equal(pcMatchKey("Jurassic Park: The Game"), pcMatchKey("Jurassic Park"));
+  assert.equal(pcMatchKey("The Game"), "game", "a name is not a suffix");
+  assert.notEqual(pcMatchKey("Assassin's Creed"), pcMatchKey("Creed"), "only known licence prefixes");
+});
+
+test("a leading 'the' is dropped when Steam finds nothing with it", async () => {
+  const fetcher = await setup({ steamApps: { 1: pcApp("Call of Cthulhu", 11000, 2018) } });
+  // The fake storesearch matches by substring, like Steam's search misses "The Call of Cthulhu".
+  assert.match((await run("the call of cthulhu")).html, /Call of Cthulhu/);
+  assert.ok(fetcher.urls.some((u) => /term=call(%20|\+)of(%20|\+)cthulhu/i.test(u)));
+});
+
+test("a licensed console game opens from the film's name", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.match((await run("from russia with love")).html, /GLZE69/);
 });
 
 test("searchPc leaves out soundtracks, DLC and demos", async () => {
@@ -980,4 +1053,217 @@ test("a failing Steam keeps the movie tab", async () => {
 test("game settings reach the game source through media", async () => {
   await setup({ settings: { pcMinReviews: "100000000" } });
   assert.doesNotMatch(await pcHtml("hollow knight"), /store\.steampowered\.com/);
+});
+
+/* ---------------------------------- PS1 ---------------------------------- */
+
+const compatLines = (html) => [...html.matchAll(/media-game-compat--(\w+)/g)].map((m) => m[1]);
+
+test("PS1 serial opens a PS1 card with DuckStation compatibility", async () => {
+  await setup();
+  const { html } = await run("SLUS-00594");
+  assert.match(html, /Metal Gear Solid/);
+  assert.match(html, /platform\.ps1|PlayStation<|>PlayStation/);
+  assert.match(html, /compatibilityDuckstation|DuckStation compatibility/);
+  assert.deepEqual(compatLines(html), ["perfect"]);
+  assert.match(html, /media-game-region--us/);
+  assertTranslatable(html);
+});
+
+test("unrated PS1 game shows no compatibility line", async () => {
+  await setup();
+  const { html } = await run("SLUS-00067");
+  assert.match(html, /Castlevania/);
+  assert.deepEqual(compatLines(html), []);
+});
+
+test("a serial in both lists stays PS2", async () => {
+  await setup();
+  const { html } = await run("SLUS-21621");
+  assert.equal(nameOf(html), "Persona 3");
+});
+
+test("a PS1 hint finds PS1 games by name", async () => {
+  await setup();
+  const { html } = await run("castlevania symphony of the night ps1");
+  assert.equal(nameOf(html), "Castlevania: Symphony of the Night");
+  assert.equal(nameOf((await run("castlevania symphony of the night")).html), "Castlevania: Symphony of the Night", "plain search too");
+  const tabs = await run("metal gear solid psx");
+  assert.match(tabs.html, /Metal Gear Solid/);
+});
+
+/* ------------------------------ GameTDB consoles ------------------------------ */
+
+test("mario kart wii opens a Wii card without compatibility", async () => {
+  await setup();
+  const { html } = await run("mario kart wii");
+  assert.equal(nameOf(html), "Mario Kart Wii");
+  assert.match(html, /<span class="media-game-id">RMCE01<\/span>/, "US release first");
+  assert.match(html, /wiki\.dolphin-emu\.org\/index\.php\?title=RMCE01/);
+  assert.deepEqual(compatLines(html), []);
+  assertTranslatable(html);
+});
+
+test("GALE01 opens a GameCube card and TMDB is still asked", async () => {
+  const fetcher = await setupWithTmdb("Melee");
+  const { html } = await slot.execute("GALE01", { ...context, fetch: fetcher });
+  assert.match(html, /Super Smash Bros\. Melee/);
+  assert.match(html, /\(GameCube\)|platform\.gc|GameCube/);
+  assert.ok(fetcher.urls.some((u) => /themoviedb/.test(u)), "Nintendo IDs are not exclusive");
+});
+
+test("an ID-shaped word that misses GameTDB leaves TMDB alone", async () => {
+  const fetcher = await setupWithTmdb("Bake01");
+  const { html } = await slot.execute("BAKE01", { ...context, fetch: fetcher });
+  assert.match(html, /Bake01/);
+  assert.doesNotMatch(html, /media-game-id/);
+});
+
+test("region variants collapse to one US tab, DS by hint", async () => {
+  await setup();
+  const { html } = await run("new super mario bros. nds");
+  assert.match(html, /<span class="media-game-id">A2DE<\/span>/);
+  assert.match((await run("mario kart 7")).html, /<span class="media-game-id">AMKE<\/span>/, "3DS by exact name");
+});
+
+test("one name on Wii U and Switch gives a tab for each", async () => {
+  await setup({ settings: { showDescription: "false" } }); // no Wikipedia page: links fall back to GameTDB
+  const { html } = await run("the legend of zelda breath of the wild");
+  assert.deepEqual(tabLabels(html), ["The Legend of Zelda: Breath of the Wild (Wii U)", "The Legend of Zelda: Breath of the Wild (Switch)"]);
+  assert.match(html, /gametdb\.com\/Switch\/AAAAA/);
+  assert.equal(tabLabels((await run("breath of the wild nintendo switch")).html).length, 0, "single card has no tab bar");
+  assert.match((await run("breath of the wild nintendo switch")).html, /AAAAA/);
+});
+
+/* --------------------------- Azahar and Cemu compat --------------------------- */
+
+test("3DS card shows Azahar compatibility", async () => {
+  await setup();
+  const { html } = await run("mario kart 7");
+  assert.deepEqual(compatLines(html), ["perfect"]);
+  assert.match(html, /compatibilityAzahar|Azahar compatibility/);
+  assertTranslatable(html);
+});
+
+test("untested 3DS game shows no compatibility line", async () => {
+  await setup({ azahar: [{ ...AZAHAR_LIST[0], compatibility: 99 }] });
+  assert.deepEqual(compatLines((await run("mario kart 7")).html), []);
+});
+
+test("Wii U card shows the Cemu rating and links the Cemu wiki", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("breath of the wild wii u");
+  assert.deepEqual(compatLines(html), ["perfect"]);
+  assert.match(html, /compatibilityCemu|Cemu compatibility/);
+  assert.match(html, /wiki\.cemu\.info\/wiki\/The_Legend_of_Zelda(?::|%3A)_Breath_of_the_Wild/);
+});
+
+test("a Cemu wiki failure keeps the Wii U card", async () => {
+  await setup({ cemuDown: true });
+  const { html } = await run("breath of the wild wii u");
+  assert.match(html, /ALZE01/);
+  assert.deepEqual(compatLines(html), []);
+});
+
+test("compatibility off hides Azahar and Cemu", async () => {
+  await setup({ settings: { showCompatibility: "false" } });
+  assert.deepEqual(compatLines((await run("mario kart 7")).html), []);
+  assert.deepEqual(compatLines((await run("breath of the wild wii u")).html), []);
+});
+
+/* ------------------------------- GOG fallback ------------------------------- */
+
+test("a Steam miss falls back to an exact GOG match", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("fallout 2");
+  assert.equal(nameOf(html), "Fallout 2");
+  assert.match(html, /gog\.com\/en\/game\/fallout_2/);
+  assert.match(html, /1998/);
+  assert.match(html, /Role-playing, Turn-based/);
+  assert.match(html, /images\.gog-statics\.com%2Ffallout2\.jpg/);
+  assert.doesNotMatch(html, /store\.steampowered\.com/);
+  assertTranslatable(html);
+});
+
+test("a GOG match under the review floor needs a game word", async () => {
+  await setup();
+  assert.deepEqual(await run("obscure retro"), { title: "", html: "" });
+  assert.equal(nameOf((await run("obscure retro game")).html), "Obscure Retro");
+});
+
+test("a lone GOG match is one card from one catalog request", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.equal(tabLabels((await run("fallout 2")).html).length, 0, "one card, no tab bar");
+  const fetcher = await setup({ settings: { showDescription: "false" } });
+  await run("fallout 2");
+  assert.ok(fetcher.to("catalog.gog.com") >= 1);
+});
+
+/* ----------------------------- names from users ----------------------------- */
+
+test("an unknown PCSX2 rating shows no compatibility line", async () => {
+  await setup();
+  const { html } = await run("SLUS-29999");
+  assert.match(html, /Unrated Test Game/);
+  assert.deepEqual(compatLines(html), []);
+});
+
+test("a long game name is still searched", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("The Chronicles of Narnia: The Lion, the Witch and the Wardrobe");
+  assert.match(html, /GNAE4Q/);
+});
+
+/* ------------------------------ review findings ------------------------------ */
+
+test("a mixed-case DuckStation serial starts its own entry", () => {
+  const db = _internals.parseDuckStationDb(`SCES-03876:\n  name: "First"\nSCEs-03880:\n  name: "Second"\n`);
+  assert.equal(db.get("SCES-03876").name, "First");
+  assert.equal(db.get("SCES-03880").name, "Second");
+});
+
+test("a PS1 card reached by a PS2-shaped serial asks Wikidata for a PS1 game", async () => {
+  const fetcher = await setup();
+  await run("SLUS-00594");
+  const searches = fetcher.urls.filter((u) => /wikidata/.test(u) && /P400/.test(decodeURIComponent(u)));
+  assert.ok(searches.length && searches.every((u) => decodeURIComponent(u).includes("P400=Q10677")), searches.join("\n"));
+});
+
+test("a stalled console list does not cost the PC result", async () => {
+  await setup({ stalled: ["www.gametdb.com"] });
+  const { html } = await run("hollow knight");
+  assert.match(html, /store\.steampowered\.com\/app\/367520/);
+});
+
+test("a stalled GOG does not cost the console fallback", async () => {
+  await setup({ steamApps: {}, stalled: ["catalog.gog.com"] });
+  assert.equal(nameOf((await run("persona 3")).html), "Persona 3");
+});
+
+test("a stalled Azahar list keeps the PC card and the 3DS card", { timeout: 15000 }, async () => {
+  await setup({ steamApps: { 1: pcApp("Mario Kart 7", 5000, 2011) }, stalledPaths: ["/azahar-emu/"], settings: { showDescription: "false" } });
+  const { html } = await run("mario kart 7");
+  assert.deepEqual(tabLabels(html), ["Mario Kart 7 (PC, 2011)", "Mario Kart 7 (3DS)"]);
+  assert.deepEqual(compatLines(html), [], "no Azahar line without its list");
+});
+
+test("a slow Steam miss, a stalled GOG and a slow wiki still give the console card", { timeout: 15000 }, async () => {
+  await setup({
+    steamApps: {},
+    stalled: ["catalog.gog.com"],
+    delays: { "store.steampowered.com": 4000, "en.wikipedia.org": 2000 },
+  });
+  assert.equal(nameOf((await run("persona 3")).html), "Persona 3");
+});
+
+test("a slow Steam match and a stalled RPCS3 keep the PC card and the PS3 card", { timeout: 15000 }, async () => {
+  await setup({
+    steamApps: { 1: pcApp("Skate 3", 5000, 2010) },
+    stalled: ["rpcs3.net"],
+    delays: { "store.steampowered.com": 4000 },
+    settings: { showDescription: "false" },
+  });
+  const { html } = await run("skate 3");
+  assert.deepEqual(tabLabels(html), ["Skate 3 (PC, 2010)", "Skate 3 (PS3)"]);
+  assert.deepEqual(compatLines(html), [], "no RPCS3 line without its answer");
 });

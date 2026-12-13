@@ -30,7 +30,12 @@ const STEAM_API_URL = "https://api.steampowered.com";
 const PC_EDITIONS = [
   /^(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold|PC)\s+Edition\b/i,
   /^(?:Remastered|Remaster|Redux|(?:The\s+)?Final\s+Cut|Director'?s\s+Cut|GOTY)\b/i,
+  // Film tie-ins: "Jurassic Park: The Game", "King Kong: The Official Game of the Movie".
+  /^The\s+(?:Official\s+)?(?:Video\s+)?Game(?:\s+of\s+the\s+(?:Movie|Film))?$/i,
 ];
+
+/** Film tie-ins and articles: "007: From Russia with Love", "Peter Jackson's King Kong", "The Call of Cthulhu". */
+const LICENCE_PREFIX = /^(?:007\s?[:–-]|Disney'?s?|Peter\sJackson'?s)\s/i;
 
 /** "Skyrim - Special Edition" → "Skyrim": cuts from the separator before an edition word to the end. */
 const stripEdition = (name: string) => {
@@ -42,7 +47,11 @@ const stripEdition = (name: string) => {
 };
 
 export const pcMatchKey = (name: unknown) =>
-  normalizeName(stripEdition(String(name ?? "").replace(/[™®©]/g, "")));
+  normalizeName(
+    stripEdition((typeof name === "string" ? name : "").replace(/[™®©]/g, "").trim())
+      .replace(LICENCE_PREFIX, "")
+      .replace(/^The\s(?=\S)/i, ""),
+  );
 
 const steamGet = (path: string, input: unknown, fetcher: Fetch | null) =>
   getJson(`${STEAM_API_URL}/${path}?input_json=${encodeURIComponent(JSON.stringify(input))}`, { fetcher });

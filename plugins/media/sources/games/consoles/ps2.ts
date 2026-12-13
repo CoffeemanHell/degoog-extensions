@@ -13,7 +13,7 @@ const PCSX2_TONES = ["unknown", "nothing", "intro", "menus", "ingame", "playable
 
 type Ps2Entry = { id: string; name: string; region: string; compat: number };
 
-const parseYamlScalar = (raw: string) => {
+export const parseYamlScalar = (raw: string) => {
   const text = raw.trim();
   const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(text);
   if (quoted) return quoted[1].replace(/\\(["\\])/g, "$1");

@@ -4,13 +4,28 @@ import { pcMatchKey } from "./steam.ts";
 import { TTL } from "../state.ts";
 import type { Fetch } from "../types.ts";
 
-type GogProduct = { title?: string; slug?: string; productType?: string };
+type GogProduct = {
+  title?: string;
+  slug?: string;
+  productType?: string;
+  releaseDate?: string;
+  reviewsCount?: number;
+  genres?: { name?: string }[];
+  coverVertical?: string;
+};
 
-export const gogUrl = (name: string, fetcher: Fetch | null) =>
+export type GogGame = { title: string; url: string; year: string; genres: string[]; cover: string; reviews: number };
+
+/** A Steam miss shows a GOG game only with this many reviews, unless the query said "game". */
+export const GOG_MIN_REVIEWS = 20;
+
+/** The GOG game or pack whose name is exactly `name`, from one cached catalog search. */
+export const gogGame = (name: string, fetcher: Fetch | null) =>
   cached(
-    "gog",
+    // Not "gog": that cache held bare store URLs before 1.3.
+    "gog-game",
     pcMatchKey(name),
-    async () => {
+    async (): Promise<GogGame | null> => {
       const data = await getJson(
         // GOG sells some games only as a pack: "The Witcher 3: Wild Hunt — Remastered".
         `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent("like:" + name)}&productType=in:game,pack`,
@@ -21,7 +36,17 @@ export const gogUrl = (name: string, fetcher: Fetch | null) =>
         (item) => item?.slug && pcMatchKey(item.title) === wanted && /^[a-z0-9_-]+$/i.test(item.slug),
       );
       const product = matches.find((item) => item.productType === "game") ?? matches[0];
-      return product ? `https://www.gog.com/en/game/${product.slug}` : null;
+      if (!product) return null;
+      return {
+        title: String(product.title),
+        url: `https://www.gog.com/en/game/${product.slug}`,
+        year: /^\d{4}/.exec(product.releaseDate ?? "")?.[0] ?? "",
+        genres: (product.genres ?? []).flatMap((genre) => (typeof genre?.name === "string" ? [genre.name] : [])),
+        cover: /^https:\/\/[\w.-]+\.gog-statics\.com\//.test(product.coverVertical ?? "") ? String(product.coverVertical) : "",
+        reviews: Number(product.reviewsCount) || 0,
+      };
     },
     TTL.gog,
   );
+
+export const gogUrl = async (name: string, fetcher: Fetch | null) => (await gogGame(name, fetcher))?.url ?? null;

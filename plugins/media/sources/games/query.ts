@@ -15,6 +15,15 @@ const PS2_PREFIXES = new Set([
 
 const PS4_PREFIXES = new Set(["CUSA"]);
 
+/** First letter of a 6-character Nintendo disc ID: G/D GameCube, R/S Wii, A/B Wii U. */
+const NINTENDO_SYSTEMS: Readonly<Record<string, Console>> = Object.freeze({ G: "gc", D: "gc", R: "wii", S: "wii", A: "wiiu", B: "wiiu" });
+
+/** "RMCE01": system, game code, region letter, then a maker code with a digit in it. */
+const identifyNintendo = (text: string): Target | null => {
+  const match = /^([ABDGRS])[A-Z0-9]{2}[A-Z]([A-Z0-9]{2})$/.exec(text);
+  return match && /\d/.test(match[2]) ? { platform: NINTENDO_SYSTEMS[match[1]], id: text } : null;
+};
+
 const ID_RULES: { platform: Console; prefixes: Set<string>; pattern: RegExp; join(p: string, n: string): string }[] = [
   { platform: "ps2", prefixes: PS2_PREFIXES, pattern: /^([A-Z]{3,4})-?(\d{4,5})$/, join: (p: string, n: string) => `${p}-${n}` },
   { platform: "ps4", prefixes: PS4_PREFIXES, pattern: /^([A-Z]{4})-?(\d{5})$/, join: (p: string, n: string) => `${p}${n}` },
@@ -25,14 +34,14 @@ const MAX_TARGETS = 4;
 
 const NAME_MIN_LENGTH = 2;
 
-const PC_QUERY_MAX_LENGTH = 60;
+const PC_QUERY_MAX_LENGTH = 100;
 
 /**
  * Plain searches with no PC match look up PS2/PS4 by exact name in the local databases (no
  * request per search). A one-word name shorter than this needs "game"/"oyunu" too, so "cars"
  * or "up" do not open a game card; names of two or more words ("skate 3") do not.
  */
-export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps2", "ps3", "ps4"]);
+export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps1", "ps2", "ps3", "ps4", "gc", "wii", "wiiu", "ds", "3ds", "switch"]);
 
 export const CONSOLE_PLAIN_MIN_KEY = 8;
 
@@ -46,13 +55,25 @@ const NON_GAME_PATTERNS = [
 
 const GAME_QUERY_SUFFIX = /(?<=\s)(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
 
-const PLATFORM_KEYWORD = /\b(?:ps|playstation)\s?([234])\b/gi;
+/** Words that name a console; bare "switch", "ds" and "gc" are too common to count. */
+const HINTS: readonly [RegExp, Console][] = [
+  [/\b(?:ps|playstation)\s?1\b|\bpsx\b/gi, "ps1"],
+  [/\b(?:ps|playstation)\s?2\b/gi, "ps2"],
+  [/\b(?:ps|playstation)\s?3\b/gi, "ps3"],
+  [/\b(?:ps|playstation)\s?4\b/gi, "ps4"],
+  [/\b(?:nintendo\s)?gamecube\b/gi, "gc"],
+  [/\b(?:nintendo\s)?wii\s?u\b/gi, "wiiu"],
+  [/\b(?:nintendo\s)?wii\b/gi, "wii"],
+  [/\b(?:nintendo\s)?3ds\b/gi, "3ds"],
+  [/\bnds\b|\bnintendo\sds\b/gi, "ds"],
+  [/\bnintendo\sswitch\b/gi, "switch"],
+];
 
 const QUERY_NOISE_WORDS = new Set([
   "patch", "patches", "update", "updates", "id", "ids", "serial", "title", "compat", "compatibility",
 ]);
 
-export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps2", "ps3", "ps4"]);
+export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps1", "ps2", "ps3", "ps4", "gc", "wii", "wiiu", "ds", "3ds", "switch"]);
 
 export type Name = { title: string; key: string; intent: boolean };
 
@@ -71,15 +92,18 @@ export const identify = (query: unknown): Target | null => {
       return { platform: rule.platform, id: rule.join(match[1], match[2]) };
     }
   }
-  return null;
+  return identifyNintendo(text);
 };
 
 const splitQuery = (text: string) => {
   let hint: Console | null = null;
-  const stripped = text.replace(PLATFORM_KEYWORD, (_, digit: string) => {
-    hint ??= `ps${digit}` as Console;
-    return " ";
-  });
+  let stripped = text;
+  for (const [pattern, platform] of HINTS) {
+    stripped = stripped.replace(pattern, () => {
+      hint ??= platform;
+      return " ";
+    });
+  }
   return { hint, words: stripped.split(/[\s,;]+/).filter(Boolean) };
 };
 
@@ -113,9 +137,12 @@ export const analyzeQuery = (query: unknown): Analysis | null => {
     return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key } : null;
   }
   const withoutGameWord = text.replace(GAME_QUERY_SUFFIX, "").trim();
+  // Steam's search misses "Call of Cthulhu" for "The Call of Cthulhu": ask again without the article.
+  const withoutArticle = withoutGameWord.replace(/^the\s+/i, "");
   const names: Name[] = [
     { title: text, intent: false },
     ...(withoutGameWord === text ? [] : [{ title: withoutGameWord, intent: true }]),
+    ...(withoutArticle === withoutGameWord ? [] : [{ title: withoutArticle, intent: withoutGameWord !== text }]),
   ]
     .map((name) => ({ ...name, key: normalizeName(name.title) }))
     .filter(({ key }) => key.length >= NAME_MIN_LENGTH);
