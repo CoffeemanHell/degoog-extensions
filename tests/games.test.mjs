@@ -987,3 +987,9 @@ test("!media shows games under the review threshold, even with plain search off"
   const labels = tabLabels((await command.execute("hollow knight", context)).html);
   assert.ok(labels.includes("Hollow Knight Demo (PC)"), labels.join(" | "));
 });
+
+test("!media asks for games even when the words look like a question", () => {
+  slot.configure({});
+  assert.equal(_internals.analyzeQuery("how to survive"), null, "a plain search skips it");
+  assert.equal(_internals.analyzeQuery("how to survive", true)?.kind, "pc");
+});

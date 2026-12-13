@@ -13,6 +13,8 @@ const SOURCES: Source[] = [tmdb, games, books];
 const MAX_TABS = 6;
 // A slow extend (Wikidata) keeps going in the background and fills its cache; degoog's slot timeout is 10 s.
 const EXTEND_WAIT_MS = 3000;
+// The whole answer, slow sources (games: 8 s) plus extend, stays under that 10 s.
+const BUDGET_MS = 9000;
 const EMPTY = Object.freeze({ title: "", html: "" });
 
 let template = "{{content}}";
@@ -33,13 +35,30 @@ const withTimeout = <T>(task: Promise<T>, ms: number, fallback: T): Promise<T> =
 
 /** Sorted tabs from every source that wants the query; fallback sources wait for an empty answer unless explicit. */
 const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
+  let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<null>((resolve) => (budgetTimer = setTimeout(resolve, BUDGET_MS, null)));
   const wanted = SOURCES.filter((s) => s.wants(q));
   const only = wanted.find((s) => s.exclusive?.(q));
   const wanting = only ? [only] : wanted;
   const first = q.explicit ? wanting : wanting.filter((s) => !s.fallback);
   let tabs = await collect(first, q, ctx, t);
   if (!tabs.length && !q.explicit) tabs = await collect(wanting.filter((s) => s.fallback), q, ctx, t);
-  return (await extend(tabs.toSorted((a, b) => b.score - a.score), ctx)).slice(0, MAX_TABS);
+  const sorted = tabs.toSorted((a, b) => b.score - a.score);
+  // Whatever extend has not finished when the budget runs out is dropped.
+  const extended = await Promise.race([extend(sorted, ctx), budget]).finally(() => clearTimeout(budgetTimer));
+  return unique(extended ?? sorted).slice(0, MAX_TABS);
+};
+
+/** The novel a film is based on can also be the direct book result: keep the first copy. */
+const unique = (tabs: Tab[]) => {
+  const seen = new Set<string>();
+  return tabs.filter((tab) => {
+    if (!tab.ref) return true;
+    const key = `${tab.ref.type}:${tab.ref.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 };
 
 const extend = async (tabs: Tab[], ctx: Ctx): Promise<Tab[]> => {

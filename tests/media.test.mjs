@@ -284,3 +284,44 @@ test("!media skips TMDB's vote threshold and runs the book search too", async ()
   assert.match(html, /Obscura \(Movie, 2001\)/);
   assert.match(html, /openlibrary\.org\/works\/OL9W/);
 });
+
+test("!media shows a book once when the search and the film's novel are the same work", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  const film = adaptationFetch();
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/search.json" && !u.searchParams.get("q")?.startsWith("edition_key:")) {
+      return jsonResponse({ docs: [{ key: "/works/OL23481W", title: "The Silence of the Lambs", author_name: ["Thomas Harris"], first_publish_year: 1988 }] });
+    }
+    return film(url);
+  };
+  const { html } = await command.execute("the silence of the lambs", { fetch });
+  assert.equal(html.match(/\(Book, 1988\)/g)?.length, 1, html.match(/media-tab-label[^>]*>[^<]*/g)?.join(" | "));
+});
+
+test("a slow source and a slow extend stay inside the slot budget together", async (t) => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" }); // PC plain search on: Steam is asked and never answers
+  const film = adaptationFetch();
+  const fetch = (url) => {
+    const { hostname, pathname } = new URL(url);
+    // Steam finds the name after 4 s, then its details never come: the game source uses its full 8 s.
+    if (pathname === "/api/storesearch/") {
+      const items = [{ type: "app", id: 1, name: "The Silence of the Lambs" }];
+      return new Promise((resolve) => setTimeout(() => resolve(jsonResponse({ total: 1, items })), 4000));
+    }
+    if (hostname.endsWith("steampowered.com") || hostname === "www.wikidata.org") return new Promise(() => {});
+    return film(url);
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let result = null;
+  slot.execute("the silence of the lambs", { fetch }).then((r) => (result = r));
+  for (let ms = 0; ms < 9500 && !result; ms += 100) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(100);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(result, "answered within 9.5 s");
+  assert.match(result.html, /The Silence of the Lambs/);
+});
