@@ -51,7 +51,10 @@ export const cachedIn = async <T>(
   const hit = await store.get(key).catch(() => null);
   if (isEntry(hit)) return (hit.value ?? null) as T | null;
   let running = inflight.get(store);
-  if (!running) inflight.set(store, (running = new Map()));
+  if (!running) {
+    running = new Map();
+    inflight.set(store, running);
+  }
   const pending = running.get(key);
   if (pending) return pending as Promise<T | null>;
   const task = (async () => {

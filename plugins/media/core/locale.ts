@@ -10,7 +10,7 @@ export const setBrowserLanguage = (value: unknown) => {
 
 /** "tr-TR", "zh-Hant-TW" → "tr", "zh"; "en" when the locale is missing or not a language code. */
 export const wikiLanguage = (locale: unknown) => {
-  const match = /^([a-z]{2,3})(?:[-_][a-z0-9]+)*$/i.exec(String(locale ?? "").trim());
+  const match = /^([a-z]{2,3})(?:[-_][a-z0-9]+)*$/i.exec((typeof locale === "string" ? locale : "").trim());
   return match ? match[1].toLowerCase() : "en";
 };
 
