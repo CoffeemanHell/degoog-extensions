@@ -41,12 +41,12 @@ let cache = null;
 
 const escapeHtml = (value) =>
   String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-    .replace(/\{\{/g, "&#123;&#123;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+    .replaceAll("{{", "&#123;&#123;");
 
 /** Returns the normalised ISBN, or null. Accepts "isbn 978-0-451-52493-5" style input. */
 export function parseIsbn(query) {
@@ -66,9 +66,9 @@ export function parseIsbn(query) {
 
 /** "kitap sefiller", "sefiller kitabı", "1984 book" → the title part, else null. */
 const KEYWORD = "(?:kitap|kitabı|kitabi|book)";
-const KEYWORD_RE = new RegExp(`^${KEYWORD}\\s+(.+)$|^(.+?)\\s+${KEYWORD}$`, "u");
+const KEYWORD_RE = new RegExp(String.raw`^${KEYWORD}\s+(.+)$|^(.+?)\s+${KEYWORD}$`, "u");
 export function parseKeywordTitle(query) {
-  const m = String(query ?? "").trim().toLocaleLowerCase("tr").match(KEYWORD_RE);
+  const m = KEYWORD_RE.exec(String(query ?? "").trim().toLocaleLowerCase("tr"));
   const title = (m?.[1] ?? m?.[2] ?? "").trim();
   // Open Library answers 422 to queries under 3 characters ("it book").
   return title.length >= 3 && !title.startsWith("!") ? title : null;
@@ -184,7 +184,7 @@ const shorten = (text) => {
 };
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 /** fold() that also evens out transliterations: Glukhovsky/Gluhovski, Dostoyevsky/Dostojevski. */
-export const spell = (s) => fold(s).replace(/kh/g, "h").replace(/[yj]/g, "i");
+export const spell = (s) => fold(s).replaceAll("kh", "h").replace(/[yj]/g, "i");
 
 /** "tr-TR" → "tr"; "en" when the locale is missing or invalid. */
 export function wikiLanguage(locale) {
@@ -342,7 +342,7 @@ function renderMore(docs) {
 
 /** Words of a title for comparing: no case, accents or punctuation ("Savas ve baris" = "savaş ve barış"). */
 const titleWords = (s) =>
-  String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i").toLowerCase()
+  String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i").toLowerCase()
     .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /**

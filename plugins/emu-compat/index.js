@@ -303,12 +303,12 @@ const _withTimeout = (promise, ms) => {
 
 const _escapeHtml = (value) =>
   String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-    .replace(/\{\{/g, "&#123;&#123;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+    .replaceAll("{{", "&#123;&#123;");
 
 const _hostMatches = (hostname, domain) => hostname === domain || hostname.endsWith(`.${domain}`);
 
@@ -667,7 +667,7 @@ const _decodeXmlEntities = (text) => {
 };
 
 const _xmlAttribute = (text, name) =>
-  new RegExp(`(?<![\\w-])${name}\\s*=\\s*"([^"]*)"`, "i").exec(text)?.[1] ?? "";
+  new RegExp(String.raw`(?<![\w-])${name}\s*=\s*"([^"]*)"`, "i").exec(text)?.[1] ?? "";
 
 const _parseXmlTitle = (xml) => {
   const match = /<TITLE(?:\s[^>]*)?>([\s\S]*?)<\/TITLE>/i.exec(xml);
@@ -1057,7 +1057,7 @@ const _gogUrl = (name, fetcher) =>
   );
 
 const WIKI_URL = "https://en.wikipedia.org";
-const _wikiSlug = (title) => encodeURIComponent(title).replace(/%20/g, "_");
+const _wikiSlug = (title) => encodeURIComponent(title).replaceAll("%20", "_");
 
 const _searchWikipediaTitles = async (title, hint, fetcher) => {
   const query = new URLSearchParams({
@@ -1692,8 +1692,7 @@ const _renderPcCard = async (game, fetcher, context) => {
   const rows = [];
   if (settings.showDetails) {
     if (game.tags.length) rows.push(_detailRow("genre", _escapeHtml(game.tags.join(" · "))));
-    rows.push(_detailRow("platforms", _renderOsList(game, proton)));
-    rows.push(_detailRow("steamDeck", _renderDeckStatus(game.deck)));
+    rows.push(_detailRow("platforms", _renderOsList(game, proton)), _detailRow("steamDeck", _renderDeckStatus(game.deck)));
   }
 
   return _renderTemplate({

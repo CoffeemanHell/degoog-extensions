@@ -38,10 +38,10 @@ const _keywordPattern = (list) => {
     .map((w) => w.trim())
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"));
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replace(/\s+/g, String.raw`\s+`));
   if (!words.length) return null;
 
-  return new RegExp(`(?<![\\p{L}\\p{N}])(${words.join("|")})(?![\\p{L}\\p{N}])`, "iu");
+  return new RegExp(String.raw`(?<![\p{L}\p{N}])(${words.join("|")})(?![\p{L}\p{N}])`, "iu");
 };
 
 const MEDIA_KEYWORDS = _keywordPattern(
@@ -111,11 +111,11 @@ const _esc = (s) => {
   if (typeof s !== "string") return "";
   
   return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/\{\{/g, "&#123;&#123;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("{{", "&#123;&#123;");
 };
 
 const _imgUrl = (path, size) => {
@@ -163,7 +163,7 @@ const _allTitles = async (result, fetchFn) => {
 };
 
 const _localeInfo = (locale) => {
-  const m = String(locale || "").match(/^([a-z]{2})(?:[-_]([a-z]{2}))?$/i);
+  const m = /^([a-z]{2})(?:[-_]([a-z]{2}))?$/i.exec(String(locale || ""));
   const lang = m && m[1].toLowerCase() !== "en" ? m[1].toLowerCase() : null;
   return { lang, region: m?.[2]?.toUpperCase() || DEFAULT_REGION };
 };
@@ -684,7 +684,7 @@ export const slot = {
   },
 
   configure(settings) {
-    const raw = (settings && settings.apiKey) || "";
+    const raw = settings?.apiKey || "";
     apiKey = typeof raw === "string" ? raw.trim() : "";
     for (const key of Object.keys(opts)) opts[key] = String(settings?.[key] ?? "true") === "true";
     const votes = Number.parseInt(settings?.minVotes, 10);
