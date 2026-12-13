@@ -21,6 +21,11 @@ export const cached = <T>(name: string, key: string, load: () => Promise<T | nul
   cachedIn(getCache(name), key, load, policy, () => "hit");
 
 export async function clearStores() {
-  await Promise.all([...caches.values()].map((cache) => (forgetInflight(cache), safely(async () => cache.clear?.()))));
+  await Promise.all(
+    [...caches.values()].map((cache) => {
+      forgetInflight(cache);
+      return safely(async () => cache.clear?.());
+    }),
+  );
   caches.clear();
 }
