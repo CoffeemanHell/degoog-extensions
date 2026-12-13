@@ -48,7 +48,7 @@ const stripEdition = (name: string) => {
 
 export const pcMatchKey = (name: unknown) =>
   normalizeName(
-    stripEdition(String(name ?? "").replace(/[™®©]/g, "").trim())
+    stripEdition((typeof name === "string" ? name : "").replace(/[™®©]/g, "").trim())
       .replace(LICENCE_PREFIX, "")
       .replace(/^The\s(?=\S)/i, ""),
   );
