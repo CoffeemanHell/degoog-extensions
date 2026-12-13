@@ -1,0 +1,203 @@
+// Run: npm test  (fake fetch, no network)
+import assert from "node:assert/strict";
+import test from "node:test";
+import { slot } from "../plugins/media/index.js";
+
+const memoryCache = () => {
+  const m = new Map();
+  return { get: async (k) => (m.has(k) ? m.get(k) : null), set: async (k, v) => void m.set(k, v) };
+};
+
+const fakeFetch = () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, signal: init?.signal });
+    const { pathname } = new URL(url);
+    const body = pathname.endsWith("/search/multi")
+      ? { results: [{ id: 1, media_type: "movie", title: "Dune", popularity: 90, vote_count: 9000 }] }
+      : { id: 1, title: "Dune", credits: { cast: [] } };
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  return { fetch, calls };
+};
+
+test("TMDB answers are cached and every request has a timeout", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const f = fakeFetch();
+  const context = { fetch: f.fetch };
+
+  assert.match((await slot.execute("dune", context)).html, /Dune/);
+  const first = f.calls.length;
+  assert.ok(first >= 2, "search plus details");
+  assert.ok(f.calls.every((c) => c.signal instanceof AbortSignal));
+
+  assert.match((await slot.execute("dune", context)).html, /Dune/);
+  assert.equal(f.calls.length, first, "the same search again makes no request");
+
+  slot.configure({ apiKey: "test-key", exactTitle: "false" });
+  await slot.execute("dune", context);
+  assert.ok(f.calls.length > first, "changed settings render again");
+});
+
+test("an empty answer is not cached (it may be a TMDB failure)", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  let calls = 0;
+  const fetch = async () => (calls++, new Response("rate limited", { status: 429 }));
+  assert.equal((await slot.execute("dune", { fetch })).html, "");
+  await slot.execute("dune", { fetch });
+  assert.equal(calls, 2);
+});
+
+/** TMDB finds the film; Wikidata links it (P4947 → P144 → P648) to a book Open Library has. */
+const adaptationFetch = ({ basedOn = true } = {}) => {
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const item = { id: 274, media_type: "movie", title: "The Silence of the Lambs", popularity: 60, vote_count: 9000 };
+  return async (url) => {
+    const u = new URL(url);
+    const q = u.searchParams;
+    if (u.hostname === "api.themoviedb.org") return json(u.pathname.endsWith("/search/multi") ? { results: [item] } : { ...item, credits: { cast: [] } });
+    if (u.hostname === "www.wikidata.org") {
+      assert.ok(!q.get("srsearch")?.startsWith("haswbstatement:P50"), "the book's Wikidata id is known: no title search");
+      if (q.get("srsearch") === "haswbstatement:P4947=274") return json({ query: { search: [{ title: "Q133654" }] } });
+      if (q.get("action") === "wbgetclaims" && q.get("property") === "P144") {
+        return json({ claims: basedOn ? { P144: [{ mainsnak: { datavalue: { value: { id: "Q897685" } } } }] } : {} });
+      }
+      if (q.get("action") === "wbgetentities" && q.get("ids") === "Q897685") {
+        return json({ entities: { Q897685: { labels: { en: { value: "The Silence of the Lambs" } }, claims: {
+          P50: [{ mainsnak: { datavalue: { value: { id: "Q313377" } } } }],
+          P648: [{ mainsnak: { datavalue: { value: "OL24376962M" } } }],
+        } } } });
+      }
+      return json({});
+    }
+    if (u.hostname === "openlibrary.org" && u.pathname === "/search.json") {
+      assert.equal(q.get("q"), "edition_key:OL24376962M", "linked by Open Library id, not by title");
+      return json({ docs: [{ key: "/works/OL23481W", title: "The Silence of the Lambs", author_name: ["Thomas Harris"], first_publish_year: 1988 }] });
+    }
+    return json({});
+  };
+};
+
+test("a film based on a novel gets the book as a second tab", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch() });
+  const film = html.indexOf(">The Silence of the Lambs (Movie)</button>");
+  const book = html.indexOf(">The Silence of the Lambs (Book, 1988)</button>");
+  assert.ok(film >= 0 && book > film, "film tab first, book tab next");
+  assert.match(html, /Thomas Harris/);
+});
+
+test("no 'based on' link means no book tab", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch({ basedOn: false }) });
+  assert.match(html, /imdb-title/);
+  assert.doesNotMatch(html, /tmdb-tab-btn|ol-card/);
+});
+
+test("book queries work without a TMDB key", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({});
+  const fetch = async (url) => {
+    assert.notEqual(new URL(url).hostname, "api.themoviedb.org");
+    const docs = new URL(url).pathname === "/search.json" ? [{ key: "/works/OL1W", title: "Dune", edition_count: 155 }] : undefined;
+    return new Response(JSON.stringify(docs ? { docs } : {}), { headers: { "content-type": "application/json" } });
+  };
+  assert.match((await slot.execute("dune book", { fetch })).html, /ol-card/);
+});
+
+test("a film whose title ends in 'book' shows the film, not a book named after the rest", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const film = { id: 9325, media_type: "movie", title: "The Jungle Book", popularity: 50, vote_count: 3000 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") return json(u.pathname.endsWith("/search/multi") ? { results: [film] } : { ...film, credits: { cast: [] } });
+    if (u.pathname === "/search.json") return json({ docs: [{ key: "/works/OL2W", title: "The Jungle", author_name: ["Upton Sinclair"] }] });
+    return json({});
+  };
+  const { html } = await slot.execute("the jungle book", { fetch });
+  assert.match(html, /imdb-title">The Jungle Book/);
+  assert.doesNotMatch(html, /Upton Sinclair/);
+});
+
+test("a Wikidata failure does not hide the book tab for hours", async () => {
+  const kept = memoryCache(); // the slot's rendered-card cache survives; books.js gets a fresh one each init
+  slot.init({ template: "{{content}}", useCache: (ns) => (ns === "ext:media" ? kept : memoryCache()) });
+  slot.configure({ apiKey: "test-key" });
+  const working = adaptationFetch();
+  let down = true;
+  const fetch = (url) => (down && new URL(url).hostname === "www.wikidata.org" ? new Response("slow down", { status: 429 }) : working(url));
+  assert.doesNotMatch((await slot.execute("the silence of the lambs", { fetch })).html, /\(Book, 1988\)/);
+  down = false;
+  // books.js keeps the failure 5 minutes; skip that by starting a fresh books cache.
+  slot.init({ template: "{{content}}", useCache: (ns) => (ns === "ext:media" ? kept : memoryCache()) });
+  assert.match((await slot.execute("the silence of the lambs", { fetch })).html, /\(Book, 1988\)/);
+});
+
+test("a hanging Wikidata does not hold back the film card", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const working = adaptationFetch();
+  const fetch = (url) => (new URL(url).hostname === "www.wikidata.org" ? new Promise(() => {}) : working(url));
+  const started = Date.now();
+  const { html } = await slot.execute("the silence of the lambs", { fetch });
+  assert.match(html, /imdb-title/);
+  assert.ok(Date.now() - started < 5000, "well under degoog's 10 s slot timeout");
+});
+
+test("an explicit book query needs an exact film title, even with exactTitle off", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", exactTitle: "false" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const film = { id: 438631, media_type: "movie", title: "Dune", popularity: 90, vote_count: 9000 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") return json(u.pathname.endsWith("/search/multi") ? { results: [film] } : { ...film, credits: { cast: [] } });
+    if (u.pathname === "/search.json") return json({ docs: [{ key: "/works/OL3W", title: "Dune", author_name: ["Frank Herbert"], edition_count: 155 }] });
+    return json({});
+  };
+  const { html } = await slot.execute("dune book", { fetch });
+  assert.match(html, /ol-card/);
+  assert.doesNotMatch(html, /imdb-title/);
+});
+
+test("an id from a TMDB answer cannot change the request path", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    const body = new URL(url).pathname.endsWith("/search/multi")
+      ? { results: [{ id: "1/../../account", media_type: "movie", title: "Dune", popularity: 90, vote_count: 9000 }] }
+      : {};
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  await slot.execute("dune", { fetch });
+  assert.ok(urls.every((u) => !u.includes("account")), urls.join("\n"));
+});
+
+test("a person shows their filmography, 'X cast' shows the cast", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const person = { id: 31, media_type: "person", name: "Tom Hanks", popularity: 80 };
+  const movie = { id: 13, media_type: "movie", title: "Forrest Gump", popularity: 70, vote_count: 9000 };
+  const fetch = async (url) => {
+    const p = new URL(url).pathname;
+    if (p.endsWith("/search/multi")) return json({ results: [person, movie] });
+    if (p.includes("/person/")) return json({ biography: "Actor.", movie_credits: { cast: [{ id: 13, title: "Forrest Gump", release_date: "1994-06-23" }] } });
+    return json({ cast: [{ id: 31, name: "Tom Hanks", character: "Forrest" }] });
+  };
+  const personCard = (await slot.execute("tom hanks", { fetch })).html;
+  assert.match(personCard, /imdb-filmography-title">Tom Hanks/);
+  assert.match(personCard, /imdb-movie-title">Forrest Gump/);
+  assert.match(personCard, /tmdb-bio">Actor\./);
+  const castCard = (await slot.execute("forrest gump cast", { fetch })).html;
+  assert.match(castCard, /imdb-title">Forrest Gump/);
+  assert.match(castCard, /imdb-cast-character">Forrest/);
+});

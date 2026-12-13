@@ -30,6 +30,17 @@ SLUS-21782:
   name: "Persona 4"
   region: "NTSC-U"
   compat: 6
+SLUS-21385:
+  name: "Cars"
+  region: "NTSC-U"
+  compat: 5
+`;
+const PS3_TITLES = `TITLES = https://www.gametdb.com (type: PS3 language: EN version: 1)
+BLUS30443 = Demon's Souls
+BCJS30022 = Demon's Souls
+BLUS30464 = Skate 3
+BLUS31000 = Persona 3
+NOTANID = ignored
 `;
 const SHAD_DB = {
   CUSA00900: {
@@ -79,6 +90,7 @@ function pcResponse(url, apps) {
       const descriptions = app.descriptions ?? {};
       return {
         appid,
+        type: app.type,
         // Steam localises names too ("ELDEN RING" stays, others do not); the card must not use it.
         name: language === "english" ? app.name : `${app.name} [${language}]`,
         basic_info: { short_description: descriptions[language] ?? descriptions.english ?? "" },
@@ -99,12 +111,30 @@ function pcResponse(url, apps) {
 }
 
 /** A fetch that answers for every upstream the plugin talks to and records each request. */
-function fakeFetch({ rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false } = {}) {
+function fakeFetch({
+  rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false,
+  wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
+} = {}) {
   const calls = [];
+  const urls = [];
+  const wikidata = (url) => {
+    const params = url.searchParams;
+    if (params.get("list") === "search") {
+      const ok = wikidataSitelinks && /haswbstatement:P31=Q7889 haswbstatement:P400=Q10683 /.test(params.get("srsearch"));
+      return json({ query: { search: ok ? [{ title: "Q1653694" }] : [] } });
+    }
+    const wanted = (params.get("sitefilter") ?? "").split("|");
+    const sitelinks = Object.fromEntries(
+      Object.entries(wikidataSitelinks ?? {}).filter(([site]) => wanted.includes(site)).map(([site, title]) => [site, { site, title }]),
+    );
+    return json({ entities: { Q1653694: { id: "Q1653694", sitelinks } } });
+  };
   const fetcher = async (url, init = {}) => {
     const { hostname, pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${hostname}`);
+    urls.push(url);
     if (hang) return new Promise(() => {});
+    if (hostname === "www.gametdb.com") return new Response(PS3_TITLES);
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
     if (pc) return pc;
@@ -123,6 +153,7 @@ function fakeFetch({ rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steam
         ? json({ data: sgdbGames })
         : json({ data: [{ url: "https://cdn2.steamgriddb.com/grid/cover.png" }] });
     }
+    if (hostname === "www.wikidata.org") return wikidataSitelinks ? wikidata(new URL(url)) : new Response("", { status: 404 });
     if (hostname === "en.wikipedia.org") {
       const params = new URL(url).searchParams;
       // Only the Turkish Wikipedia has a translation of the article.
@@ -140,6 +171,9 @@ function fakeFetch({ rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steam
     return new Response("", { status: 404 }); // emulator wikis: no page
   };
   fetcher.calls = calls;
+  fetcher.urls = urls;
+  /** rpcs3.net requests that carry the search text (its name search), not a title id. */
+  fetcher.rpcs3NameSearches = () => urls.filter((u) => /rpcs3\.net/.test(u) && /[?&]g=(?![A-Z]{4}\d{5}(&|$))/.test(u));
   fetcher.to = (host) => calls.filter((call) => call.endsWith(` ${host}`)).length;
   return fetcher;
 }
@@ -254,8 +288,10 @@ test("with plain search off, the slot triggers only when every word is a title i
 
 test("with plain search on, names trigger the slot too", () => {
   slot.configure({});
-  for (const query of ["hollow knight", "skate 3", "BLUS30464"]) assert.equal(slot.trigger(query), true, query);
-  for (const query of ["", "a", "god of war ps2", "x".repeat(61), null]) {
+  for (const query of ["hollow knight", "skate 3", "BLUS30464", "god of war ps2", "bloodborne ps4"]) {
+    assert.equal(slot.trigger(query), true, query);
+  }
+  for (const query of ["", "a", "ps2", "x".repeat(61), null]) {
     assert.equal(slot.trigger(query), false, String(query));
   }
 });
@@ -409,6 +445,22 @@ test("pcMatchKey strips marks and edition suffixes", () => {
   assert.equal(pcMatchKey("DARK SOULS™: REMASTERED"), "darksouls");
   assert.equal(pcMatchKey("The Witcher 3: Wild Hunt – Game of the Year Edition"), "thewitcher3wildhunt");
   assert.equal(pcMatchKey("Portal 2"), "portal2");
+  assert.equal(pcMatchKey("Kentucky Route Zero: PC Edition"), "kentuckyroutezero");
+  assert.equal(pcMatchKey("METRO 2033 Redux"), "metro2033");
+  assert.equal(pcMatchKey("Disco Elysium - The Final Cut"), "discoelysium");
+  assert.equal(pcMatchKey("Final Cut"), "finalcut", "a name is not a suffix");
+});
+
+test("searchPc leaves out soundtracks, DLC and demos", async () => {
+  const app = (name, type) => ({ name, type, reviews: 5000, year: 2017, deck: 3, tagids: [], platforms: {} });
+  const fetcher = await setup({ steamApps: { 1: app("Okami HD", 0), 2: app("Okami Original Soundtrack Vol. 1", 11), 3: app("Okami Demo", 1), 4: app("Okami DLC", 4) } });
+  const games = await _internals.searchPc("okami", "okami", fetcher, {});
+  assert.deepEqual(games.map((game) => game.name), ["Okami HD"]);
+});
+
+test("a patch title loses Sony's '(Patch Ver.x)' tag", () => {
+  const xml = PATCH_XML.replace("Skate 3 DLC", "TOKYO JUNGLE(Patch Ver.1.02)");
+  assert.equal(_internals.parseLookup("BLUS30464", xml).name, "TOKYO JUNGLE");
 });
 
 test("searchPc strict keeps exact, popular matches", async () => {
@@ -432,6 +484,18 @@ test("searchPc loose lists name matches", async () => {
   const games = await _internals.searchPc("hollow knight", "hollowknight", fetcher, {});
   assert.deepEqual(games.map((game) => game.appid), [367520, 998, 999]);
   assert.equal(games[1].year, "", "no release date, no year");
+});
+
+test("searchPc matches a multi-word query to the name after the colon", async () => {
+  const app = (name, reviews) => ({ name, type: 0, reviews, year: 2016, deck: 3, tagids: [], platforms: {} });
+  const fetcher = await setup({ steamApps: {
+    489830: app("The Elder Scrolls V: Skyrim Special Edition", 200000),
+    582160: app("Assassin's Creed: Origins", 150000),
+  } });
+  const plain = { minReviews: 1000 };
+  const names = async (q, key) => (await _internals.searchPc(q, key, fetcher, { plain })).map((game) => game.name);
+  assert.deepEqual(await names("skyrim special edition", "skyrim"), ["The Elder Scrolls V: Skyrim Special Edition"]);
+  assert.deepEqual(await names("origins", "origins"), [], "a lone word is too vague for a subtitle match");
 });
 
 test("protonTier and gogUrl", async () => {
@@ -461,6 +525,9 @@ test("!game hollow knight pc renders tabs for PC matches", async () => {
   assert.match(panel, /labels\.steamDeck/);
   assert.match(panel, /href="https:\/\/www\.gog\.com\/en\/game\/hollow_knight"/);
   assert.match(panel, /href="https:\/\/store\.steampowered\.com\/app\/367520\/"/);
+  // Store links are logos; the name stays as accessible name and tooltip
+  assert.match(panel, /class="ps3-store ps3-store--steam"[^>]*aria-label="\{\{ t:plugin-emu-compat\.viewSteam \}\}"><svg[^>]*aria-hidden="true"/);
+  assert.match(panel, /class="ps3-store ps3-store--gog"[^>]*title="\{\{ t:plugin-emu-compat\.viewGog \}\}"/);
   assertTranslatable(html);
   assert.doesNotMatch(html, /<script/i);
   assert.doesNotMatch(html, /\son\w+=/i);
@@ -656,17 +723,63 @@ const PERSONA_ON_STEAM = {
 test("plain search adds exact PlayStation matches as tabs", async () => {
   await setup({ steamApps: PERSONA_ON_STEAM, settings: { showDescription: "false" } });
   const { html } = await run("persona 3");
-  assert.deepEqual(tabLabels(html), ["Persona 3 (PC, 2024)", "Persona 3 (PS2)"]);
+  assert.deepEqual(tabLabels(html), ["Persona 3 (PC, 2024)", "Persona 3 (PS2)", "Persona 3 (PS3)"]);
   const ps2 = html.split('class="ps3-tab-panel"')[2] ?? "";
   assert.match(ps2, /SLUS-21621/);
   assert.doesNotMatch(ps2, /SLPM-66445/, "\"Persona 3 [Japan]\" is not the exact name");
   assertTranslatable(html);
 });
 
-test("plain search shows no PlayStation tab without a popular PC match", async () => {
+test("plain search without a PC match finds a console-only game by its exact name", async () => {
   const fetcher = await setup();
-  assert.deepEqual(await run("persona 3"), { title: "", html: "" });
-  assert.equal(fetcher.to("rpcs3.net"), 0, "PlayStation sources are not asked");
+  const { html } = await run("persona 3");
+  assert.equal(nameOf(html), "Persona 3", "PS2 card from the local PCSX2 database");
+  assert.deepEqual(fetcher.rpcs3NameSearches(), [], "the typed text never goes to rpcs3.net");
+  assert.deepEqual(await run("persona"), { title: "", html: "" }, "a partial name is not enough");
+});
+
+test("plain search finds PS3 games in the local GameTDB list, with no platform word", async () => {
+  const fetcher = await setup();
+  const { html } = await run("skate 3 game");
+  assert.equal(nameOf(html), "Skate 3", "card for the PS3 title id, compatibility asked by id");
+  assert.match(html, /<span class="ps3-id">BLUS30464<\/span>/);
+  // The fake rpcs3.net knows no Demon's Souls id, so no card: both releases are listed instead.
+  const list = (await run("demon's souls")).html;
+  assert.match(list, /BLUS30443/);
+  assert.match(list, /BCJS30022/);
+  assert.deepEqual(fetcher.rpcs3NameSearches(), [], "only title-id requests reach rpcs3.net");
+});
+
+test("a console-only name on several platforms gives one tab per platform", async () => {
+  await setup();
+  const { html } = await run("persona 3");
+  const tabs = [...html.matchAll(/class="ps3-tab-label"[^>]*>([^<]*)/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ["Persona 3 (PS2)", "Persona 3 (PS3)"]);
+});
+
+test("a PC match adds PS3 tabs from the local list too, not from rpcs3.net search", async () => {
+  const fetcher = await setup();
+  await run("skate 3 game");
+  assert.deepEqual(fetcher.rpcs3NameSearches(), []);
+});
+
+test("a short one-word console name needs a game word on plain searches", async () => {
+  await setup();
+  assert.deepEqual(await run("cars"), { title: "", html: "" }, "a common short word is not a game card");
+  assert.equal(nameOf((await run("cars game")).html), "Cars");
+  assert.equal(nameOf((await run("bloodborne")).html), "Bloodborne", "PS4-only game, long name");
+  assert.equal(nameOf((await run("skate 3")).html), "Skate 3", "two words: no game word needed");
+});
+
+test("a platform in a plain search works like !game for that platform", async () => {
+  const fetcher = await setup();
+  const { html } = await run("persona ps2");
+  assert.equal(nameOf(html), "Persona 3");
+  assert.doesNotMatch(html, /nameSearch\.empty/, "no 'nothing found' notice in the slot");
+  assert.deepEqual(await run("zzzz ps2"), { title: "", html: "" }, "nothing found: empty slot");
+  assert.equal(fetcher.to("rpcs3.net"), 0);
+  await run("skate ps3");
+  assert.ok(fetcher.to("rpcs3.net") >= 1, "ps3 in the query is an explicit ask");
 });
 
 /* ---------------------- PlayStation tabs as full cards --------------------- */
@@ -731,6 +844,26 @@ test("PS description falls back to English, and stays English with browserLangua
   ({ html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" }));
   assert.equal(description(html), "Skate 3 is a skateboarding video game.");
   assert.equal(fetcher.to("tr.wikipedia.org"), 0);
+});
+
+test("PS description via Wikidata goes straight to the visitor's page, no text search", async () => {
+  const fetcher = await setup({ wikidataSitelinks: { enwiki: "Skate 3", trwiki: "Skate 3 (oyun)" } });
+  const { html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" });
+  assert.equal(description(html), "Skate 3, bir kaykay video oyunudur.");
+  assert.equal(fetcher.to("en.wikipedia.org"), 0, "neither the English search nor langlinks are needed");
+});
+
+test("Wikidata game without a page in the visitor's language uses its English page", async () => {
+  const fetcher = await setup({ wikidataSitelinks: { enwiki: "Skate 3" } });
+  const { html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" });
+  assert.equal(description(html), "Skate 3 is a skateboarding video game.");
+  assert.equal(fetcher.to("tr.wikipedia.org"), 0);
+});
+
+test("Wikidata game with no Wikipedia page at all falls back to the text search", async () => {
+  await setup({ wikidataSitelinks: {} });
+  const { html } = await slot.execute("BLUS30464", { ...context, locale: "tr-TR" });
+  assert.equal(description(html), "Skate 3, bir kaykay video oyunudur.", "old search + langlinks path");
 });
 
 test("browserLanguage off renders the plugin's own text in English", async () => {

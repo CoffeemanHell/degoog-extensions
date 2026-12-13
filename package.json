@@ -1,19 +1,28 @@
 {
   "name": "degoog-extensions",
-  "description": "PC and PlayStation 2, 3 and 4 game lookup for degoog search.",
+  "description": "Game, movie and book lookup plugins for degoog search.",
   "author": "coffee",
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/emu-compat.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:live": "node tests/books.selftest.mjs",
+    "deploy": "./scripts/deploy.sh"
   },
   "plugins": [
     {
       "path": "plugins/emu-compat",
       "name": "EmuCompat",
       "description": "Looks up PS2, PS3 and PS4 title IDs and PC games: emulator compatibility, latest PS3 patch version, Steam and ProtonDB details, GOG links and cover art. Adds the !game command.",
-      "version": "1.2.0",
+      "version": "1.4.3",
+      "type": "slot"
+    },
+    {
+      "path": "plugins/media",
+      "name": "Media",
+      "description": "Movie and TV cards from TMDB (API key needed) with the source novel as a tab, linked through Wikidata. Book cards for an ISBN or a query like \"1984 book\". Adds the !book command. Replaces Open Library.",
+      "version": "1.0.0",
       "type": "slot"
     }
   ]

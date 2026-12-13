@@ -10,6 +10,7 @@
   gap: 0.85rem;
   max-width: 100%;
   color: var(--text-primary);
+  container-type: inline-size;
 }
 
 .ps3-head {
@@ -55,7 +56,15 @@
   text-transform: none;
 }
 
-.ps3-name {
+.ps3-id--year {
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+}
+
+/* .ps3-card prefix: degoog's `.degoog-panel--slot-body a` (primary blue) would win otherwise. */
+.ps3-card .ps3-name,
+.ps3-card .ps3-name:visited {
   font-size: 1.4rem;
   font-weight: 600;
   line-height: 1.25;
@@ -257,15 +266,16 @@
   color: var(--text-snippet, var(--text-secondary));
 }
 
-.ps3-more {
+/* Scoped: degoog's .degoog-panel--slot-body a { color: var(--primary) } beats a bare class. */
+.ps3-card .ps3-more {
   align-self: flex-start;
   font-size: 0.875rem;
   color: var(--text-secondary);
   text-decoration: none;
 }
 
-.ps3-more:hover,
-.ps3-more:focus-visible {
+.ps3-card .ps3-more:hover,
+.ps3-card .ps3-more:focus-visible {
   color: var(--text-primary);
   text-decoration: underline;
 }
@@ -336,7 +346,21 @@
 .ps3-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  align-items: center;
+  align-self: stretch;
+  justify-content: flex-end;
+  gap: 0.25rem 0.75rem;
+}
+
+.ps3-card .ps3-store {
+  display: inline-flex;
+  color: var(--text-secondary);
+  border-radius: 4px;
+}
+
+.ps3-card .ps3-store:hover,
+.ps3-card .ps3-store:focus-visible {
+  color: var(--text-primary);
 }
 
 /* Several matches: tabs without JavaScript (hidden radios + :checked, see renderTabs) */
@@ -445,7 +469,22 @@
   outline-offset: -2px;
 }
 
-@media (max-width: 480px) {
-  .ps3-name { font-size: 1.15rem; }
-  .ps3-cover { width: 90px; height: 128px; }
+/*
+ * Narrow card (sidebar slot or phone): a floated small cover; the title and detail rows flow
+ * beside it, then use the full width once it ends. A container query, because the sidebar is
+ * narrow even on a wide screen (container-type is set on .ps3-card above).
+ */
+
+@container (max-width: 440px) {
+  .ps3-head { display: flow-root; }
+  .ps3-main { display: block; }
+  .ps3-cover { float: left; width: 60px; height: 85px; margin: 0 0.75rem 0.3rem 0; }
+  .ps3-card .ps3-name { display: block; font-size: 1.15rem; margin: 0.2rem 0 0.35rem; }
+  /* Only the title beside the cover; rows below it at full width, all starting at the same edge. */
+  .ps3-details { display: block; clear: both; padding-top: 0.5rem; }
+  /* Label and value run as one line of text; a long value wraps to the row's start, not a column. */
+  .ps3-detail { display: block; margin: 0 0 0.3rem; line-height: 1.35; }
+  .ps3-label, .ps3-value { display: inline; }
+  .ps3-label { margin-right: 0.4rem; }
+  .ps3-value { font-size: 0.9rem; overflow-wrap: normal; }
 }

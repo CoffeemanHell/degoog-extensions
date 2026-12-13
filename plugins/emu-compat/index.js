@@ -8,7 +8,8 @@ import { get as httpsGet } from "node:https";
 
 const PLUGIN_ID = "emu-compat";
 const I18N_NAMESPACE = `plugin-${PLUGIN_ID}`;
-const USER_AGENT = "degoog-emu-compat";
+// Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
+const USER_AGENT = "degoog-emu-compat/1.4 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -42,6 +43,8 @@ const INSECURE_TLS_HOSTS = new Set([SONY_PATCH_HOST]);
 const PCSX2_INDEX_URL =
   "https://raw.githubusercontent.com/PCSX2/pcsx2/master/bin/resources/GameIndex.yaml";
 const PCSX2_COMPAT_URL = "https://pcsx2.net/compatibility-list.html";
+/** "ID = Title" for every PS3 title (~400 KB, daily). Lets plain searches find PS3 games locally. */
+const PS3_TITLES_URL = "https://www.gametdb.com/ps3tdb.txt?LANG=EN";
 
 const SHAD_REPO_URL = "https://github.com/shadps4-compatibility/shadps4-game-compatibility";
 const SHAD_DB_URLS = [`${SHAD_REPO_URL}/releases/latest/download/compatibility_data.json`];
@@ -96,8 +99,20 @@ const PC_MIN_SIMILARITY = 0.7;
 const PC_PREFIX_SIMILARITY = 0.9;
 const PC_PREFIX_REVIEW_FACTOR = 3;
 const PC_OVERLAP_REVIEW_FACTOR = 8;
-const NON_GAME_PATTERN =
-  /^(how\s|what\s(is|are|does|do)\s(a|an|the)?\s?(best\s)?(way|method|difference|meaning|purpose|reason)|why\s|where\s(can|do|is)|when\s(did|does|is|was)|can\si|should\si|how\sto|define\s|weather|recipe|price\sof|buy\s|download\s|install\s|code\s|error\s|fix\s|debug\s|www\.|https?:)/i;
+/**
+ * Plain searches with no PC match look up PS2/PS4 by exact name in the local databases (no
+ * request per search). A one-word name shorter than this needs "game"/"oyunu" too, so "cars"
+ * or "up" do not open a game card; names of two or more words ("skate 3") do not.
+ */
+const CONSOLE_PLAIN_PLATFORMS = Object.freeze(["ps2", "ps3", "ps4"]);
+const CONSOLE_PLAIN_MIN_KEY = 8;
+// Questions and tasks, not game names. Several small patterns instead of one huge alternation.
+const NON_GAME_PATTERNS = [
+  /^what\s(?:is|are|does|do)\s(?:a|an|the)?\s?(?:best\s)?(?:way|method|difference|meaning|purpose|reason)/i,
+  /^(?:how|why|define|buy|download|install|code|error|fix|debug)\s/i,
+  /^(?:where\s(?:can|do|is)|when\s(?:did|does|is|was)|(?:can|should)\si|price\sof)/i,
+  /^(?:weather|recipe|www\.|https?:)/i,
+];
 const GAME_QUERY_SUFFIX = /\s+(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
 
 const PLATFORM_KEYWORD = /\b(?:ps|playstation)\s?([234])\b/gi;
@@ -118,6 +133,13 @@ const EMULATOR_WIKIS = Object.freeze({
   ps4: (title) => `https://wiki.shadps4.net/index.php?title=${_wikiSlug(title)}`,
 });
 
+const PS2_REGION_BY_DISC = Object.freeze([
+  [/^PAL/, "eu"],
+  [/^NTSC-U/, "us"],
+  [/^NTSC-J/, "jp"],
+  [/^NTSC-K/, "kr"],
+  [/^NTSC-(?:C|HK|T)/, "asia"],
+]);
 const PS2_REGION_BY_PREFIX = Object.freeze({
   SLUS: "us", SCUS: "us",
   SLES: "eu", SCES: "eu", SCED: "eu", SLED: "eu", TCES: "eu", TLES: "eu",
@@ -281,12 +303,12 @@ const _withTimeout = (promise, ms) => {
 
 const _escapeHtml = (value) =>
   String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-    .replace(/\{\{/g, "&#123;&#123;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+    .replaceAll("{{", "&#123;&#123;");
 
 const _hostMatches = (hostname, domain) => hostname === domain || hostname.endsWith(`.${domain}`);
 
@@ -431,9 +453,6 @@ const _createMemoryCache = (defaultTtlMs, limit = CACHE_ENTRY_LIMIT) => {
       entries.delete(key);
       if (entries.size >= limit) entries.delete(entries.keys().next().value);
       entries.set(key, { value, expires: Date.now() + ttlMs });
-    },
-    async delete(key) {
-      entries.delete(key);
     },
     async clear() {
       entries.clear();
@@ -589,8 +608,12 @@ const _analyzeQuery = (query) => {
   const { hint, words } = _splitQuery(text);
   const targets = text.length >= 6 && text.length <= 100 ? _idTargets(words) : null;
   if (targets) return { kind: "ids", targets };
-  if (!settings.pcPlainSearch || hint || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERN.test(text)) {
-    return null;
+  if (!settings.pcPlainSearch || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERNS.some((re) => re.test(text))) return null;
+  if (hint) {
+    // "god of war ps2": the platform says it is a game search, like `!game god of war ps2`.
+    const title = _nameWords(words).join(" ").replace(GAME_QUERY_SUFFIX, "").trim();
+    const key = _normalizeName(title);
+    return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key } : null;
   }
   const withoutGameWord = text.replace(GAME_QUERY_SUFFIX, "").trim();
   const names = [
@@ -644,7 +667,7 @@ const _decodeXmlEntities = (text) => {
 };
 
 const _xmlAttribute = (text, name) =>
-  new RegExp(`(?<![\\w-])${name}\\s*=\\s*"([^"]*)"`, "i").exec(text)?.[1] ?? "";
+  new RegExp(String.raw`(?<![\w-])${name}\s*=\s*"([^"]*)"`, "i").exec(text)?.[1] ?? "";
 
 const _parseXmlTitle = (xml) => {
   const match = /<TITLE(?:\s[^>]*)?>([\s\S]*?)<\/TITLE>/i.exec(xml);
@@ -687,7 +710,9 @@ const _parseLookup = (id, xml) => {
 
   const latest = _parsePackages(xml).at(-1);
   if (!latest?.version || !latest.size) return null;
-  return { id, name: latest.title || _parseXmlTitle(xml) || id, version: latest.version };
+  // Sony names some patches "TOKYO JUNGLE(Patch Ver.1.02)"; the card wants the game's name.
+  const name = (latest.title || _parseXmlTitle(xml)).replace(/\(Patch Ver[^)]*\)\s*$/i, "").trimEnd();
+  return { id, name: name || id, version: latest.version };
 };
 
 const _lookupPs3 = (id, fetcher) =>
@@ -758,6 +783,23 @@ const ps2Db = _createRemoteDb({
 
 const _lookupPs2 = async (id, fetcher) => (await ps2Db.load(fetcher)).get(id) ?? null;
 
+const _parsePs3Titles = (text) => {
+  const db = new Map();
+  for (const line of String(text ?? "").split(/\r?\n/)) {
+    const match = /^([A-Z]{4}\d{5})\s*=(.*)$/.exec(line);
+    const name = match?.[2].trim();
+    if (name && _identify(match[1])?.platform === "ps3") db.set(match[1], name);
+  }
+  return db;
+};
+
+const ps3Db = _createRemoteDb({
+  name: "gametdb-ps3",
+  urls: [PS3_TITLES_URL],
+  parse: _parsePs3Titles,
+  empty: () => new Map(),
+});
+
 const _shadStatusRank = (status) =>
   Math.max(0, SHAD_STATUS_ORDER.indexOf(String(status ?? "").replace(/^status-/, "")));
 
@@ -824,11 +866,22 @@ const _fetchRpcs3Compatibility = (id, fetcher) =>
   );
 
 const STEAM_API_URL = "https://api.steampowered.com";
-const PC_EDITION_SUFFIX =
-  /[\s:–-]+(?:(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold)\s+Edition|Remastered|Remaster|GOTY)\b.*$/i;
+const PC_EDITIONS = [
+  /^(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold|PC)\s+Edition\b/i,
+  /^(?:Remastered|Remaster|Redux|(?:The\s+)?Final\s+Cut|Director'?s\s+Cut|GOTY)\b/i,
+];
+
+/** "Skyrim - Special Edition" → "Skyrim": cuts from the separator before an edition word to the end. */
+const _stripEdition = (name) => {
+  for (const sep of name.matchAll(/[\s:–-]+/g)) {
+    const rest = name.slice(sep.index + sep[0].length);
+    if (PC_EDITIONS.some((re) => re.test(rest))) return name.slice(0, sep.index);
+  }
+  return name;
+};
 
 const _pcMatchKey = (name) =>
-  _normalizeName(String(name ?? "").replace(/[™®©]/g, "").replace(PC_EDITION_SUFFIX, ""));
+  _normalizeName(_stripEdition(String(name ?? "").replace(/[™®©]/g, "")));
 
 const _steamGet = (path, input, fetcher) =>
   _getJson(`${STEAM_API_URL}/${path}?input_json=${encodeURIComponent(JSON.stringify(input))}`, { fetcher });
@@ -909,7 +962,8 @@ const _steamItems = async (appids, fetcher, language = "english") => {
     _steamTagNames(fetcher),
   ]);
   return (items ?? [])
-    .filter((item) => Number.isInteger(item?.appid) && item.name)
+    // Steam item type 0 is a game; 1 demo, 4 DLC, 11 soundtrack would only crowd the tabs.
+    .filter((item) => Number.isInteger(item?.appid) && item.name && (item.type ?? 0) === 0)
     .map((item) => {
       const released = Number(item.release?.steam_release_date);
       const platforms = item.platforms ?? {};
@@ -931,9 +985,7 @@ const _steamItems = async (appids, fetcher, language = "english") => {
 };
 
 const _pcWords = (name) =>
-  String(name ?? "")
-    .replace(/[™®©]/g, "")
-    .replace(PC_EDITION_SUFFIX, "")
+  _stripEdition(String(name ?? "").replace(/[™®©]/g, ""))
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
@@ -944,7 +996,13 @@ const _pcSimilarity = (query, name) => {
   if (!q.length || !t.length) return 0;
   const _startsWith = (words, prefix) => prefix.every((word, i) => words[i] === word);
   if (_startsWith(t, q) || _startsWith(q, t)) return PC_PREFIX_SIMILARITY;
-  return q.filter((word) => t.includes(word)).length / Math.max(q.length, t.length);
+  const overlap = q.filter((word) => t.includes(word)).length / Math.max(q.length, t.length);
+  // "skyrim special edition" → "The Elder Scrolls V: Skyrim Special Edition". Counts as a loose match
+  // (needs PC_OVERLAP_REVIEW_FACTOR × reviews), and only for several words: a lone "origins" is too vague.
+  const subtitle = String(name).split(":").at(-1);
+  const subtitleMatch =
+    subtitle !== String(name) && /\s/.test(String(query).trim()) && _pcMatchKey(query) === _pcMatchKey(subtitle);
+  return subtitleMatch ? Math.max(overlap, PC_MIN_SIMILARITY) : overlap;
 };
 
 const _isConfidentPcMatch = (similarity, reviews, { minReviews, intent }) =>
@@ -992,7 +1050,7 @@ const _gogUrl = (name, fetcher) =>
     _pcMatchKey(name),
     async () => {
       const data = await _getJson(
-        `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent(`like:${name}`)}&productType=in:game`,
+        `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent("like:" + name)}&productType=in:game`,
         { fetcher },
       );
       const wanted = _pcMatchKey(name);
@@ -1005,7 +1063,7 @@ const _gogUrl = (name, fetcher) =>
   );
 
 const WIKI_URL = "https://en.wikipedia.org";
-const _wikiSlug = (title) => encodeURIComponent(title).replace(/%20/g, "_");
+const _wikiSlug = (title) => encodeURIComponent(title).replaceAll("%20", "_");
 
 const _searchWikipediaTitles = async (title, hint, fetcher) => {
   const query = new URLSearchParams({
@@ -1061,14 +1119,65 @@ const _wikiTranslationTitle = async (title, language, fetcher) => {
   return translated ? String(translated) : null;
 };
 
+const WIKIDATA_URL = "https://www.wikidata.org";
+/** Wikidata items of the platforms (P400) behind each wiki hint. */
+const WIKIDATA_PLATFORMS = Object.freeze({ PS2: "Q10680", PS3: "Q10683", PS4: "Q5014725" });
+
+/**
+ * Language-independent lookup: Wikidata items that are video games (P31=Q7889) on the card's
+ * platform (P400) and match the title, then their `<language>wiki` page (English as fallback).
+ * Returns null when Wikidata has no such game with a page, so the text search below still runs.
+ */
+const _wikidataGameSummary = async (title, hint, fetcher, language) => {
+  const platform = WIKIDATA_PLATFORMS[hint];
+  if (!platform) return null;
+  try {
+    const search = new URLSearchParams({
+      action: "query",
+      list: "search",
+      srsearch: `haswbstatement:P31=Q7889 haswbstatement:P400=${platform} ${title}`,
+      srlimit: "3",
+      format: "json",
+    });
+    const ids = ((await _getJson(`${WIKIDATA_URL}/w/api.php?${search}`, { fetcher }))?.query?.search ?? [])
+      .map((hit) => hit?.title)
+      .filter((id) => /^Q\d+$/.test(id ?? ""));
+    if (!ids.length) return null;
+    const sites = [...new Set([`${language}wiki`, "enwiki"])];
+    const links = new URLSearchParams({
+      action: "wbgetentities",
+      ids: ids.join("|"),
+      props: "sitelinks",
+      sitefilter: sites.join("|"),
+      format: "json",
+    });
+    const entities = (await _getJson(`${WIKIDATA_URL}/w/api.php?${links}`, { fetcher }))?.entities ?? {};
+    // The best-ranked game that has a page in some wanted language decides; no mixing of games.
+    const id = ids.find((qid) => sites.some((site) => entities[qid]?.sitelinks?.[site]?.title));
+    const page = (site) => entities[id]?.sitelinks?.[site]?.title;
+    if (!id) return null;
+    if (language !== "en" && page(`${language}wiki`)) {
+      const local = await _getWikipediaSummary(page(`${language}wiki`), fetcher, language);
+      if (local) return local;
+    }
+    return page("enwiki") ? await _getWikipediaSummary(page("enwiki"), fetcher, "en") : null;
+  } catch (error) {
+    _debug(`wikidata lookup failed for "${title}":`, error);
+    return null;
+  }
+};
+
 const _loadWikipediaSummary = async (title, hint, fetcher, language = "en") => {
+  const viaWikidata = await _wikidataGameSummary(title, hint, fetcher, language);
+  if (viaWikidata) return viaWikidata;
   let found = null;
   for (const candidate of await _searchWikipediaTitles(title, hint, fetcher)) {
     const summary = await _getWikipediaSummary(candidate, fetcher);
     if (!summary) continue;
-    const isGame = /video game|PlayStation/i.test(summary.extract);
-    if (isGame || !found) found = { candidate, summary };
-    if (isGame) break;
+    // Only a game article: the first hit for an odd title can be e.g. "List of Nintendo DS games".
+    if (!/video game|PlayStation/i.test(summary.extract)) continue;
+    found = { candidate, summary };
+    break;
   }
   if (!found || language === "en") return found?.summary ?? null;
   try {
@@ -1173,14 +1282,9 @@ const _regionOf = (platform, id, rawRegion = "") => {
   if (platform === "ps3") return PS3_REGION_BY_LETTER[String(id)[2]] ?? null;
   if (platform === "ps2") {
     const region = String(rawRegion).trim().toUpperCase();
-    if (!region.endsWith("UNK")) {
-      if (region.startsWith("PAL")) return "eu";
-      if (region.startsWith("NTSC-U")) return "us";
-      if (region.startsWith("NTSC-J")) return "jp";
-      if (region.startsWith("NTSC-K")) return "kr";
-      if (/^NTSC-(?:C|HK|T)/.test(region)) return "asia";
-    }
-    return PS2_REGION_BY_PREFIX[String(id).slice(0, 4).toUpperCase()] ?? null;
+    // "NTSC-U-UNK" style regions are unknown: fall back to the serial prefix.
+    const byRegion = region.endsWith("UNK") ? null : PS2_REGION_BY_DISC.find(([re]) => re.test(region))?.[1];
+    return byRegion ?? PS2_REGION_BY_PREFIX[String(id).slice(0, 4).toUpperCase()] ?? null;
   }
   return null;
 };
@@ -1285,11 +1389,23 @@ const _findEmulatorWikiPage = (platform, name, fetcher) => {
   );
 };
 
+/** Normalized names, built once per loaded database instead of on every search. */
+const nameIndex = new WeakMap();
+const _indexed = (db, build) => {
+  let rows = nameIndex.get(db);
+  if (!rows) {
+    rows = build(db);
+    nameIndex.set(db, rows);
+  }
+  return rows;
+};
+
 const _searchPs2 = async (_title, key, fetcher) => {
   const db = await ps2Db.load(fetcher);
+  const index = _indexed(db, (map) => [...map.values()].map((entry) => ({ entry, normalized: _normalizeName(entry.name) })));
   const rows = [];
-  for (const entry of db.values()) {
-    if (!_normalizeName(entry.name).includes(key)) continue;
+  for (const { entry, normalized } of index) {
+    if (!normalized.includes(key)) continue;
     rows.push({
       id: entry.id,
       platform: "ps2",
@@ -1305,11 +1421,16 @@ const _searchPs2 = async (_title, key, fetcher) => {
 
 const _searchPs4 = async (_title, key, fetcher) => {
   const db = await shadDb.load(fetcher);
+  const index = _indexed(db, (data) =>
+    Object.keys(data)
+      .filter((id) => /^CUSA\d{5}$/.test(id))
+      .map((id) => ({ id, best: _bestShadEntry(data[id]) }))
+      .filter(({ best }) => best?.name)
+      .map((row) => ({ ...row, normalized: _normalizeName(row.best.name) })),
+  );
   const rows = [];
-  for (const id of Object.keys(db)) {
-    if (!/^CUSA\d{5}$/.test(id)) continue;
-    const best = _bestShadEntry(db[id]);
-    if (!best?.name || !_normalizeName(best.name).includes(key)) continue;
+  for (const { id, best, normalized } of index) {
+    if (!normalized.includes(key)) continue;
     const issue = String(best.issue_number || "").trim();
     rows.push({
       id,
@@ -1352,7 +1473,32 @@ const _searchPs3 = async (title, key, fetcher) => {
   return rows ?? [];
 };
 
+/**
+ * PS3 by name from the local GameTDB list, for plain searches: unlike rpcs3.net's search, the
+ * typed text never leaves the server. The compatibility status comes with the card (by title id).
+ */
+const _searchPs3Local = async (_title, key, fetcher) => {
+  const db = await ps3Db.load(fetcher);
+  const index = _indexed(db, (map) => [...map].map(([id, name]) => ({ id, name, normalized: _normalizeName(name) })));
+  const rows = [];
+  for (const { id, name, normalized } of index) {
+    if (!normalized.includes(key)) continue;
+    rows.push({
+      id,
+      platform: "ps3",
+      name,
+      region: _regionOf("ps3", id),
+      tone: "unknown",
+      url: `https://rpcs3.net/compatibility?g=${encodeURIComponent(id)}`,
+      compatUrl: "",
+    });
+  }
+  return rows;
+};
+
 const NAME_SEARCHERS = Object.freeze({ ps2: _searchPs2, ps3: _searchPs3, ps4: _searchPs4 });
+/** Plain searches use only local data: PS2/PS4 already are, PS3 swaps rpcs3.net for GameTDB. */
+const PLAIN_SEARCHERS = Object.freeze({ ...NAME_SEARCHERS, ps3: _searchPs3Local });
 
 const _rankRows = (rows, key) => {
   const score = (row) => {
@@ -1371,8 +1517,8 @@ const _rankRows = (rows, key) => {
     .map(({ row }) => row);
 };
 
-const _searchTitles = async (platform, title, key, fetcher) => {
-  const rows = await NAME_SEARCHERS[platform](title, key, fetcher);
+const _searchTitles = async (platform, title, key, fetcher, { local = false } = {}) => {
+  const rows = await (local ? PLAIN_SEARCHERS : NAME_SEARCHERS)[platform](title, key, fetcher);
   return _rankRows(rows, key).slice(0, MAX_NAME_RESULTS);
 };
 
@@ -1405,7 +1551,7 @@ const _renderTemplate = (values) =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? "");
 
 const _detailRow = (labelKey, valueHtml) =>
-  `<div class="ps3-detail"><dt class="ps3-label">${_t(`labels.${labelKey}`)}</dt>` +
+  `<div class="ps3-detail"><dt class="ps3-label">${_t("labels." + labelKey)}</dt>` +
   `<dd class="ps3-value">${valueHtml}</dd></div>`;
 
 const _compatBadge = ({ tone, url }) => {
@@ -1420,7 +1566,7 @@ const _renderCompat = ({ labelKey, tone, url }) => _detailRow(labelKey, _compatB
 
 const _renderRegion = (region) =>
   settings.showRegion && region
-    ? `<span class="degoog-badge ps3-region ps3-region--${region}">${_t(`region.${region}`)}</span>`
+    ? `<span class="degoog-badge ps3-region ps3-region--${region}">${_t("region." + region)}</span>`
     : "";
 
 const _compatEnabled = (platform) =>
@@ -1469,7 +1615,7 @@ const _renderPsResult = async (platform, rows, fetcher, context) => {
 
 const _renderNameResults = (platform, rows) =>
   `<div class="ps3-card ps3-results">` +
-  `<div class="ps3-kicker"><span class="ps3-platform">${_t(`platform.${platform}`)}</span>` +
+  `<div class="ps3-kicker"><span class="ps3-platform">${_t("platform." + platform)}</span>` +
   `<span>${_t("nameSearch.heading")}</span></div>` +
   `<ul class="ps3-list">${rows.map(_renderTitleRow).join("")}</ul>` +
   `<p class="ps3-hint">${_t("nameSearch.hint")}</p></div>`;
@@ -1491,6 +1637,18 @@ const _coverImg = (url) =>
 
 const _externalLink = (url, labelHtml) =>
   `<a class="ps3-more" href="${_escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${labelHtml} ${EXTERNAL_ICON}</a>`;
+
+/** Store logos from Simple Icons (CC0, simpleicons.org); drawn in the text colour. */
+const STORE_ICONS = Object.freeze({
+  steam: "M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z",
+  gog: "M7.15 15.24H4.36a.4.4 0 0 0-.4.4v2c0 .21.18.4.4.4h2.8v1.32h-3.5c-.56 0-1.02-.46-1.02-1.03v-3.39c0-.56.46-1.02 1.03-1.02h3.48v1.32zM8.16 11.54c0 .58-.47 1.05-1.05 1.05H2.63v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4H4.39a.4.4 0 0 0-.41.4v2.02c0 .23.18.4.4.4H6v1.35H3.68c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04H7.1c.58 0 1.05.47 1.05 1.04v5.86zM21.36 19.36h-1.32v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.42c0-.56.46-1.02 1.03-1.02h5.61v5.44zM21.37 11.54c0 .58-.47 1.05-1.05 1.05h-4.48v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4h-2.03a.4.4 0 0 0-.4.4v2.02c0 .23.18.4.4.4h1.62v1.35H16.9c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04h3.43c.58 0 1.05.47 1.05 1.04v5.86zM13.72 4.64h-3.44c-.58 0-1.04.47-1.04 1.04v3.44c0 .58.46 1.04 1.04 1.04h3.44c.57 0 1.04-.46 1.04-1.04V5.68c0-.57-.47-1.04-1.04-1.04m-.3 1.75v2.02a.4.4 0 0 1-.4.4h-2.03a.4.4 0 0 1-.4-.4V6.4c0-.22.17-.4.4-.4H13c.23 0 .4.18.4.4zM12.63 13.92H9.24c-.57 0-1.03.46-1.03 1.02v3.39c0 .57.46 1.03 1.03 1.03h3.39c.57 0 1.03-.46 1.03-1.03v-3.39c0-.56-.46-1.02-1.03-1.02m-.3 1.72v2a.4.4 0 0 1-.4.4v-.01H9.94a.4.4 0 0 1-.4-.4v-1.99c0-.22.18-.4.4-.4h2c.22 0 .4.18.4.4zM23.49 1.1a1.74 1.74 0 0 0-1.24-.52H1.75A1.74 1.74 0 0 0 0 2.33v19.34a1.74 1.74 0 0 0 1.75 1.75h20.5A1.74 1.74 0 0 0 24 21.67V2.33c0-.48-.2-.92-.51-1.24m0 20.58a1.23 1.23 0 0 1-1.24 1.24H1.75A1.23 1.23 0 0 1 .5 21.67V2.33a1.23 1.23 0 0 1 1.24-1.24h20.5a1.24 1.24 0 0 1 1.24 1.24v19.34z",
+});
+
+/** Icon-only store link; the store's name stays as the accessible name and the hover tooltip. */
+const _storeLink = (url, store, labelKey) =>
+  `<a class="ps3-store ps3-store--${store}" href="${_escapeHtml(url)}" target="_blank" rel="noopener noreferrer"` +
+  ` title="${_t(labelKey)}" aria-label="${_t(labelKey)}">` +
+  `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${STORE_ICONS[store]}"/></svg></a>`;
 
 const DECK_STATUS = Object.freeze({ 0: "unknown", 1: "unsupported", 2: "playable", 3: "verified" });
 
@@ -1515,7 +1673,7 @@ const _renderDeckStatus = (deck) => {
   return (
     `<span class="ps3-deck" tabindex="0">` +
     `<svg class="ps3-deck-icon ps3-deck-icon--${status}" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">` +
-    `${DECK_ICON_SHAPES[status]}</svg><span class="ps3-deck-label">${_t(`deck.${status}`)}</span></span>`
+    `${DECK_ICON_SHAPES[status]}</svg><span class="ps3-deck-label">${_t("deck." + status)}</span></span>`
   );
 };
 
@@ -1540,12 +1698,13 @@ const _renderPcCard = async (game, fetcher, context) => {
   const rows = [];
   if (settings.showDetails) {
     if (game.tags.length) rows.push(_detailRow("genre", _escapeHtml(game.tags.join(" · "))));
-    rows.push(_detailRow("platforms", _renderOsList(game, proton)));
-    rows.push(_detailRow("steamDeck", _renderDeckStatus(game.deck)));
+    rows.push(_detailRow("platforms", _renderOsList(game, proton)), _detailRow("steamDeck", _renderDeckStatus(game.deck)));
   }
 
   return _renderTemplate({
     id: _escapeHtml(game.year),
+    // A year, not a title id: same font as "PC" beside it.
+    idClass: " ps3-id--year",
     name: _escapeHtml(game.name),
     url: _escapeHtml(steamUrl),
     platform: _t("platform.pc"),
@@ -1559,8 +1718,8 @@ const _renderPcCard = async (game, fetcher, context) => {
         ? `<p class="ps3-description">${_escapeHtml(game.description)}</p>`
         : "",
     linkBlock:
-      `<div class="ps3-links">${_externalLink(steamUrl, _t("viewSteam"))}` +
-      `${gog ? _externalLink(gog, _t("viewGog")) : ""}</div>`,
+      `<div class="ps3-links">${_storeLink(steamUrl, "steam", "viewSteam")}` +
+      `${gog ? _storeLink(gog, "gog", "viewGog") : ""}</div>`,
   });
 };
 
@@ -1590,7 +1749,7 @@ const _pcTabs = async (games, fetcher, context) => {
     ),
   );
   return games
-    .map((game, i) => ({ label: `${game.name} (PC${game.year ? `, ${game.year}` : ""})`, panel: panels[i] }))
+    .map((game, i) => ({ label: game.year ? `${game.name} (PC, ${game.year})` : `${game.name} (PC)`, panel: panels[i] }))
     .filter((tab) => tab.panel);
 };
 
@@ -1635,11 +1794,10 @@ const _renderTarget = async ({ platform: key, id }, fetcher, context) => {
       const artwork = await artworkTask;
       if (artwork?.title) card.name = artwork.title;
     }
+    const wikiLanguage = settings.browserLanguage ? _wikiLanguage(context?.locale) : "en";
     const [artwork, wiki, emuWiki] = await Promise.all([
       artworkTask,
-      settings.showDescription
-        ? _fetchWikiSummary(card.name, fetcher, platform.wikiHint, settings.browserLanguage ? _wikiLanguage(context?.locale) : "en")
-        : null,
+      settings.showDescription ? _fetchWikiSummary(card.name, fetcher, platform.wikiHint, wikiLanguage) : null,
       _findEmulatorWikiPage(key, card.name, fetcher),
     ]);
 
@@ -1676,15 +1834,16 @@ const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, pl
         language: settings.browserLanguage ? _steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve([]);
-  if (plain && !(await pcSearch).length) return "";
+  // A plain PC search shows nothing without a PC hit; console-only plain searches skip this.
+  if (plain && platforms.includes("pc") && !(await pcSearch).length) return "";
   const exact = _pcMatchKey(title);
   const psTabs = (
     await Promise.all(
       platforms
         .filter((platform) => platform !== "pc")
         .map((platform) =>
-          _searchTitles(platform, title, key, fetcher)
-            .then((rows) => (plain ? rows.filter((row) => _pcMatchKey(row.name) === exact) : rows))
+          _searchTitles(platform, title, key, fetcher, { local: Boolean(plain && !plain.hinted) })
+            .then((rows) => (plain && !plain.hinted ? rows.filter((row) => _pcMatchKey(row.name) === exact) : rows))
             .then(async (rows) =>
               rows.length
                 ? [{
@@ -1706,7 +1865,7 @@ const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, pl
 
 const _runBang = async (args, context = {}) => {
   const text = String(args ?? "").trim();
-  let title = `Games${text ? `: ${text}` : ""}`;
+  let title = text ? `Games: ${text}` : "Games";
   let html;
   try {
     const parsed = _parseBangArgs(text);
@@ -1733,6 +1892,7 @@ async function _clearCaches() {
   caches.clear();
   inflight.clear();
   ps2Db.reset();
+  ps3Db.reset();
   shadDb.reset();
 }
 
@@ -1787,9 +1947,21 @@ export const slot = {
     }
     const minReviews = _pcMinReviews();
     const _firstMatch = async () => {
+      if (analysis.kind === "console") {
+        return _renderNameSearch(analysis, fetcher, context, { hinted: true });
+      }
       for (const name of analysis.names) {
         const plain = { minReviews, intent: name.intent };
         const html = await _renderNameSearch({ ...name, platforms: ALL_PLATFORMS }, fetcher, context, plain);
+        if (html) return html;
+      }
+      // No PC game: console-only games by exact name, from the local databases.
+      for (const name of analysis.names) {
+        // A lone short word ("cars", "up") needs a game word; "skate 3" is specific enough.
+        const oneWord = !/\s/.test(name.title.trim());
+        if (!name.intent && oneWord && name.key.length < CONSOLE_PLAIN_MIN_KEY) continue;
+        const plain = { minReviews, intent: name.intent };
+        const html = await _renderNameSearch({ ...name, platforms: CONSOLE_PLAIN_PLATFORMS }, fetcher, context, plain);
         if (html) return html;
       }
       return "";
@@ -1798,7 +1970,7 @@ export const slot = {
       const html = await _withTimeout(_firstMatch(), CARD_TIMEOUT_MS);
       return html ? { title: "", html } : EMPTY_RESULT;
     } catch (error) {
-      _debug(`plain search failed for "${analysis.names[0].title}":`, error);
+      _debug(`plain search failed for "${analysis.title ?? analysis.names[0].title}":`, error);
       return EMPTY_RESULT;
     }
   },
