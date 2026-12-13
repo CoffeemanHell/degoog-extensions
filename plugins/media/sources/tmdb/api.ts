@@ -12,5 +12,5 @@ export const api = async (path: string, fetch?: Fetch): Promise<any> => {
   return getJson(url, { fetch, timeoutMs: 5000 });
 };
 
-/** Like api(), but a failed side request (credits, collection) only drops its part of the card. */
+/** Like api(), for optional extras (collection, translated titles): a failure only drops that part. */
 export const apiOrNull = (path: string, fetch?: Fetch) => api(path, fetch).catch(() => null);

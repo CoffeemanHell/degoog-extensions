@@ -26,3 +26,21 @@ test("tmdb.tabs gives refs and exact-first order", async () => {
   tmdb.configure({});
   assert.equal(tmdb.wants({ raw: "dune", isbn: null, bookTitle: null }), false, "no key, no TMDB");
 });
+
+test("a failed details request is not cached as a thin card", async () => {
+  const kept = new Map();
+  tmdb.init({ useCache: () => ({ get: async (k) => kept.get(k) ?? null, set: async (k, v) => void kept.set(k, v) }) });
+  tmdb.configure({ apiKey: "k" });
+  const film = { id: 1, media_type: "movie", title: "Dune", popularity: 90, vote_count: 9000 };
+  let detailsUp = false;
+  let searches = 0;
+  const fetch = async (url) => {
+    if (new URL(url).pathname.endsWith("/search/multi")) return (searches++, json({ results: [film] }));
+    return detailsUp ? json({ ...film, overview: "Spice.", credits: { cast: [] } }) : new Response("busy", { status: 503 });
+  };
+  const q = { raw: "dune", isbn: null, bookTitle: null };
+  assert.deepEqual(await tmdb.tabs(q, { fetch }), []);
+  detailsUp = true;
+  assert.match((await tmdb.tabs(q, { fetch }))[0].html, /Spice\./);
+  assert.equal(searches, 2);
+});

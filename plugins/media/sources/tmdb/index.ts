@@ -13,7 +13,7 @@ const castTabs = async (results: any[], fetch?: Fetch): Promise<Tab[]> => {
   const item = results.find((r) => r.media_type === "movie" || r.media_type === "tv") || results[0];
   if (!item?.id) return [];
   const mediaType = item.media_type || "movie";
-  const credits = await apiOrNull(`${mediaType}/${item.id}/${creditsKey(mediaType)}`, fetch);
+  const credits = await api(`${mediaType}/${item.id}/${creditsKey(mediaType)}`, fetch);
   return [tab(item.title || item.name || "", castPanel(item, mediaType, credits?.cast || []))];
 };
 
@@ -23,7 +23,7 @@ const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Tab[]
     items.map(async (item, rank) => {
       const mediaType = item.media_type || "movie";
       const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
-      const details = await apiOrNull(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings}${translations}`, fetch);
+      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings}${translations}`, fetch);
       const collectionId = state.opts.collection && details?.belongs_to_collection?.id;
       const collection = collectionId ? await apiOrNull(`collection/${collectionId}`, fetch) : null;
       // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
@@ -42,13 +42,13 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
     locale: localeInfo(state.opts.browserLanguage ? ctx?.locale : undefined),
     dateLocale: /^[a-z]{2}(-[a-z]{2})?$/i.test(ctx?.locale ?? "") ? (ctx.locale as string) : DEFAULT_LANG,
   };
-  // Throws on a TMDB failure, so the empty answer is not cached.
+  // api() throws on a TMDB failure, so neither an empty answer nor a card without details is cached.
   const results: any[] = (await api(`search/multi?query=${encodeURIComponent(searchTerm)}`, ctx?.fetch))?.results || [];
   if (cast !== null) return castTabs(results, ctx?.fetch);
 
   const person = results.find((r) => r.media_type === "person");
   if (person?.id && confident(searchTerm, person, false, exact)) {
-    const info = await apiOrNull(`person/${person.id}?append_to_response=movie_credits,tv_credits${view.locale.lang ? ",translations" : ""}`, ctx?.fetch);
+    const info = await api(`person/${person.id}?append_to_response=movie_credits,tv_credits${view.locale.lang ? ",translations" : ""}`, ctx?.fetch);
     const html = personPanel(info, person, person.name || searchTerm, view);
     if (html) return [tab(person.name || searchTerm, html)];
   }
