@@ -1,4 +1,4 @@
-// Run: npm test  (fake fetch, no network)
+// Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import test from "node:test";
 import { slot } from "../plugins/media/index.js";

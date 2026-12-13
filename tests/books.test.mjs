@@ -1,4 +1,4 @@
-// Run: npm test  (fake fetch, no network)
+// Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import book, { isBookQuery, parseIsbn, parseKeywordTitle, titleSimilarity, confidentMatch, earliestYear, spell } from "../plugins/media/books.js";
