@@ -329,7 +329,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
         language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
-  // Console lists load alongside Steam; a list still downloading is skipped, not waited for.
+  // Console lists load alongside Steam; a list still downloading is waited for only briefly (longer for a hinted search).
   const exact = pcMatchKey(title);
   const wholeKey = whole ? pcMatchKey(whole) : "";
   // Both searches of a hinted query share one wait: a list still downloading is waited for once.
