@@ -41,10 +41,7 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
   }
 };
 
-export const wikiLanguage = (locale: unknown) => {
-  const match = /^([a-z]{2,3})(?:[-_][a-z0-9]+)?$/i.exec(String(locale ?? "").trim());
-  return match ? match[1].toLowerCase() : "en";
-};
+export { wikiLanguage } from "../../core/locale.ts";
 
 const wikiBase = (language: string) => `https://${language}.wikipedia.org`;
 

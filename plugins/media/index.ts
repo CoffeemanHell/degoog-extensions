@@ -1,6 +1,7 @@
 // TMDB card based on the official degoog TMDB extension by fccview:
 // https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot
 import { fill } from "./core/html.ts";
+import { setBrowserLanguage } from "./core/locale.ts";
 import { renderTabs } from "./core/tabs.ts";
 import type { Ctx, InitCtx, Query, Settings, Source, Tab } from "./core/types.ts";
 import { books, parseIsbn, parseKeywordTitle } from "./sources/books/index.ts";
@@ -139,6 +140,7 @@ export const slot = {
   },
 
   configure(settings: Settings) {
+    setBrowserLanguage(settings?.browserLanguage);
     for (const source of SOURCES) source.configure?.(settings);
   },
 

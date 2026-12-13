@@ -2,27 +2,20 @@ import { resolveArtwork, resolveSteamArtwork } from "./artwork.ts";
 import { PLATFORMS, searchTitles } from "./consoles/index.ts";
 import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
+import { contentLanguage, translator } from "../../core/locale.ts";
 import { nameWords, normalizeName } from "./util/url.ts";
 import { optional, withTimeout } from "./util/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
-import locale from "../../locales/en.json" with { type: "json" };
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
-import { fetchWikiSummary, findEmulatorWikiPage, wikiLanguage } from "./wiki.ts";
+import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
 
-const ENGLISH: unknown = locale["plugin-media"].games;
-
-export const t = (key: string) => {
-  const english = state.settings.browserLanguage
-    ? null
-    : key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], ENGLISH);
-  return typeof english === "string" ? esc(english) : `{{ t:${I18N_NAMESPACE}.${key} }}`;
-};
+export const t = translator(I18N_NAMESPACE);
 
 export type GameTab = { label: string; panel: string };
 
@@ -278,7 +271,7 @@ const renderTarget = async (
       const artwork = await artworkTask;
       if (artwork?.title) game.name = artwork.title;
     }
-    const language = state.settings.browserLanguage ? wikiLanguage(context?.locale) : "en";
+    const language = contentLanguage(context?.locale);
     const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
       state.settings.showDescription ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,

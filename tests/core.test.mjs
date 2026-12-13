@@ -86,3 +86,16 @@ test("books weights split on apostrophes like the old book matcher", async () =>
   assert.equal(similarity("alice s adventures in wonderland", "Alice's Adventures in Wonderland", BOOK_WEIGHTS), 1);
   assert.ok(similarity("alice s adventures in wonderland", "Alice's Adventures in Wonderland") < 1, "TMDB-style default keeps apostrophes");
 });
+
+test("one browser-language setting drives every source's language and labels", async () => {
+  const { slot } = await import("../plugins/media/index.ts");
+  const { contentLanguage, wikiLanguage } = await import("../plugins/media/core/locale.ts");
+  const { t: bookT } = await import("../plugins/media/sources/books/render.ts");
+  assert.equal(wikiLanguage("zh-Hant-TW"), "zh", "every source reads a long locale the same way");
+  slot.configure({ browserLanguage: "false" });
+  assert.equal(contentLanguage("tr-TR"), "en", "books follow the setting like films and games");
+  assert.doesNotMatch(bookT("more"), /\{\{/, "English label right away");
+  slot.configure({});
+  assert.equal(contentLanguage("tr-TR"), "tr");
+  assert.equal(bookT("more"), "{{ t:plugin-media.more }}");
+});

@@ -18,11 +18,6 @@ const fold = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").to
 /** fold() that also evens out transliterations: Glukhovsky/Gluhovski, Dostoyevsky/Dostojevski. */
 export const spell = (s: string) => fold(s).replaceAll("kh", "h").replace(/[yj]/g, "i");
 
-/** "tr-TR" → "tr"; "en" when the locale is missing or invalid. */
-export function wikiLanguage(locale?: string): string {
-  const m = /^([a-z]{2,3})(?:[-_][a-z0-9]+)*$/i.exec(String(locale ?? "").trim());
-  return m?.[1].toLowerCase() ?? "en";
-}
 
 const qids = (values: unknown[]) => values.filter((id): id is string => typeof id === "string" && /^Q\d+$/.test(id));
 const claimIds = (claims: any[] | undefined) => qids((claims ?? []).map((c) => c?.mainsnak?.datavalue?.value?.id));

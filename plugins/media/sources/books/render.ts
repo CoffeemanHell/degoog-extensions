@@ -1,11 +1,12 @@
 import { accordion, card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
+import { translator } from "../../core/locale.ts";
 import type { Ctx } from "../../core/types.ts";
 import { API, type Doc } from "./openlibrary.ts";
 import { NO_FACTS, type Facts } from "./wikidata.ts";
 
-/** degoog replaces this tag with locales/<visitor language>.json text (en.json as fallback). */
-export const t = (key: string) => `{{ t:plugin-media.${key} }}`;
+/** degoog fills these tags with locales/<visitor language>.json text; English with "Use browser language" off. */
+export const t = translator("plugin-media");
 
 const list = (arr: unknown, n: number) => (Array.isArray(arr) ? arr.slice(0, n).join(", ") : "");
 const label = (key: string, value: string | number | undefined) => labelled(t(`labels.${key}`), value ? esc(value) : "");
