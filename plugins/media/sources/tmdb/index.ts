@@ -1,0 +1,97 @@
+import { createCache } from "../../core/cache.ts";
+import type { Ctx, Fetch, InitCtx, Query, Settings, Source, Tab } from "../../core/types.ts";
+import { api, apiOrNull } from "./api.ts";
+import { castTerm, confident, hasMediaIntent, keywordPatterns, mediaMatches, NON_MEDIA_PATTERNS, stripKeywords } from "./match.ts";
+import { castPanel, creditsKey, itemPanel, localeInfo, personPanel, tabLabel, type View } from "./render.ts";
+import { DEFAULT_MIN_VOTES, state, TTL, type Opts } from "./state.ts";
+
+const DEFAULT_LANG = "en-US";
+
+const tab = (label: string, html: string, score = 1, ref?: Tab["ref"]): Tab => ({ label, html, score, ref });
+
+const castTabs = async (results: any[], fetch?: Fetch): Promise<Found> => {
+  const item = results.find((r) => r.media_type === "movie" || r.media_type === "tv") || results[0];
+  if (!item?.id) return NOTHING;
+  const mediaType = item.media_type || "movie";
+  const credits = await api(`${mediaType}/${item.id}/${creditsKey(mediaType)}`, fetch);
+  return { tabs: [tab(item.title || item.name || "", castPanel(item, mediaType, credits?.cast || []))], complete: true };
+};
+
+type Found = { tabs: Tab[]; complete: boolean };
+const NOTHING: Found = { tabs: [], complete: true };
+
+// A failed details request drops only its own tab; the answer is then marked incomplete and not cached.
+const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found> => {
+  const translations = view.locale.lang ? ",translations" : "";
+  const tabs = await Promise.all(
+    items.map(async (item, rank): Promise<Tab | null> => {
+      const mediaType = item.media_type || "movie";
+      const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
+      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings}${translations}`, fetch).catch(() => null);
+      if (!details) return null;
+      const collectionId = state.opts.collection && details?.belongs_to_collection?.id;
+      const collection = collectionId ? await apiOrNull(`collection/${collectionId}`, fetch) : null;
+      // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
+      return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view), 1 - rank / 100, { type: mediaType, id: String(item.id) });
+    }),
+  );
+  const found = tabs.filter((t): t is Tab => t !== null);
+  return { tabs: found, complete: found.length === tabs.length };
+};
+
+// exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
+const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean): Promise<Found> => {
+  const cast = castTerm(raw);
+  const term = cast ?? raw.trim();
+  if (!term) return NOTHING;
+  const searchTerm = stripKeywords(term, patterns) || term;
+  const view: View = {
+    locale: localeInfo(state.opts.browserLanguage ? ctx?.locale : undefined),
+    dateLocale: /^[a-z]{2}(-[a-z]{2})?$/i.test(ctx?.locale ?? "") ? (ctx.locale as string) : DEFAULT_LANG,
+  };
+  // api() throws on a TMDB failure, so the empty answer is not cached.
+  const results: any[] = (await api(`search/multi?query=${encodeURIComponent(searchTerm)}`, ctx?.fetch))?.results || [];
+  if (cast !== null) return castTabs(results, ctx?.fetch);
+
+  const person = results.find((r) => r.media_type === "person");
+  if (person?.id && confident(searchTerm, person, false, exact)) {
+    const info = await apiOrNull(`person/${person.id}?append_to_response=movie_credits,tv_credits${view.locale.lang ? ",translations" : ""}`, ctx?.fetch);
+    const html = personPanel(info, person, person.name || searchTerm, view);
+    if (html) return { tabs: [tab(person.name || searchTerm, html)], complete: true };
+  }
+  const items = await mediaMatches(results, searchTerm, hasMediaIntent(raw, patterns), exact, ctx?.fetch);
+  return items.length ? titleTabs(items, view, ctx?.fetch) : NOTHING;
+};
+
+export const tmdb: Source = {
+  id: "tmdb",
+  init(ctx: InitCtx) {
+    state.signProxy = typeof ctx.signProxyUrl === "function" ? ctx.signProxyUrl : null;
+    // Rendered tabs, not raw TMDB answers: one small entry per search instead of up to 11 big ones.
+    state.cached = createCache(ctx.useCache, "ext:media", TTL).cached;
+  },
+  configure(settings: Settings) {
+    const raw = settings?.apiKey;
+    state.apiKey = typeof raw === "string" ? raw.trim() : "";
+    for (const key of Object.keys(state.opts) as (keyof Opts)[]) {
+      const value = settings?.[key];
+      state.opts[key] = value == null || value === true || value === "true";
+    }
+    const votes = Number.parseInt(String(settings?.minVotes), 10);
+    state.minVotes = votes >= 0 ? votes : DEFAULT_MIN_VOTES;
+    state.settingsKey = JSON.stringify([state.opts, state.minVotes]);
+  },
+  wants(q: Query) {
+    const raw = q.raw.trim();
+    return state.apiKey !== "" && q.isbn === null && raw.length >= 2 && raw.length <= 80 && !NON_MEDIA_PATTERNS.some((re) => re.test(raw));
+  },
+  tabs(q: Query, ctx: Ctx, t?: unknown) {
+    const exact = q.bookTitle !== null;
+    const key = `${state.settingsKey}|${exact}|${ctx?.locale ?? ""}|${q.raw.trim()}`;
+    const outcome = (r: Found) => {
+      if (!r.complete) return "error";
+      return r.tabs.length ? "hit" : "miss";
+    };
+    return state.cached(key, () => search(q.raw, ctx, keywordPatterns(t), exact), NOTHING, outcome).then((r) => r.tabs);
+  },
+};

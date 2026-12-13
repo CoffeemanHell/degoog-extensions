@@ -7,7 +7,8 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests/",
-    "test:live": "bun tests/books.selftest.mjs"
+    "test:live": "bun tests/books.selftest.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "plugins": [
     {
@@ -24,5 +25,8 @@
       "version": "1.0.0",
       "type": "slot"
     }
-  ]
+  ],
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
 }

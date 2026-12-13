@@ -1,8 +1,9 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import book, { isBookQuery, parseIsbn, parseKeywordTitle, titleSimilarity, confidentMatch, earliestYear, spell } from "../plugins/media/books.js";
-import { slot } from "../plugins/media/index.js";
+import book, { isBookQuery, parseIsbn, parseKeywordTitle, confidentMatch, earliestYear, spell, books } from "../plugins/media/sources/books/index.ts";
+import { similarity as titleSimilarity } from "../plugins/media/core/match.ts";
+import { slot } from "../plugins/media/index.ts";
 import test from "node:test";
 
 test("books: parsing, title match, locales, caching", async () => {
@@ -20,7 +21,7 @@ test("books: parsing, title match, locales, caching", async () => {
     ["en", "tr", "it"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
   );
   const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
-  // media-slot.keywords: extra media words per language; English ones are built into index.js.
+  // media-slot.keywords: extra media words per language; English ones are built into sources/tmdb.
   const shared = (l) => keys(locales[l]).filter((k) => k !== "media-slot.keywords").sort();
   assert.deepEqual(shared("tr"), shared("en"));
   assert.deepEqual(shared("it"), shared("en"));
@@ -94,4 +95,38 @@ test("books: parsing, title match, locales, caching", async () => {
     assert.equal((await slot.execute("how to write a book", { fetch: h.fetch })).html, "", "keyword guess too weak");
     assert.match((await book.execute("how to write a", { fetch: h.fetch })).html, /How to Write a Movie/, "!book still shows it");
   }
+});
+
+test("books.tabs returns a book tab with ref", async () => {
+  const json = (d) => new Response(JSON.stringify(d));
+  const fetch = async (url) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "openlibrary.org" && pathname === "/search.json") {
+      return json({ docs: [{ key: "/works/OL1W", title: "Nineteen Eighty-Four", first_publish_year: 1949, author_name: ["George Orwell"] }] });
+    }
+    return json({});
+  };
+  books.init({});
+  const tabs = await books.tabs({ raw: "9780451524935", isbn: "9780451524935", bookTitle: null }, { fetch });
+  assert.equal(tabs.length, 1);
+  assert.equal(tabs[0].score, 1);
+  assert.deepEqual(tabs[0].ref, { type: "book", id: "/works/OL1W" });
+  assert.equal(tabs[0].label, "Nineteen Eighty-Four (Book, 1949)");
+  assert.match(tabs[0].html, /ol-card/);
+  assert.deepEqual(await books.tabs({ raw: "x", isbn: null, bookTitle: "zzz" }, { fetch: async () => json({ docs: [] }) }), []);
+});
+
+test("a book without a Wikipedia summary is a miss, not a day-long hit", async () => {
+  const ttls = new Map();
+  books.init({ useCache: () => ({ get: async () => null, set: async (k, v, ttl) => void ttls.set(k, ttl) }) });
+  const fetch = async (url) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "openlibrary.org" && pathname === "/search.json") return new Response(JSON.stringify({ docs: [{ key: "/works/OL5W", title: "Dune", edition_count: 155 }] }));
+    if (hostname === "www.wikidata.org") return new Response(JSON.stringify({ query: { search: [] } }));
+    return new Response("{}");
+  };
+  await books.tabs({ raw: "dune book", isbn: null, bookTitle: "dune" }, { fetch });
+  const work = [...ttls].find(([k]) => k.startsWith("work:"));
+  assert.ok(work, "summary lookup was cached");
+  assert.equal(work[1], 6 * 60 * 60 * 1000);
 });

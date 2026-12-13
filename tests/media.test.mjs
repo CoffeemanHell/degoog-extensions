@@ -1,7 +1,7 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { slot } from "../plugins/media/index.js";
+import { slot } from "../plugins/media/index.ts";
 
 const memoryCache = () => {
   const m = new Map();
@@ -90,11 +90,11 @@ test("a film based on a novel gets the book as a second tab", async () => {
   assert.match(html, /Thomas Harris/);
   assertNoInlineScript(html);
   // Tabs work without JavaScript: one radio per tab, first checked, each label points at its radio.
-  const radios = [...html.matchAll(/<input type="radio" class="tmdb-tab-input" name="([^"]+)" id="([^"]+)"( checked)?>/g)];
+  const radios = [...html.matchAll(/<input type="radio" class="media-tab-input" name="([^"]+)" id="([^"]+)"( checked)?>/g)];
   assert.equal(radios.length, 2);
   assert.equal(radios[0][1], radios[1][1], "one radio group");
   assert.deepEqual(radios.map((r) => Boolean(r[3])), [true, false]);
-  for (const [, , id] of radios) assert.match(html, new RegExp(`<label class="tmdb-tab-label" for="${id}">`));
+  for (const [, , id] of radios) assert.match(html, new RegExp(`<label class="media-tab-label" for="${id}">`));
 });
 
 /** No inline event handlers or inline display toggles: they break under a strict CSP and without JS. */
@@ -108,7 +108,7 @@ test("no 'based on' link means no book tab", async () => {
   slot.configure({ apiKey: "test-key" });
   const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch({ basedOn: false }) });
   assert.match(html, /imdb-title/);
-  assert.doesNotMatch(html, /tmdb-tab-label|ol-card/);
+  assert.doesNotMatch(html, /media-tab-label|ol-card/);
 });
 
 test("book queries work without a TMDB key", async () => {
@@ -139,7 +139,7 @@ test("a film whose title ends in 'book' shows the film, not a book named after t
 });
 
 test("a Wikidata failure does not hide the book tab for hours", async () => {
-  const kept = memoryCache(); // the slot's rendered-card cache survives; books.js gets a fresh one each init
+  const kept = memoryCache(); // the TMDB cache survives; the books cache is fresh on each init
   slot.init({ template: "{{content}}", useCache: (ns) => (ns === "ext:media" ? kept : memoryCache()) });
   slot.configure({ apiKey: "test-key" });
   const working = adaptationFetch();
@@ -147,7 +147,7 @@ test("a Wikidata failure does not hide the book tab for hours", async () => {
   const fetch = (url) => (down && new URL(url).hostname === "www.wikidata.org" ? new Response("slow down", { status: 429 }) : working(url));
   assert.doesNotMatch((await slot.execute("the silence of the lambs", { fetch })).html, /\(Book, 1988\)/);
   down = false;
-  // books.js keeps the failure 5 minutes; skip that by starting a fresh books cache.
+  // The books cache keeps the failure 5 minutes; skip that by starting a fresh one.
   slot.init({ template: "{{content}}", useCache: (ns) => (ns === "ext:media" ? kept : memoryCache()) });
   assert.match((await slot.execute("the silence of the lambs", { fetch })).html, /\(Book, 1988\)/);
 });
@@ -217,4 +217,26 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
   // The initial is its own element under the photo: it shows when the photo fails in every engine (Safari draws no ::after on a broken img).
   assert.match(castCard, /<div class="imdb-cast-photo-wrap"><span class="imdb-cast-initial">T<\/span><img [^>]*class="imdb-cast-photo"/);
   assertNoInlineScript(castCard);
+});
+
+test("a failing source does not hide the others", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") throw new Error("down");
+    const docs = u.pathname === "/search.json" ? [{ key: "/works/OL1W", title: "Dune", edition_count: 155 }] : undefined;
+    return new Response(JSON.stringify(docs ? { docs } : {}));
+  };
+  assert.match((await slot.execute("dune book", { fetch })).html, /ol-card/);
+});
+
+test("without a TMDB key a plain query asks nothing", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({});
+  let calls = 0;
+  const fetch = async () => (calls++, new Response("{}"));
+  assert.equal(slot.trigger("dune"), false);
+  assert.equal((await slot.execute("dune", { fetch })).html, "");
+  assert.equal(calls, 0);
 });
