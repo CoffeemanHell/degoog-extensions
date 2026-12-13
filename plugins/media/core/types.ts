@@ -9,6 +9,7 @@ export type Fetch = typeof fetch;
 export type Store = {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown, ttlMs?: number): Promise<unknown>;
+  clear?(): Promise<unknown>;
 };
 
 export type UseCache = (ns: string, ttlMs: number) => Store;

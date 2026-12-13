@@ -161,11 +161,9 @@ export const state: { fetch: Fetch | null; cacheFactory: UseCache | null; settin
   settings: { ...DEFAULT_SETTINGS },
 };
 
-const isDebug = () => String((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LOG_LEVEL ?? "").toLowerCase() === "debug";
+import { debug } from "../../core/log.ts";
 
-export function debug(...args: unknown[]) {
-  if (isDebug()) console.debug(`[${PLUGIN_ID}]`, ...args);
-}
+export { debug };
 
 export const safely = async <T>(task: () => Promise<T>): Promise<T | undefined> => {
   try {

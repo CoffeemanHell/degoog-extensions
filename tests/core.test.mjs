@@ -102,3 +102,18 @@ test("one browser-language setting drives every source's language and labels", a
   assert.equal(contentLanguage("tr-TR"), "tr");
   assert.equal(bookT("more"), "{{ t:plugin-media.more }}");
 });
+
+test("one cache for every source: shared in-flight loads, null is a miss, the memory store stays bounded", async () => {
+  const { cachedIn, createStore } = await import("../plugins/media/core/cache.ts");
+  const store = createStore(null, "t", 1000);
+  const ttl = { hit: 1000, miss: 1000, error: 0 };
+  let loads = 0;
+  const load = async () => (loads++, "x");
+  assert.deepEqual(await Promise.all([cachedIn(store, "k", load, ttl), cachedIn(store, "k", load, ttl)]), ["x", "x"]);
+  assert.equal(loads, 1, "two callers, one load");
+  assert.equal(await cachedIn(store, "none", async () => null, ttl), null);
+  assert.equal(await cachedIn(store, "none", async () => "late", ttl), null, "nothing found is cached too");
+  for (let i = 0; i < 600; i++) await store.set(`n${i}`, { value: i });
+  assert.equal(await store.get("n0"), null, "the oldest entry is dropped past 500");
+  assert.deepEqual(await store.get("n599"), { value: 599 });
+});

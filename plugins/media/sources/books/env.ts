@@ -15,9 +15,7 @@ export const setupEnv = (ctx?: InitCtx) => {
 export const get = (url: string, fetcher?: Fetch) =>
   getJson(url, { fetcher: fetcher ?? env.fetch, timeoutMs: 8000 });
 
-export const debug = (...args: unknown[]) => {
-  if (String((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LOG_LEVEL).toLowerCase() === "debug") console.debug("[media]", ...args);
-};
+export { debug } from "../../core/log.ts";
 
 export const shorten = (text: string): string => {
   if (text.length <= 600) return text;

@@ -1,17 +1,11 @@
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export type Store = {
-  get(key: string): Promise<unknown>;
-  set(key: string, value: unknown, ttlMs?: number): Promise<unknown>;
-  clear?(): Promise<unknown>;
-};
-
-export type UseCache = (namespace: string, ttlMs: number) => Store;
+export type { Store, UseCache } from "../../core/types.ts";
 
 export type Ctx = { fetch?: Fetch; locale?: string; signProxyUrl?: (url: string) => string };
 
 
-export type Policy = { hit: number; miss: number; error: number };
+export type { Ttl as Policy } from "../../core/cache.ts";
 
 export type Console = "ps1" | "ps2" | "ps3" | "ps4" | "gc" | "wii" | "wiiu" | "ds" | "3ds" | "switch";
 
