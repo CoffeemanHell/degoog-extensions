@@ -1,7 +1,7 @@
 import { resolvePs2Card, searchPs2 } from "./ps2.ts";
 import { resolvePs3Card, searchPs3Local } from "./ps3.ts";
 import { resolvePs4Card, searchPs4 } from "./ps4.ts";
-import { normalizeName } from "../util/html.ts";
+import { normalizeName } from "../util/url.ts";
 import type { Console, ConsoleCard, Fetch, Row } from "../types.ts";
 
 const MAX_NAME_RESULTS = 8;

@@ -1,6 +1,6 @@
 import { indexed, regionOf, toTone } from "./common.ts";
 import { cached } from "../util/cache.ts";
-import { normalizeName } from "../util/html.ts";
+import { normalizeName } from "../util/url.ts";
 import { getJson } from "../util/http.ts";
 import { createRemoteDb } from "../util/remote-db.ts";
 import { identify } from "../query.ts";

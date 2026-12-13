@@ -1,12 +1,3 @@
-export const escapeHtml = (value: unknown) =>
-  String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
-    .replaceAll("{{", "&#123;&#123;");
-
 const hostMatches = (hostname: string, domain: string) => hostname === domain || hostname.endsWith(`.${domain}`);
 
 export const safeUrl = (value: unknown, domain?: string) => {

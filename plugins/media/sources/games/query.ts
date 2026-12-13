@@ -1,4 +1,4 @@
-import { normalizeName } from "./util/html.ts";
+import { normalizeName } from "./util/url.ts";
 import { DEFAULT_SETTINGS, state } from "./state.ts";
 import type { Console, Platform, Target } from "./types.ts";
 

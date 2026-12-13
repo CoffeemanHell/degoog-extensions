@@ -1,5 +1,5 @@
 import { cached } from "./util/cache.ts";
-import { safeUrl } from "./util/html.ts";
+import { safeUrl } from "./util/url.ts";
 import { getJson, httpGet } from "./util/http.ts";
 import { TTL, debug } from "./state.ts";
 import type { Console, Fetch, Wiki } from "./types.ts";

@@ -1,6 +1,7 @@
 import { resolveArtwork, resolveSteamArtwork } from "./artwork.ts";
 import { PLATFORMS, searchTitles } from "./consoles/index.ts";
-import { escapeHtml, normalizeName } from "./util/html.ts";
+import { esc } from "../../core/html.ts";
+import { normalizeName } from "./util/url.ts";
 import { withTimeout } from "./util/http.ts";
 import { gogUrl } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
@@ -19,7 +20,7 @@ export const t = (key: string) => {
   const english = state.settings.browserLanguage
     ? null
     : key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], ENGLISH);
-  return typeof english === "string" ? escapeHtml(english) : `{{ t:${I18N_NAMESPACE}.${key} }}`;
+  return typeof english === "string" ? esc(english) : `{{ t:${I18N_NAMESPACE}.${key} }}`;
 };
 
 export type GameTab = { label: string; panel: string };
@@ -40,7 +41,7 @@ const compatBadge = ({ tone, url }: { tone: string; url: string }) => {
   const className = `ps3-compat ps3-compat--${tone}`;
   const label = t(`compat.${tone}`);
   return url
-    ? `<a class="${className}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+    ? `<a class="${className}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`
     : `<span class="${className}">${label}</span>`;
 };
 
@@ -72,7 +73,7 @@ const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | n
 
 const coverImg = (url: string) =>
   url
-    ? `<img class="ps3-cover" src="${escapeHtml(url)}" alt="" width="120" height="170" loading="eager" decoding="async">`
+    ? `<img class="ps3-cover" src="${esc(url)}" alt="" width="120" height="170" loading="eager" decoding="async">`
     : "";
 
 /** Store logos from Simple Icons (CC0, simpleicons.org); drawn in the text colour. */
@@ -83,7 +84,7 @@ const STORE_ICONS: Readonly<Record<string, string>> = Object.freeze({
 
 /** Icon-only store link; the store's name stays as the accessible name and the hover tooltip. */
 const storeLink = (url: string, store: string, labelKey: string) =>
-  `<a class="ps3-store ps3-store--${store}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"` +
+  `<a class="ps3-store ps3-store--${store}" href="${esc(url)}" target="_blank" rel="noopener noreferrer"` +
   ` title="${t(labelKey)}" aria-label="${t(labelKey)}">` +
   `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${STORE_ICONS[store]}"/></svg></a>`;
 
@@ -119,7 +120,7 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
   const linux =
     !platforms.linux && proton
       ? `<a class="ps3-os" href="https://www.protondb.com/app/${appid}" target="_blank" rel="noopener noreferrer">` +
-        `Linux (Proton ${escapeHtml(proton[0].toUpperCase() + proton.slice(1))})</a>`
+        `Linux (Proton ${esc(proton[0].toUpperCase() + proton.slice(1))})</a>`
       : os("Linux", platforms.linux);
   return `${linux} ${os("macOS", platforms.mac)} ${os("Windows", platforms.windows)}`;
 };
@@ -134,16 +135,16 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) 
 
   const rows: string[] = [];
   if (state.settings.showDetails) {
-    if (game.tags.length) rows.push(detailRow("genre", escapeHtml(game.tags.join(" · "))));
+    if (game.tags.length) rows.push(detailRow("genre", esc(game.tags.join(" · "))));
     rows.push(detailRow("platforms", renderOsList(game, proton)), detailRow("steamDeck", renderDeckStatus(game.deck)));
   }
 
   return renderTemplate({
-    id: escapeHtml(game.year),
+    id: esc(game.year),
     // A year, not a title id: same font as "PC" beside it.
     idClass: " ps3-id--year",
-    name: escapeHtml(game.name),
-    url: escapeHtml(steamUrl),
+    name: esc(game.name),
+    url: esc(steamUrl),
     platform: t("platform.pc"),
     region: "",
     cover: coverImg(
@@ -152,7 +153,7 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) 
     details: rows.length ? `<dl class="ps3-details">${rows.join("")}</dl>` : "",
     description:
       state.settings.showDescription && game.description
-        ? `<p class="ps3-description">${escapeHtml(game.description)}</p>`
+        ? `<p class="ps3-description">${esc(game.description)}</p>`
         : "",
     linkBlock:
       `<div class="ps3-links">${storeLink(steamUrl, "steam", "viewSteam")}` +
@@ -185,19 +186,19 @@ const renderCard = (card: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
   }
 
   return renderTemplate({
-    id: escapeHtml(card.id),
-    name: escapeHtml(card.name),
-    url: escapeHtml(links.page),
+    id: esc(card.id),
+    name: esc(card.name),
+    url: esc(links.page),
     platform: t(`platform.${card.platform}`),
     region: region ? renderRegion(card.region) : "",
     cover: coverImg(coverUrl),
     details: rows.length ? `<dl class="ps3-details">${rows.join("")}</dl>` : "",
     description:
       state.settings.showDescription && wiki?.extract
-        ? `<p class="ps3-description">${escapeHtml(wiki.extract)}</p>`
+        ? `<p class="ps3-description">${esc(wiki.extract)}</p>`
         : "",
     linkBlock: links.more
-      ? `<a class="ps3-more" href="${escapeHtml(links.more)}" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`
+      ? `<a class="ps3-more" href="${esc(links.more)}" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`
       : "",
   });
 };
