@@ -35,4 +35,5 @@ export interface Source {
   wants(query: Query): boolean;
   tabs(query: Query, ctx: Ctx, t?: unknown): Promise<Tab[]>;
   extend?(top: Tab, ctx: Ctx): Promise<Tab | null>;
+  fallback?: boolean;
 }

@@ -1,0 +1,92 @@
+import { similarity, type Weights } from "../../core/match.ts";
+import type { Fetch } from "../../core/types.ts";
+import { apiOrNull } from "./api.ts";
+import { state } from "./state.ts";
+
+export const TMDB_WEIGHTS: Weights = { exact: 1, prefix: 0.9, partialMax: 0.9 };
+const MAX_TABS = 5;
+const MAX_TITLE_LOOKUPS = 3;
+
+/** "x cast" → "x", else null. */
+export const castTerm = (query: string) => {
+  const q = query.trim();
+  return /\scast$/i.test(q) ? q.slice(0, -"cast".length).trim() : null;
+};
+
+// Questions and tasks, not titles. Several small patterns instead of one huge alternation.
+export const NON_MEDIA_PATTERNS = [
+  /^what\s(?:is|are|does|do)\s(?:a|an|the)?\s?(?:best\s)?(?:way|method|difference|meaning|purpose|reason)/i,
+  /^(?:how|why|define|buy|download|install|code|error|fix|debug)\s/i,
+  /^(?:where\s(?:can|do|is)|when\s(?:did|does|is|was)|(?:can|should)\si|price\sof)/i,
+  /^(?:weather|recipe|www\.|https?:)/i,
+];
+
+const keywordPattern = (list: string) => {
+  const words = list
+    .split(",")
+    .map((w) => w.trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replace(/\s+/g, String.raw`\s+`));
+  return words.length ? new RegExp(String.raw`(?<![\p{L}\p{N}])(${words.join("|")})(?![\p{L}\p{N}])`, "iu") : null;
+};
+
+const MEDIA_KEYWORDS = keywordPattern(
+  "movie,film,show,series,cast,actor,actress,director,season,episode,trailer,anime,manga,tv,imdb,tmdb,netflix,hulu," +
+    "streaming,watch,rating,review,screenplay,box office,boxoffice,filmography,remake,sequel,prequel,dubbed,subbed,ost,soundtrack",
+);
+
+/** English keywords plus the media-slot.keywords of every locale degoog loaded. */
+export const keywordPatterns = (t: any): RegExp[] => {
+  const lists = Object.values(t?.translations || {}).map((bank: any) => bank?.["media-slot"]?.keywords).filter(Boolean);
+  return [keywordPattern(lists.join(",")), MEDIA_KEYWORDS].filter((p): p is RegExp => p !== null);
+};
+
+export const hasMediaIntent = (query: string, patterns: RegExp[]) => patterns.some((p) => p.test(query)) || castTerm(query) !== null;
+
+export const stripKeywords = (query: string, patterns: RegExp[]) =>
+  patterns.reduce((q, p) => q.replace(new RegExp(p.source, `${p.flags}g`), ""), query).replace(/\s{2,}/g, " ").trim();
+
+const titlesOf = (r: any): string[] => [r.title || r.name, r.original_title || r.original_name].filter(Boolean);
+
+export const confident = (query: string, result: any, mediaIntent: boolean, exact = false) => {
+  if (!result) return false;
+  const loose = !state.opts.exactTitle && !exact;
+  const sim = similarity(query, result.title || result.name, TMDB_WEIGHTS);
+  const pop = result.popularity || 0;
+  return (
+    (sim >= 1 && pop >= 5) ||
+    (loose && sim >= 0.9 && pop >= 15) ||
+    (loose && sim >= 0.7 && pop >= 40) ||
+    (mediaIntent && sim >= 0.9) ||
+    (mediaIntent && sim >= 0.7 && pop >= 10)
+  );
+};
+
+const allTitles = async (r: any, fetch?: Fetch) => {
+  const data = await apiOrNull(`${r.media_type}/${r.id}/translations`, fetch);
+  return [r.original_title, r.original_name, ...(data?.translations || []).map((tr: any) => tr.data?.title || tr.data?.name)].filter(Boolean);
+};
+
+/** Movies and shows whose title matches, exact titles first, then by popularity; at most MAX_TABS, no duplicates. */
+export const mediaMatches = async (results: any[], term: string, mediaIntent: boolean, exact: boolean, fetch?: Fetch) => {
+  const media = results.filter((r) => r.media_type === "movie" || r.media_type === "tv");
+  const today = new Date().toISOString().slice(0, 10);
+  let matches = media
+    .filter((r) => titlesOf(r).some((title) => confident(term, { ...r, title }, mediaIntent, exact)))
+    .filter((r) => mediaIntent || (r.vote_count || 0) >= state.minVotes || (r.release_date || r.first_air_date || "") > today);
+  if (!matches.length && mediaIntent) {
+    const candidates = media.slice(0, MAX_TITLE_LOOKUPS);
+    const titles = await Promise.all(candidates.map((r) => allTitles(r, fetch)));
+    matches = candidates.filter((r, i) => titles[i].some((title) => confident(term, { ...r, title }, true, exact)));
+  }
+  const isExact = (r: any) => titlesOf(r).some((title) => similarity(term, title, TMDB_WEIGHTS) >= 1);
+  const seen = new Set<string>();
+  return matches
+    .sort((a, b) => Number(isExact(b)) - Number(isExact(a)) || (b.popularity || 0) - (a.popularity || 0))
+    .slice(0, MAX_TABS)
+    .filter((m) => {
+      const key = `${m.media_type}-${m.id}`;
+      return !seen.has(key) && Boolean(seen.add(key));
+    });
+};

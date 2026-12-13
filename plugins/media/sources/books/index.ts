@@ -71,6 +71,7 @@ const toTab = ({ doc, html }: Found, score: number): Tab => ({ label: bookLabel(
 export const books: Source = {
   id: "books",
   init: (ctx: InitCtx) => setupEnv(ctx),
+  fallback: true,
   wants: (q: Query) => q.isbn !== null || q.bookTitle !== null,
   async tabs(q: Query, ctx: Ctx) {
     const found = await lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null);
