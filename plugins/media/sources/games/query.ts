@@ -79,7 +79,7 @@ export type Name = { title: string; key: string; intent: boolean };
 
 export type Analysis =
   | { kind: "ids"; targets: Target[] }
-  | { kind: "console"; platforms: Platform[]; title: string; key: string }
+  | { kind: "console"; platforms: Platform[]; title: string; key: string; whole: string }
   | { kind: "pc"; names: Name[] };
 
 export const identify = (query: unknown): Target | null => {
@@ -134,7 +134,9 @@ export const analyzeQuery = (query: unknown): Analysis | null => {
     // "god of war ps2": the platform says it is a game search.
     const title = nameWords(words).join(" ").replace(GAME_QUERY_SUFFIX, "").trim();
     const key = normalizeName(title);
-    return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key } : null;
+    // "mario kart wii": the console word can be part of the name, so the whole text is tried first.
+    const whole = text.replace(GAME_QUERY_SUFFIX, "").trim();
+    return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key, whole } : null;
   }
   const withoutGameWord = text.replace(GAME_QUERY_SUFFIX, "").trim();
   // Steam's search misses "Call of Cthulhu" for "The Call of Cthulhu": ask again without the article.

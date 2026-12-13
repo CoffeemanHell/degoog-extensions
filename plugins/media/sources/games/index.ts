@@ -8,6 +8,7 @@ import { ALL_PLATFORMS, CONSOLE_PLAIN_MIN_KEY, CONSOLE_PLAIN_PLATFORMS, analyzeQ
 import { renderNameSearch, renderTargets, searchDeadline, type GameTab } from "./render.ts";
 import { caches, getCache } from "./util/cache.ts";
 import { withTimeout } from "./util/http.ts";
+import { normalizeName } from "./util/url.ts";
 import { CARD_TIMEOUT_MS, DEFAULT_SETTINGS, SETTINGS_SCHEMA, debug, parseToggle, safely, state, toSettings } from "./state.ts";
 import type { Ctx } from "./types.ts";
 
@@ -23,7 +24,9 @@ const findTabs = async (query: string, context: Ctx): Promise<GameTab[]> => {
   if (analysis.kind === "ids") return renderTargets(analysis.targets, fetcher, context, until);
   const minReviews = pcMinReviews();
   if (analysis.kind === "console") {
-    return renderNameSearch(analysis, fetcher, context, { minReviews, intent: true, hinted: true, until });
+    const exact = { platforms: analysis.platforms, title: analysis.whole, key: normalizeName(analysis.whole) };
+    const named = await renderNameSearch(exact, fetcher, context, { minReviews, intent: true, until });
+    return named.length ? named : renderNameSearch(analysis, fetcher, context, { minReviews, intent: true, hinted: true, until });
   }
   for (const name of analysis.names) {
     const plain = { minReviews, intent: name.intent, until };
