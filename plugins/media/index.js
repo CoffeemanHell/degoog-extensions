@@ -1,3 +1,5 @@
+// TMDB card based on the official degoog TMDB extension by fccview:
+// https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot
 import { setupBooks, isBookQuery, parseIsbn, bookSlotHtml, bookForTmdb } from "./books.js";
 
 let apiKey = "";
@@ -199,14 +201,14 @@ const _buildCastStrip = (cast) => {
       const name = _esc(c.name || "");
       const character = _esc(c.character || c.roles?.[0]?.character || "");
       const photoUrl = _imgUrl(c.profile_path, PROFILE_SIZE);
-      const img = photoUrl
-        ? `<img src="${_esc(photoUrl)}" alt="" loading="lazy" class="imdb-cast-photo" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
-        : "";
       const initial = (c.name || "").trim().charAt(0).toUpperCase();
-      const fallback = `<span class="imdb-cast-initial" style="${img ? "display:none" : ""}">${_esc(initial)}</span>`;
+      const img = photoUrl
+        ? `<img src="${_esc(photoUrl)}" alt="" loading="lazy" class="imdb-cast-photo" data-initial="${_esc(initial)}">`
+        : "";
+      const fallback = `<span class="imdb-cast-initial">${_esc(initial)}</span>`;
       const href = c.id ? `https://www.themoviedb.org/person/${c.id}` : "";
       const characterHtml = character ? `<span class="imdb-cast-character">${character}</span>` : "";
-      const inner = `<div class="imdb-cast-photo-wrap">${img}${fallback}</div><span class="imdb-cast-name">${name}</span>${characterHtml}`;
+      const inner = `<div class="imdb-cast-photo-wrap">${fallback}${img}</div><span class="imdb-cast-name">${name}</span>${characterHtml}`;
       return href
         ? `<a href="${_esc(href)}" target="_blank" rel="noopener" class="imdb-cast-card">${inner}</a>`
         : `<div class="imdb-cast-card">${inner}</div>`;
@@ -383,24 +385,19 @@ const _buildItemPanel = (item, details, cast, mediaType, collection, locale) => 
   return `<div class="imdb-hero">${posterHtml}<div class="imdb-hero-text"><div class="imdb-meta">${metaLine}</div>${titleHtml}${originalHtml}${tagline}${crewBlock}${collectionHtml}</div></div>${plotBlock}${castSection}${seasonsSection}`;
 };
 
+let tabGroupSeq = 0;
+
+/** Tabs without JavaScript: hidden radios + :checked in style.css (works with JS off and under a strict CSP). */
 const _wrapTabs = (tabs) => {
   if (tabs.length === 1) return tabs[0].panel;
-  
-  const tabButtons = tabs
-    .map(
-      (t, i) =>
-        `<button class="tmdb-tab-btn${i === 0 ? " tmdb-tab-btn--active" : ""}" data-tmdb-tab="${i}" onclick="this.parentElement.querySelectorAll('.tmdb-tab-btn').forEach(b=>b.classList.remove('tmdb-tab-btn--active'));this.classList.add('tmdb-tab-btn--active');this.closest('.tmdb-tabs').querySelectorAll('.tmdb-tab-panel').forEach((p,j)=>{p.style.display=j===${i}?'block':'none'})">${_esc(t.label)}</button>`,
-    )
+  const group = `tmdb-tabs-${++tabGroupSeq}`;
+  const id = (i) => `${group}-${i}`;
+  const inputs = tabs
+    .map((_, i) => `<input type="radio" class="tmdb-tab-input" name="${group}" id="${id(i)}"${i === 0 ? " checked" : ""}>`)
     .join("");
-
-  const tabPanels = tabs
-    .map(
-      (t, i) =>
-        `<div class="tmdb-tab-panel" style="${i === 0 ? "" : "display:none"}">${t.panel}</div>`,
-    )
-    .join("");
-
-  return `<div class="tmdb-tabs"><div class="tmdb-tab-bar">${tabButtons}</div>${tabPanels}</div>`;
+  const labels = tabs.map((t, i) => `<label class="tmdb-tab-label" for="${id(i)}">${_esc(t.label)}</label>`).join("");
+  const panels = tabs.map((t) => `<div class="tmdb-tab-panel">${t.panel}</div>`).join("");
+  return `<div class="tmdb-tabs">${inputs}<div class="tmdb-tab-bar">${labels}</div><div class="tmdb-tab-panels">${panels}</div></div>`;
 };
 
 const NO_RESULT = Object.freeze({ title: "", html: "" });
