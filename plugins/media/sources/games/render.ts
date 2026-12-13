@@ -264,6 +264,8 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
     )
   ).flat();
   const pcRoom = MAX_TABS - psTabs.length;
-  const pc = gog ? [gogTab(gog, context)] : pcRoom > 0 ? await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context) : [];
+  let pc: GameTab[] = [];
+  if (gog) pc = [gogTab(gog, context)];
+  else if (pcRoom > 0) pc = await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context);
   return [...pc, ...psTabs].slice(0, MAX_TABS);
 };

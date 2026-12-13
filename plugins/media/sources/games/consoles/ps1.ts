@@ -22,7 +22,7 @@ export const parseDuckStationDb = (text: unknown) => {
   const db = new Map<string, Ps1Entry>();
   let entry: Ps1Entry | null = null;
   let inCompat = false;
-  for (const line of String(text ?? "").split(/\r?\n/)) {
+  for (const line of (typeof text === "string" ? text : "").split(/\r?\n/)) {
     const header = /^([A-Z][A-Z0-9-]+):\s*$/.exec(line);
     if (header) {
       entry = { id: header[1], name: header[1], rating: "" };
@@ -35,7 +35,7 @@ export const parseDuckStationDb = (text: unknown) => {
     if (top) {
       inCompat = top[1] === "compatibility";
       // One entry per disc: "Metal Gear Solid (Disc 1)" is the game "Metal Gear Solid".
-      if (top[1] === "name") entry.name = parseYamlScalar(top[2]).replace(/\s*\(Disc \d+\)$/i, "");
+      if (top[1] === "name") entry.name = parseYamlScalar(top[2]).replace(/ \(Disc \d+\)$/i, "");
       continue;
     }
     const rating = inCompat ? /^ {4}rating:(.*)$/.exec(line) : null;

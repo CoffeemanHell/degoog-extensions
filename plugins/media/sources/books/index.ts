@@ -74,8 +74,10 @@ export const books: Source = {
   wants: (q: Query) => q.isbn !== null || q.bookTitle !== null,
   async tabs(q: Query, ctx: Ctx) {
     // "The Jungle Book" is a title, not "the jungle" + book: the whole query wins when a book has exactly that name.
+    const typed = q.raw.trim().toLocaleLowerCase("tr");
+    const titleEndsInBook = typed.endsWith(" book") && typed.slice(0, -5).trimEnd() === q.bookTitle;
     const [whole, part] = await Promise.all([
-      q.bookTitle && q.raw.trim().toLocaleLowerCase("tr").replace(/\s+book$/, "") === q.bookTitle ? lookup(q.raw.trim(), ctx, true) : null,
+      titleEndsInBook ? lookup(q.raw.trim(), ctx, true) : null,
       lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null),
     ]);
     const exact = whole && similarity(q.raw, whole.doc.title, BOOK_WEIGHTS) >= 1 ? whole : null;

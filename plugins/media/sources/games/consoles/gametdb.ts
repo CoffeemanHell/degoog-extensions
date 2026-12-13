@@ -18,7 +18,7 @@ const FILES: Readonly<Record<TdbConsole, { file: string; folder: string }>> = Ob
 /** "RMCE01 = Mario Kart Wii" lines; the first line names the list. */
 export const parseTdb = (text: unknown) => {
   const db = new Map<string, string>();
-  for (const line of String(text ?? "").split(/\r?\n/)) {
+  for (const line of (typeof text === "string" ? text : "").split(/\r?\n/)) {
     const match = /^([A-Z0-9]{4,6}) = (.+)$/.exec(line.trim());
     if (match) db.set(match[1], match[2].trim());
   }
@@ -38,8 +38,10 @@ const databases = new Map(
 );
 
 /** In the shared Wii file, disc IDs starting with G or D are GameCube games. */
-const belongs = (platform: TdbConsole, id: string) =>
-  platform === "gc" ? /^[GD]/.test(id) : platform === "wii" ? !/^[GD]/.test(id) : true;
+const belongs = (platform: TdbConsole, id: string) => {
+  if (platform === "gc") return /^[GD]/.test(id);
+  return platform !== "wii" || !/^[GD]/.test(id);
+};
 
 const load = (platform: TdbConsole, fetcher: Fetch | null) => databases.get(FILES[platform].file)!.load(fetcher);
 
