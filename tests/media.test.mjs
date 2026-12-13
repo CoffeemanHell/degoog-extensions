@@ -311,7 +311,7 @@ test("a slow source and a slow extend stay inside the slot budget together", asy
       const items = [{ type: "app", id: 1, name: "The Silence of the Lambs" }];
       return new Promise((resolve) => setTimeout(() => resolve(jsonResponse({ total: 1, items })), 4000));
     }
-    if (hostname.endsWith("steampowered.com") || hostname === "www.wikidata.org") return new Promise(() => {});
+    if (["store.steampowered.com", "api.steampowered.com", "www.wikidata.org"].includes(hostname)) return new Promise(() => {});
     return film(url);
   };
   t.mock.timers.enable({ apis: ["setTimeout"] });
