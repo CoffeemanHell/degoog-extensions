@@ -8,12 +8,12 @@ REMOTE=/srv/degoog/data/plugins
 cd "$(dirname "$0")/.."
 
 plugins=("$@")
-[ ${#plugins[@]} -eq 0 ] && plugins=($(ls plugins))
+[[ ${#plugins[@]} -eq 0 ]] && plugins=($(ls plugins))
 
 npm test --silent
 
 for p in "${plugins[@]}"; do
-  [ -f "plugins/$p/index.js" ] || { echo "no such plugin: $p" >&2; exit 1; }
+  [[ -f "plugins/$p/index.js" ]] || { echo "no such plugin: $p" >&2; exit 1; }
   echo "deploy $p"
   # author.json stays as it is on the server on purpose; screenshots are only for the Store.
   tar -C "plugins/$p" --exclude=author.json --exclude=screenshots -cf - . |

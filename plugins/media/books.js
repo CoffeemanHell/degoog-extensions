@@ -83,7 +83,9 @@ function getCache() {
         const e = map.get(k);
         return e && e.exp > Date.now() ? e.v : null;
       },
-      set: async (k, v, ttl = DAY_MS) => void map.set(k, { v, exp: Date.now() + ttl }),
+      set: async (k, v, ttl = DAY_MS) => {
+        map.set(k, { v, exp: Date.now() + ttl });
+      },
     };
   }
   return cache;
@@ -453,20 +455,23 @@ async function sourceBook(mediaType, tmdbId, fetcher) {
     const params = new URLSearchParams({ action: "wbgetentities", ids: basedOn.join("|"), props: "labels|claims", languages: "en", format: "json" });
     const entities = (await getJson(`/w/api.php?${params}`, fetcher, WIKIDATA))?.entities ?? {};
     for (const qid of basedOn) {
-      const e = entities[qid];
-      if (!e?.claims?.P50) continue; // a comic or game may have no author; a film never has one
-      const olid = (e.claims.P648 ?? []).map((c) => c?.mainsnak?.datavalue?.value).find((v) => /^OL\d+[MW]$/.test(v ?? ""));
-      if (olid) {
-        const q = olid.endsWith("W") ? `key:/works/${olid}` : `edition_key:${olid}`;
-        const doc = (await search({ q, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
-        if (doc) return { doc, qid };
-      }
-      const label = e.labels?.en?.value;
-      const doc = label ? (await search({ title: label, limit: "1" }, fetcher)).find((d) => d?.key && d?.title) : null;
-      if (doc && confidentMatch(label, doc, null)) return { doc, qid };
+      // A comic or game may have no author (P50); a film never has one.
+      const doc = entities[qid]?.claims?.P50 ? await openLibraryDocOf(entities[qid], fetcher) : null;
+      if (doc) return { doc, qid };
     }
     return null;
   }, null);
+}
+
+/** Open Library doc of a Wikidata work: by its Open Library id (P648), else an exact English-title search. */
+async function openLibraryDocOf(entity, fetcher) {
+  const first = async (params) => (await search({ ...params, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
+  const olid = (entity.claims.P648 ?? []).map((c) => c?.mainsnak?.datavalue?.value).find((v) => /^OL\d+[MW]$/.test(v ?? ""));
+  const byId = olid ? await first({ q: olid.endsWith("W") ? `key:/works/${olid}` : `edition_key:${olid}` }) : null;
+  if (byId) return byId;
+  const label = entity.labels?.en?.value;
+  const byTitle = label ? await first({ title: label }) : null;
+  return byTitle && confidentMatch(label, byTitle, null) ? byTitle : null;
 }
 
 /** Book card for the novel a TMDB title is based on, or null. */

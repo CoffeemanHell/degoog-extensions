@@ -326,10 +326,8 @@ const _buildCollection = (details, collection, itemId) => {
   return `<a href="https://www.themoviedb.org/collection/${ref.id}" target="_blank" rel="noopener" class="tmdb-collection">${_esc(text)}</a>`;
 };
 
-const _buildItemPanel = (item, details, cast, mediaType, collection, locale) => {
-  const title = item.title || item.name || details?.title || details?.name || "";
-  const original =
-    item.original_title || item.original_name || details?.original_title || details?.original_name || "";
+/** "Movie · 1991 · R · 1h 58m · Crime, Thriller": type and year, plus details when that setting is on. */
+const _metaLine = (item, details, mediaType, locale) => {
   const year = (
     item.release_date ||
     item.first_air_date ||
@@ -338,17 +336,28 @@ const _buildItemPanel = (item, details, cast, mediaType, collection, locale) => 
     ""
   ).slice(0, 4);
   const typeLabel = mediaType === "tv" ? "TV Series" : "Movie";
-  const plot = _localized(details, "overview", locale);
-  const posterUrl = _imgUrl(item.poster_path || details?.poster_path, POSTER_SIZE);
-  const posterHtml = posterUrl
-    ? `<div class="imdb-poster"><img src="${_esc(posterUrl)}" alt="" loading="lazy"></div>`
-    : "";
   const status = details?.status && details.status !== "Released" ? details.status : "";
   const genres = (details?.genres || []).map((g) => g.name).join(", ");
   const extra = opts.details
     ? [_esc(_certification(details, mediaType, locale.region)), _lengthInfo(details, mediaType), _esc(status), _esc(genres)]
     : [];
-  const metaLine = [typeLabel, _esc(year), ...extra].filter(Boolean).join(" · ");
+  return [typeLabel, _esc(year), ...extra].filter(Boolean).join(" · ");
+};
+
+const _castAccordion = (cast, mediaType) => {
+  const castStrip = _buildCastStrip(cast);
+  if (!castStrip) return "";
+  const people = `${cast.length} ${cast.length === 1 ? "person" : "people"}`;
+  return `<details class="tmdb-accordion" open><summary class="tmdb-accordion-summary">${_castHeading(mediaType)}<span class="tmdb-accordion-meta">${people}</span></summary><div class="tmdb-accordion-body"><div class="imdb-cast-scroll"><div class="imdb-cast-strip">${castStrip}</div></div></div></details>`;
+};
+
+const _buildItemPanel = (item, details, cast, mediaType, collection, locale) => {
+  const title = item.title || item.name || details?.title || details?.name || "";
+  const original =
+    item.original_title || item.original_name || details?.original_title || details?.original_name || "";
+  const plot = _localized(details, "overview", locale);
+  const posterHtml = _posterHtml(_imgUrl(item.poster_path || details?.poster_path, POSTER_SIZE));
+  const metaLine = _metaLine(item, details, mediaType, locale);
   const originalHtml =
     opts.details && original && original !== title
       ? `<div class="tmdb-original-title">${_esc(original)}</div>`
@@ -358,16 +367,11 @@ const _buildItemPanel = (item, details, cast, mediaType, collection, locale) => 
   const crew = opts.crew ? _crewLine(details, mediaType) : "";
   const crewBlock = crew ? `<div class="tmdb-crew">${crew}</div>` : "";
   const collectionHtml = opts.collection ? _buildCollection(details, collection, item.id) : "";
-  const castStrip = _buildCastStrip(cast);
-  const castSection = castStrip
-      ? `<details class="tmdb-accordion" open><summary class="tmdb-accordion-summary">${_castHeading(mediaType)}<span class="tmdb-accordion-meta">${cast.length} ${cast.length === 1 ? "person" : "people"}</span></summary><div class="tmdb-accordion-body"><div class="imdb-cast-scroll"><div class="imdb-cast-strip">${castStrip}</div></div></div></details>`
-    : "";
+  const castSection = _castAccordion(cast, mediaType);
   const seasonsSection = mediaType === "tv" ? _buildSeasonsSection(details, item.id) : "";
   const plotBlock = plot ? `<p class="imdb-plot">${_esc(plot)}</p>` : "";
   const tmdbHref = item.id ? `https://www.themoviedb.org/${mediaType}/${item.id}` : "";
-  const titleHtml = tmdbHref
-    ? `<a href="${_esc(tmdbHref)}" target="_blank" rel="noopener" class="imdb-title-link"><h3 class="imdb-title">${_esc(title)}</h3></a>`
-    : `<h3 class="imdb-title">${_esc(title)}</h3>`;
+  const titleHtml = tmdbHref ? _titleLink(tmdbHref, title) : `<h3 class="imdb-title">${_esc(title)}</h3>`;
 
   return `<div class="imdb-hero">${posterHtml}<div class="imdb-hero-text"><div class="imdb-meta">${metaLine}</div>${titleHtml}${originalHtml}${tagline}${crewBlock}${collectionHtml}</div></div>${plotBlock}${castSection}${seasonsSection}`;
 };
@@ -392,168 +396,177 @@ const _wrapTabs = (tabs) => {
   return `<div class="tmdb-tabs"><div class="tmdb-tab-bar">${tabButtons}</div>${tabPanels}</div>`;
 };
 
-const _search = async (query, context, patterns, exactOnly = false) => {
-  const fetchFn = context?.fetch || fetch;
-  const { intent, term } = _parseQuery(query);
-  if (!term) return { title: "", html: "" };
+const NO_RESULT = Object.freeze({ title: "", html: "" });
 
-  const searchTerm = _stripMediaKeywords(term, patterns) || term;
-  const mediaIntent = _hasMediaIntent(query, patterns);
-  const locale = _localeInfo(opts.browserLanguage ? context?.locale : undefined);
-  const dateLocale = /^[a-z]{2}(-[a-z]{2})?$/i.test(context?.locale) ? context.locale : DEFAULT_LANG;
-  const translations = locale.lang ? ",translations" : "";
+const _titleLink = (href, text, cls = "imdb-title") =>
+  `<a href="${_esc(href)}" target="_blank" rel="noopener" class="imdb-title-link"><h3 class="${cls}">${_esc(text)}</h3></a>`;
 
-  try {
-    const multi = await _tmdb(apiKey, `search/multi?query=${encodeURIComponent(searchTerm)}`, fetchFn);
-    const allResults = multi?.results || [];
+const _posterHtml = (url) => (url ? `<div class="imdb-poster"><img src="${_esc(url)}" alt="" loading="lazy"></div>` : "");
 
-    if (intent === "cast") {
-      const item =
-        allResults.find((r) => r.media_type === "movie" || r.media_type === "tv") ||
-        allResults[0];
-      if (!item || !item.id) return { title: "", html: "" };
-      const mediaType = item.media_type || "movie";
-      const cred = await _tmdb(apiKey, `${mediaType}/${item.id}/${_creditsKey(mediaType)}`, fetchFn);
-      const cast = cred?.cast || [];
-      const title = item.title || item.name || "";
-      const year = (item.release_date || item.first_air_date || "").slice(0, 4);
-      const typeLabel = mediaType === "tv" ? "TV Series" : "Movie";
-      const posterUrl = _imgUrl(item.poster_path, POSTER_SIZE);
-      const posterHtml = posterUrl
-        ? `<div class="imdb-poster"><img src="${_esc(posterUrl)}" alt="" loading="lazy"></div>`
-        : "";
-      const metaLine = [typeLabel, year].filter(Boolean).join(" · ");
-      const castStrip = _buildCastStrip(cast);
-      const castSection = castStrip
-        ? `<h4 class="imdb-cast-heading">${_castHeading(mediaType)}</h4><div class="imdb-cast-scroll"><div class="imdb-cast-strip">${castStrip}</div></div>`
-        : "";
-      const tmdbHref = item.id ? `https://www.themoviedb.org/${mediaType}/${item.id}` : "";
-      const titleHtml = tmdbHref
-        ? `<a href="${_esc(tmdbHref)}" target="_blank" rel="noopener" class="imdb-title-link"><h3 class="imdb-title">${_esc(title)}</h3></a>`
-        : `<h3 class="imdb-title">${_esc(title)}</h3>`;
-      const content = `<div class="imdb-hero imdb-hero--compact">${posterHtml}<div class="imdb-hero-text"><div class="imdb-meta">${_esc(metaLine)}</div>${titleHtml}</div></div>${castSection}`;
-      return { title: "", html: _render({ content }) };
-    }
+/** "X cast": a compact card for the first movie or show, with its cast. */
+const _castCard = async (allResults, fetchFn) => {
+  const item = allResults.find((r) => r.media_type === "movie" || r.media_type === "tv") || allResults[0];
+  if (!item?.id) return NO_RESULT;
+  const mediaType = item.media_type || "movie";
+  const cred = await _tmdb(apiKey, `${mediaType}/${item.id}/${_creditsKey(mediaType)}`, fetchFn);
+  const year = (item.release_date || item.first_air_date || "").slice(0, 4);
+  const metaLine = [mediaType === "tv" ? "TV Series" : "Movie", year].filter(Boolean).join(" · ");
+  const castStrip = _buildCastStrip(cred?.cast || []);
+  const castSection = castStrip
+    ? `<h4 class="imdb-cast-heading">${_castHeading(mediaType)}</h4><div class="imdb-cast-scroll"><div class="imdb-cast-strip">${castStrip}</div></div>`
+    : "";
+  const titleHtml = _titleLink(`https://www.themoviedb.org/${mediaType}/${item.id}`, item.title || item.name || "");
+  const content = `<div class="imdb-hero imdb-hero--compact">${_posterHtml(_imgUrl(item.poster_path, POSTER_SIZE))}<div class="imdb-hero-text"><div class="imdb-meta">${_esc(metaLine)}</div>${titleHtml}</div></div>${castSection}`;
+  return { title: "", html: _render({ content }) };
+};
 
-    const person = allResults.find((r) => r.media_type === "person");
-    if (person && person.id && _isConfidentMatch(searchTerm, person, false, exactOnly)) {
-      const info = await _tmdb(
-        apiKey,
-        `person/${person.id}?append_to_response=movie_credits,tv_credits${translations}`,
-        fetchFn,
-      );
-      const dept = info?.known_for_department || person.known_for_department || "Acting";
-      const inDept = (c) => c.department === dept;
-      const useCrew =
-        dept !== "Acting" && [info?.movie_credits, info?.tv_credits].some((l) => l?.crew?.some(inDept));
-      const credits = (list) => {
-        const seen = new Set();
-        return ((useCrew ? list?.crew?.filter(inDept) : list?.cast) || []).filter(
-          (c) => !seen.has(c.id) && seen.add(c.id),
-        );
-      };
-      const movieCast = credits(info?.movie_credits);
-      const tvCast = credits(info?.tv_credits);
-      const movies = movieCast
-        .map((c) => ({ ...c, media_type: "movie", release_date: c.release_date }))
-        .filter((c) => c.title && c.release_date)
-        .sort((a, b) => (b.release_date || "").localeCompare(a.release_date || ""));
-      const tvShows = tvCast
-        .map((c) => ({ ...c, media_type: "tv", first_air_date: c.first_air_date }))
-        .filter((c) => c.name && (c.first_air_date || c.release_date))
-        .sort((a, b) =>
-          (b.first_air_date || b.release_date || "").localeCompare(
-            a.first_air_date || a.release_date || "",
-          ),
-        );
-      const filmography = [...movies, ...tvShows].slice(0, 30);
-      if (filmography.length > 0) {
-        const movieCards = _buildMovieCards(filmography);
-        const personHref = `https://www.themoviedb.org/person/${person.id}`;
-        const personTitleHtml = `<a href="${_esc(personHref)}" target="_blank" rel="noopener" class="imdb-title-link"><h3 class="imdb-filmography-title">${_esc(person.name || searchTerm)}</h3></a>`;
-        const filmographyHtml = `<h4 class="imdb-section-heading">Filmography</h4><div class="imdb-filmography-scroll"><div class="imdb-filmography-strip">${movieCards}</div></div>`;
-        let content = `${personTitleHtml}${filmographyHtml}`;
-        if (opts.personBio) {
-          const bio = _localized(info, "biography", locale);
-          const photoUrl = _imgUrl(info?.profile_path || person.profile_path, PROFILE_SIZE);
-          const photoHtml = photoUrl
-            ? `<div class="imdb-poster"><img src="${_esc(photoUrl)}" alt="" loading="lazy"></div>`
-            : "";
-          const life = [
-            info?.birthday &&
-              `<span class="tmdb-crew-label">${_t("born")}</span> ${_esc(
-                [_formatDate(info.birthday, dateLocale), info.place_of_birth].filter(Boolean).join(", "),
-              )}`,
-            info?.deathday && `<span class="tmdb-crew-label">${_t("died")}</span> ${_esc(_formatDate(info.deathday, dateLocale))}`,
-          ].filter(Boolean);
-          const lifeHtml = life.length ? `<div class="tmdb-crew">${life.join(" · ")}</div>` : "";
-          const bioHtml = bio ? `<p class="imdb-plot tmdb-bio">${_esc(bio)}</p>` : "";
-          content = `<div class="imdb-hero">${photoHtml}<div class="imdb-hero-text"><div class="imdb-meta">${_esc(dept)}</div>${personTitleHtml}${lifeHtml}</div></div>${bioHtml}${filmographyHtml}`;
-        }
-        return { title: "", html: _render({ content }) };
-      }
-    }
-
-    const mediaResults = allResults.filter(
-      (r) => r.media_type === "movie" || r.media_type === "tv",
-    );
-    const today = new Date().toISOString().slice(0, 10);
-    let matches = mediaResults
-      .filter((r) => _titlesOf(r).some((title) => _isConfidentMatch(searchTerm, { ...r, title }, mediaIntent, exactOnly)))
-      .filter(
-        (r) =>
-          mediaIntent ||
-          (r.vote_count || 0) >= minVotes ||
-          (r.release_date || r.first_air_date || "") > today,
-      );
-    if (matches.length === 0 && mediaIntent) {
-      const candidates = mediaResults.slice(0, MAX_TITLE_LOOKUPS);
-      const titles = await Promise.all(candidates.map((r) => _allTitles(r, fetchFn)));
-      matches = candidates.filter((r, i) =>
-        titles[i].some((title) => _isConfidentMatch(searchTerm, { ...r, title }, true, exactOnly)),
-      );
-    }
-    const exact = new Set(
-      matches.filter((r) => _titlesOf(r).some((title) => _titleSimilarity(searchTerm, title) >= 1)),
-    );
-    matches = matches
-      .sort((a, b) => exact.has(b) - exact.has(a) || (b.popularity || 0) - (a.popularity || 0))
-      .slice(0, MAX_TABS);
-    if (matches.length === 0) return { title: "", html: "" };
-
+/** A person's credits in their department (cast for actors), newest first: movies, then shows, at most 30. */
+const _personFilmography = (info, person) => {
+  const dept = info?.known_for_department || person.known_for_department || "Acting";
+  const inDept = (c) => c.department === dept;
+  const useCrew =
+    dept !== "Acting" && [info?.movie_credits, info?.tv_credits].some((l) => l?.crew?.some(inDept));
+  const credits = (list) => {
     const seen = new Set();
-    const unique = matches.filter((m) => {
+    return ((useCrew ? list?.crew?.filter(inDept) : list?.cast) || []).filter(
+      (c) => !seen.has(c.id) && seen.add(c.id),
+    );
+  };
+  const movies = credits(info?.movie_credits)
+    .map((c) => ({ ...c, media_type: "movie", release_date: c.release_date }))
+    .filter((c) => c.title && c.release_date)
+    .sort((a, b) => (b.release_date || "").localeCompare(a.release_date || ""));
+  const tvShows = credits(info?.tv_credits)
+    .map((c) => ({ ...c, media_type: "tv", first_air_date: c.first_air_date }))
+    .filter((c) => c.name && (c.first_air_date || c.release_date))
+    .sort((a, b) =>
+      (b.first_air_date || b.release_date || "").localeCompare(
+        a.first_air_date || a.release_date || "",
+      ),
+    );
+  return { dept, filmography: [...movies, ...tvShows].slice(0, 30) };
+};
+
+/** Photo, department, birth and death dates above the biography. */
+const _personHero = (info, person, dept, titleHtml, { locale, dateLocale }) => {
+  const bio = _localized(info, "biography", locale);
+  const photoHtml = _posterHtml(_imgUrl(info?.profile_path || person.profile_path, PROFILE_SIZE));
+  const life = [
+    info?.birthday &&
+      `<span class="tmdb-crew-label">${_t("born")}</span> ${_esc(
+        [_formatDate(info.birthday, dateLocale), info.place_of_birth].filter(Boolean).join(", "),
+      )}`,
+    info?.deathday && `<span class="tmdb-crew-label">${_t("died")}</span> ${_esc(_formatDate(info.deathday, dateLocale))}`,
+  ].filter(Boolean);
+  const lifeHtml = life.length ? `<div class="tmdb-crew">${life.join(" · ")}</div>` : "";
+  const bioHtml = bio ? `<p class="imdb-plot tmdb-bio">${_esc(bio)}</p>` : "";
+  return `<div class="imdb-hero">${photoHtml}<div class="imdb-hero-text"><div class="imdb-meta">${_esc(dept)}</div>${titleHtml}${lifeHtml}</div></div>${bioHtml}`;
+};
+
+/** A person's card with their filmography, or null when they have no dated credits. */
+const _personCard = async (person, searchTerm, ctx) => {
+  const info = await _tmdb(
+    apiKey,
+    `person/${person.id}?append_to_response=movie_credits,tv_credits${ctx.translations}`,
+    ctx.fetchFn,
+  );
+  const { dept, filmography } = _personFilmography(info, person);
+  if (filmography.length === 0) return null;
+  const titleHtml = _titleLink(`https://www.themoviedb.org/person/${person.id}`, person.name || searchTerm, "imdb-filmography-title");
+  const filmographyHtml = `<h4 class="imdb-section-heading">Filmography</h4><div class="imdb-filmography-scroll"><div class="imdb-filmography-strip">${_buildMovieCards(filmography)}</div></div>`;
+  const content = opts.personBio
+    ? `${_personHero(info, person, dept, titleHtml, ctx)}${filmographyHtml}`
+    : `${titleHtml}${filmographyHtml}`;
+  return { title: "", html: _render({ content }) };
+};
+
+/** Movies and shows whose title matches, exact titles first, then by popularity; at most MAX_TABS, no duplicates. */
+const _mediaMatches = async (allResults, searchTerm, mediaIntent, exactOnly, fetchFn) => {
+  const mediaResults = allResults.filter(
+    (r) => r.media_type === "movie" || r.media_type === "tv",
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  let matches = mediaResults
+    .filter((r) => _titlesOf(r).some((title) => _isConfidentMatch(searchTerm, { ...r, title }, mediaIntent, exactOnly)))
+    .filter(
+      (r) =>
+        mediaIntent ||
+        (r.vote_count || 0) >= minVotes ||
+        (r.release_date || r.first_air_date || "") > today,
+    );
+  if (matches.length === 0 && mediaIntent) {
+    const candidates = mediaResults.slice(0, MAX_TITLE_LOOKUPS);
+    const titles = await Promise.all(candidates.map((r) => _allTitles(r, fetchFn)));
+    matches = candidates.filter((r, i) =>
+      titles[i].some((title) => _isConfidentMatch(searchTerm, { ...r, title }, true, exactOnly)),
+    );
+  }
+  const exact = new Set(
+    matches.filter((r) => _titlesOf(r).some((title) => _titleSimilarity(searchTerm, title) >= 1)),
+  );
+  const seen = new Set();
+  return matches
+    .sort((a, b) => exact.has(b) - exact.has(a) || (b.popularity || 0) - (a.popularity || 0))
+    .slice(0, MAX_TABS)
+    .filter((m) => {
       const key = `${m.media_type}-${m.id}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
+};
 
-    const enriched = await Promise.all(
-      unique.map(async (item) => {
-        const mediaType = item.media_type || "movie";
-        const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
-        const details = await _tmdb(
-          apiKey,
-          `${mediaType}/${item.id}?append_to_response=${_creditsKey(mediaType)},${ratings}${translations}`,
-          fetchFn,
-        );
-        const collectionId = opts.collection && details?.belongs_to_collection?.id;
-        const collection = collectionId
-          ? await _tmdb(apiKey, `collection/${collectionId}`, fetchFn).catch(() => null)
-          : null;
-        return { item, details, cast: details?.[_creditsKey(mediaType)]?.cast || [], mediaType, collection };
-      }),
-    );
+/** One tab per title. Tabs, not html: _media() adds the source-novel tab after the cache, so a Wikidata failure is not kept for hours. */
+const _mediaTabs = async (unique, { fetchFn, translations, locale }) => {
+  const enriched = await Promise.all(
+    unique.map(async (item) => {
+      const mediaType = item.media_type || "movie";
+      const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
+      const details = await _tmdb(
+        apiKey,
+        `${mediaType}/${item.id}?append_to_response=${_creditsKey(mediaType)},${ratings}${translations}`,
+        fetchFn,
+      );
+      const collectionId = opts.collection && details?.belongs_to_collection?.id;
+      const collection = collectionId
+        ? await _tmdb(apiKey, `collection/${collectionId}`, fetchFn).catch(() => null)
+        : null;
+      return { item, details, cast: details?.[_creditsKey(mediaType)]?.cast || [], mediaType, collection };
+    }),
+  );
+  const tabs = enriched.map((e) => ({
+    label: _tabLabel(e.item, e.mediaType),
+    panel: _buildItemPanel(e.item, e.details, e.cast, e.mediaType, e.collection, locale),
+  }));
+  return { tabs, top: { mediaType: unique[0].media_type || "movie", id: unique[0].id } };
+};
 
-    const tabs = enriched.map((e) => ({
-      label: _tabLabel(e.item, e.mediaType),
-      panel: _buildItemPanel(e.item, e.details, e.cast, e.mediaType, e.collection, locale),
-    }));
-    // Tabs, not html: execute() adds the source-novel tab after the cache, so a Wikidata failure is not kept for hours.
-    return { tabs, top: { mediaType: unique[0].media_type || "movie", id: unique[0].id } };
+const _search = async (query, context, patterns, exactOnly = false) => {
+  const fetchFn = context?.fetch || fetch;
+  const { intent, term } = _parseQuery(query);
+  if (!term) return NO_RESULT;
+
+  const searchTerm = _stripMediaKeywords(term, patterns) || term;
+  const mediaIntent = _hasMediaIntent(query, patterns);
+  const locale = _localeInfo(opts.browserLanguage ? context?.locale : undefined);
+  const dateLocale = /^[a-z]{2}(-[a-z]{2})?$/i.test(context?.locale) ? context.locale : DEFAULT_LANG;
+  const ctx = { fetchFn, locale, dateLocale, translations: locale.lang ? ",translations" : "" };
+
+  try {
+    const multi = await _tmdb(apiKey, `search/multi?query=${encodeURIComponent(searchTerm)}`, fetchFn);
+    const allResults = multi?.results || [];
+    if (intent === "cast") return await _castCard(allResults, fetchFn);
+
+    const person = allResults.find((r) => r.media_type === "person");
+    if (person?.id && _isConfidentMatch(searchTerm, person, false, exactOnly)) {
+      const card = await _personCard(person, searchTerm, ctx);
+      if (card) return card;
+    }
+
+    const unique = await _mediaMatches(allResults, searchTerm, mediaIntent, exactOnly, fetchFn);
+    return unique.length ? await _mediaTabs(unique, ctx) : NO_RESULT;
   } catch {
-    return { title: "", html: "" };
+    return NO_RESULT;
   }
 };
 

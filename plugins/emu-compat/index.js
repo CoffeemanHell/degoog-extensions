@@ -128,6 +128,13 @@ const EMULATOR_WIKIS = Object.freeze({
   ps4: (title) => `https://wiki.shadps4.net/index.php?title=${_wikiSlug(title)}`,
 });
 
+const PS2_REGION_BY_DISC = Object.freeze([
+  [/^PAL/, "eu"],
+  [/^NTSC-U/, "us"],
+  [/^NTSC-J/, "jp"],
+  [/^NTSC-K/, "kr"],
+  [/^NTSC-(?:C|HK|T)/, "asia"],
+]);
 const PS2_REGION_BY_PREFIX = Object.freeze({
   SLUS: "us", SCUS: "us",
   SLES: "eu", SCES: "eu", SCED: "eu", SLED: "eu", TCES: "eu", TLES: "eu",
@@ -1254,14 +1261,9 @@ const _regionOf = (platform, id, rawRegion = "") => {
   if (platform === "ps3") return PS3_REGION_BY_LETTER[String(id)[2]] ?? null;
   if (platform === "ps2") {
     const region = String(rawRegion).trim().toUpperCase();
-    if (!region.endsWith("UNK")) {
-      if (region.startsWith("PAL")) return "eu";
-      if (region.startsWith("NTSC-U")) return "us";
-      if (region.startsWith("NTSC-J")) return "jp";
-      if (region.startsWith("NTSC-K")) return "kr";
-      if (/^NTSC-(?:C|HK|T)/.test(region)) return "asia";
-    }
-    return PS2_REGION_BY_PREFIX[String(id).slice(0, 4).toUpperCase()] ?? null;
+    // "NTSC-U-UNK" style regions are unknown: fall back to the serial prefix.
+    const byRegion = region.endsWith("UNK") ? null : PS2_REGION_BY_DISC.find(([re]) => re.test(region))?.[1];
+    return byRegion ?? PS2_REGION_BY_PREFIX[String(id).slice(0, 4).toUpperCase()] ?? null;
   }
   return null;
 };
