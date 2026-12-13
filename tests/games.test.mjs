@@ -57,7 +57,7 @@ NOTANID = ignored
 `;
 const tdb = (type, rows) => `TITLES = https://www.gametdb.com (type: ${type} language: EN version: 1)\n${rows}`;
 const TDB_FILES = {
-  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\nGNAE4Q = The Chronicles of Narnia: The Lion, the Witch and the Wardrobe\n"),
+  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\nGLZE69 = 007: From Russia with Love\nGNAE4Q = The Chronicles of Narnia: The Lion, the Witch and the Wardrobe\n"),
   "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
   "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
@@ -448,12 +448,35 @@ test("replacing the API key clears cached artwork, the first key does not", asyn
 test("pcMatchKey strips marks and edition suffixes", () => {
   const { pcMatchKey } = _internals;
   assert.equal(pcMatchKey("DARK SOULS™: REMASTERED"), "darksouls");
-  assert.equal(pcMatchKey("The Witcher 3: Wild Hunt – Game of the Year Edition"), "thewitcher3wildhunt");
+  assert.equal(pcMatchKey("The Witcher 3: Wild Hunt – Game of the Year Edition"), "witcher3wildhunt");
   assert.equal(pcMatchKey("Portal 2"), "portal2");
   assert.equal(pcMatchKey("Kentucky Route Zero: PC Edition"), "kentuckyroutezero");
   assert.equal(pcMatchKey("METRO 2033 Redux"), "metro2033");
   assert.equal(pcMatchKey("Disco Elysium - The Final Cut"), "discoelysium");
   assert.equal(pcMatchKey("Final Cut"), "finalcut", "a name is not a suffix");
+});
+
+test("pcMatchKey matches a film's name to its licensed game", () => {
+  const { pcMatchKey } = _internals;
+  assert.equal(pcMatchKey("The Call of Cthulhu"), pcMatchKey("Call of Cthulhu"), "leading article");
+  assert.equal(pcMatchKey("007: From Russia with Love"), pcMatchKey("From Russia with Love"));
+  assert.equal(pcMatchKey("Peter Jackson's King Kong: The Official Game of the Movie"), pcMatchKey("King Kong"));
+  assert.equal(pcMatchKey("Disney's Aladdin"), pcMatchKey("Aladdin"));
+  assert.equal(pcMatchKey("Jurassic Park: The Game"), pcMatchKey("Jurassic Park"));
+  assert.equal(pcMatchKey("The Game"), "game", "a name is not a suffix");
+  assert.notEqual(pcMatchKey("Assassin's Creed"), pcMatchKey("Creed"), "only known licence prefixes");
+});
+
+test("a leading 'the' is dropped when Steam finds nothing with it", async () => {
+  const fetcher = await setup({ steamApps: { 1: pcApp("Call of Cthulhu", 11000, 2018) } });
+  // The fake storesearch matches by substring, like Steam's search misses "The Call of Cthulhu".
+  assert.match((await run("the call of cthulhu")).html, /Call of Cthulhu/);
+  assert.ok(fetcher.urls.some((u) => /term=call(%20|\+)of(%20|\+)cthulhu/i.test(u)));
+});
+
+test("a licensed console game opens from the film's name", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.match((await run("from russia with love")).html, /GLZE69/);
 });
 
 test("searchPc leaves out soundtracks, DLC and demos", async () => {

@@ -137,9 +137,12 @@ export const analyzeQuery = (query: unknown): Analysis | null => {
     return key.length >= NAME_MIN_LENGTH ? { kind: "console", platforms: [hint], title, key } : null;
   }
   const withoutGameWord = text.replace(GAME_QUERY_SUFFIX, "").trim();
+  // Steam's search misses "Call of Cthulhu" for "The Call of Cthulhu": ask again without the article.
+  const withoutArticle = withoutGameWord.replace(/^the\s+/i, "");
   const names: Name[] = [
     { title: text, intent: false },
     ...(withoutGameWord === text ? [] : [{ title: withoutGameWord, intent: true }]),
+    ...(withoutArticle === withoutGameWord ? [] : [{ title: withoutArticle, intent: withoutGameWord !== text }]),
   ]
     .map((name) => ({ ...name, key: normalizeName(name.title) }))
     .filter(({ key }) => key.length >= NAME_MIN_LENGTH);
