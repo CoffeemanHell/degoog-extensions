@@ -1,26 +1,27 @@
 // TMDB card based on the official degoog TMDB extension by fccview:
 // https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot
-import { fill } from "./core/html.ts";
+import { esc, fill } from "./core/html.ts";
 import { renderTabs } from "./core/tabs.ts";
 import type { Ctx, InitCtx, Query, Settings, Source, Tab } from "./core/types.ts";
-import { books, parseIsbn, parseKeywordTitle } from "./sources/books/index.ts";
+import { books, parseIsbn, parseKeywordTitle, t } from "./sources/books/index.ts";
+import { GAME_SETTINGS, games } from "./sources/games/index.ts";
 import { tmdb } from "./sources/tmdb/index.ts";
 import { DEFAULT_MIN_VOTES } from "./sources/tmdb/state.ts";
 
-export { default } from "./sources/books/index.ts";
-
 // Order breaks score ties. Fallback sources run only when the others found nothing.
-const SOURCES: Source[] = [tmdb, books];
+const SOURCES: Source[] = [tmdb, games, books];
 const MAX_TABS = 6;
 // A slow extend (Wikidata) keeps going in the background and fills its cache; degoog's slot timeout is 10 s.
 const EXTEND_WAIT_MS = 3000;
+// The whole answer, slow sources (games: 8 s) plus extend, stays under that 10 s.
+const BUDGET_MS = 9000;
 const EMPTY = Object.freeze({ title: "", html: "" });
 
 let template = "{{content}}";
 
-const toQuery = (raw: string): Query => {
+const toQuery = (raw: string, explicit = false): Query => {
   const isbn = parseIsbn(raw);
-  return { raw, isbn, bookTitle: isbn ? null : parseKeywordTitle(raw) };
+  return { raw, isbn, bookTitle: isbn ? null : parseKeywordTitle(raw), explicit };
 };
 
 const collect = async (sources: Source[], q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> =>
@@ -30,6 +31,34 @@ const withTimeout = <T>(task: Promise<T>, ms: number, fallback: T): Promise<T> =
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<T>((resolve) => (timer = setTimeout(resolve, ms, fallback)));
   return Promise.race([task.catch(() => fallback), late]).finally(() => clearTimeout(timer));
+};
+
+/** Sorted tabs from every source that wants the query; fallback sources wait for an empty answer unless explicit. */
+const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
+  let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<null>((resolve) => (budgetTimer = setTimeout(resolve, BUDGET_MS, null)));
+  const wanted = SOURCES.filter((s) => s.wants(q));
+  const only = wanted.find((s) => s.exclusive?.(q));
+  const wanting = only ? [only] : wanted;
+  const first = q.explicit ? wanting : wanting.filter((s) => !s.fallback);
+  let tabs = await collect(first, q, ctx, t);
+  if (!tabs.length && !q.explicit) tabs = await collect(wanting.filter((s) => s.fallback), q, ctx, t);
+  const sorted = tabs.toSorted((a, b) => b.score - a.score);
+  // Whatever extend has not finished when the budget runs out is dropped.
+  const extended = await Promise.race([extend(sorted, ctx), budget]).finally(() => clearTimeout(budgetTimer));
+  return unique(extended ?? sorted).slice(0, MAX_TABS);
+};
+
+/** The novel a film is based on can also be the direct book result: keep the first copy. */
+const unique = (tabs: Tab[]) => {
+  const seen = new Set<string>();
+  return tabs.filter((tab) => {
+    if (!tab.ref) return true;
+    const key = `${tab.ref.type}:${tab.ref.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 };
 
 const extend = async (tabs: Tab[], ctx: Ctx): Promise<Tab[]> => {
@@ -45,7 +74,8 @@ export const slot = {
   name: "Media",
   position: "above-results",
   slotPositions: ["above-results", "at-a-glance", "above-sidebar", "below-sidebar"],
-  description: "Movie, TV and book cards: TMDB details with the source novel as a tab, and book cards for ISBNs or \"kitap X\".",
+  description:
+    "Movie, TV, book and game cards: TMDB details with the source novel as a tab, book cards for ISBNs or \"kitap X\", PC games from Steam and PlayStation title IDs with emulator compatibility.",
 
   settingsSchema: [
     {
@@ -111,6 +141,7 @@ export const slot = {
       description:
         "Hide movies and TV shows with fewer TMDB votes than this, so obscure titles that only share a name stay out. Words like \"movie\" or \"series\" in the query skip this check. Upcoming titles always show. 0 shows everything.",
     },
+    ...GAME_SETTINGS,
   ],
 
   init(ctx: InitCtx) {
@@ -128,11 +159,26 @@ export const slot = {
   },
 
   async execute(this: { t?: unknown }, query: string, ctx: Ctx) {
-    const q = toQuery(query.trim());
-    const wanting = SOURCES.filter((s) => s.wants(q));
-    let tabs = await collect(wanting.filter((s) => !s.fallback), q, ctx, this.t);
-    if (!tabs.length) tabs = await collect(wanting.filter((s) => s.fallback), q, ctx, this.t);
-    tabs = (await extend(tabs.toSorted((a, b) => b.score - a.score), ctx)).slice(0, MAX_TABS);
+    const tabs = await compose(toQuery(query.trim()), ctx, this.t);
     return tabs.length ? { title: "", html: fill(template, { content: renderTabs(tabs) }) } : EMPTY;
+  },
+};
+
+export default {
+  name: "Media",
+  description: "Movies, TV, books and games in one search, without the popularity thresholds of plain searches.",
+  trigger: "media",
+  aliases: ["ind", "pop"],
+  supportsNojs: true,
+  respectRateLimiting: true,
+  init: (ctx: InitCtx) => slot.init(ctx),
+  async execute(this: { t?: unknown }, args: string | undefined, ctx: Ctx) {
+    const query = (args ?? "").trim();
+    if (!query) return { title: "Media", html: `<p>${t("usage")} <code>!media dune</code></p>` };
+    const tabs = await compose(toQuery(query, true), ctx, this.t);
+    return {
+      title: "Media",
+      html: tabs.length ? fill(template, { content: renderTabs(tabs) }) : `<p>${t("noResults")} <strong>${esc(query)}</strong></p>`,
+    };
   },
 };

@@ -518,3 +518,135 @@ a.imdb-cast-card:hover .imdb-cast-name {
   gap: 0.2rem;
   font-size: 0.875rem;
 }
+
+/* Game cards: only what card() does not draw. Links are scoped under .media-result because
+   degoog's `.degoog-panel--slot-body a { color: var(--primary) }` beats a bare class. */
+
+.media-game-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+}
+
+/* Compatibility: one colour per level, shared by RPCS3 / PCSX2 / ShadPS4. */
+.media-game-compat {
+  --game-tone: var(--text-secondary);
+
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--game-tone);
+}
+
+.media-game-compat--nothing,
+.media-game-compat--loadable { --game-tone: var(--danger, #ef4444); }
+.media-game-compat--intro,
+.media-game-compat--boots { --game-tone: #f97316; }
+.media-game-compat--menus { --game-tone: var(--warning, #eab308); }
+.media-game-compat--ingame { --game-tone: #a3e635; }
+.media-game-compat--playable { --game-tone: var(--success, #22c55e); }
+.media-game-compat--perfect { --game-tone: #a855f7; }
+
+.media-result a.media-game-compat,
+.media-result a.media-game-compat:visited {
+  color: var(--game-tone);
+}
+
+.media-result a.media-game-compat:hover,
+.media-result a.media-game-compat:focus-visible {
+  color: var(--game-tone);
+  text-decoration: underline;
+}
+
+/* Region badge, ID cards only (also carries degoog's .degoog-badge) */
+.media-game-region {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.media-game-os {
+  white-space: nowrap;
+}
+
+.media-result a.media-game-os,
+.media-result a.media-game-os:visited {
+  color: var(--text-primary);
+}
+
+.media-result a.media-game-os:hover,
+.media-result a.media-game-os:focus-visible {
+  text-decoration: underline;
+}
+
+/* Steam Deck: only the icon until hovered or focused, then its text fades in beside it */
+.media-game-deck {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  vertical-align: middle;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.media-game-deck:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.media-game-deck-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.media-game-deck-label {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.media-game-deck:hover .media-game-deck-label,
+.media-game-deck:focus .media-game-deck-label {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-game-deck-label {
+    transition: none;
+  }
+}
+
+.media-game-links {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.media-result a.media-game-store {
+  display: inline-flex;
+  color: var(--text-secondary);
+  border-radius: 4px;
+}
+
+.media-result a.media-game-store:hover,
+.media-result a.media-game-store:focus-visible {
+  color: var(--text-primary);
+}
+
+.media-result a.media-game-more {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.media-result a.media-game-more:hover,
+.media-result a.media-game-more:focus-visible {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.media-game-more i {
+  font-size: 0.75em;
+}

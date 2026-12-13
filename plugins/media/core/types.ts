@@ -2,7 +2,8 @@ export type Ref = { type: string; id: string };
 
 export type Tab = { label: string; html: string; score: number; ref?: Ref };
 
-export type Query = { raw: string; isbn: string | null; bookTitle: string | null };
+/** explicit: typed as !media, so popularity thresholds are skipped and every source is asked. */
+export type Query = { raw: string; isbn: string | null; bookTitle: string | null; explicit?: boolean };
 
 export type Fetch = typeof fetch;
 
@@ -33,6 +34,8 @@ export interface Source {
   init?(ctx: InitCtx): void;
   configure?(settings: Settings): void;
   wants(query: Query): boolean;
+  /** True when only this source should answer (a game title ID is no movie search). */
+  exclusive?(query: Query): boolean;
   tabs(query: Query, ctx: Ctx, t?: unknown): Promise<Tab[]>;
   extend?(top: Tab, ctx: Ctx): Promise<Tab | null>;
   fallback?: boolean;

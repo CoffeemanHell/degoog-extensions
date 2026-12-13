@@ -1,7 +1,7 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { slot } from "../plugins/media/index.ts";
+import command, { slot } from "../plugins/media/index.ts";
 
 const memoryCache = () => {
   const m = new Map();
@@ -42,7 +42,8 @@ test("TMDB answers are cached and every request has a timeout", async () => {
 
 test("an empty answer is not cached (it may be a TMDB failure)", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
-  slot.configure({ apiKey: "test-key" });
+  // PC game search off: only TMDB is asked.
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
   let calls = 0;
   const fetch = async () => (calls++, new Response("rate limited", { status: 429 }));
   assert.equal((await slot.execute("dune", { fetch })).html, "");
@@ -95,7 +96,7 @@ test("a film based on a novel gets the book as a second tab", async () => {
   assert.equal(radios.length, 2);
   assert.equal(radios[0][1], radios[1][1], "one radio group");
   assert.deepEqual(radios.map((r) => Boolean(r[3])), [true, false]);
-  for (const [, , id] of radios) assert.match(html, new RegExp(`<label class="media-tab-label" for="${id}">`));
+  for (const [, , id] of radios) assert.ok(html.includes(`<label class="media-tab-label" for="${id}">`), id);
 });
 
 /** No inline event handlers or inline display toggles: they break under a strict CSP and without JS. */
@@ -232,12 +233,95 @@ test("a failing source does not hide the others", async () => {
   assert.match((await slot.execute("dune book", { fetch })).html, /openlibrary\.org\/works/);
 });
 
-test("without a TMDB key a plain query asks nothing", async () => {
+test("without a TMDB key and PC game search a plain query asks nothing", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
-  slot.configure({});
+  slot.configure({ pcPlainSearch: "false" });
   let calls = 0;
   const fetch = async () => (calls++, new Response("{}"));
   assert.equal(slot.trigger("dune"), false);
   assert.equal((await slot.execute("dune", { fetch })).html, "");
   assert.equal(calls, 0);
+});
+
+/* -------------------------------- !media --------------------------------- */
+
+const jsonResponse = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+
+test("!media is the command, with ind and pop", () => {
+  assert.equal(command.trigger, "media");
+  assert.deepEqual(command.aliases, ["ind", "pop"]);
+  assert.equal(command.supportsNojs, true);
+});
+
+test("!media with no argument shows the usage hint", async () => {
+  command.init({ template: "{{content}}", useCache: memoryCache });
+  const { html } = await command.execute("", {});
+  assert.match(html, /plugin-media\.usage/);
+  assert.match(html, /!media/);
+});
+
+test("!media with nothing found says so", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const fetch = async () => jsonResponse({ results: [], docs: [], items: [] });
+  const { html } = await command.execute("zzqx <b>", { fetch });
+  assert.match(html, /plugin-media\.noResults/);
+  assert.match(html, /zzqx &lt;b&gt;/);
+});
+
+test("!media skips TMDB's vote threshold and runs the book search too", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  const film = { id: 5, media_type: "movie", title: "Obscura", release_date: "2001-01-01", popularity: 1, vote_count: 3 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") return jsonResponse(u.pathname.endsWith("/search/multi") ? { results: [film] } : { ...film, credits: { cast: [] } });
+    if (u.pathname === "/search.json") return jsonResponse({ docs: [{ key: "/works/OL9W", title: "Obscura", author_name: ["A. Writer"] }] });
+    return jsonResponse({});
+  };
+  assert.equal((await slot.execute("obscura", { fetch })).html, "", "a plain search hides a 3-vote film");
+  const { html } = await command.execute("obscura", { fetch });
+  assert.match(html, /Obscura \(Movie, 2001\)/);
+  assert.match(html, /openlibrary\.org\/works\/OL9W/);
+});
+
+test("!media shows a book once when the search and the film's novel are the same work", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  const film = adaptationFetch();
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/search.json" && !u.searchParams.get("q")?.startsWith("edition_key:")) {
+      return jsonResponse({ docs: [{ key: "/works/OL23481W", title: "The Silence of the Lambs", author_name: ["Thomas Harris"], first_publish_year: 1988 }] });
+    }
+    return film(url);
+  };
+  const { html } = await command.execute("the silence of the lambs", { fetch });
+  assert.equal(html.match(/\(Book, 1988\)/g)?.length, 1, html.match(/media-tab-label[^>]*>[^<]*/g)?.join(" | "));
+});
+
+test("a slow source and a slow extend stay inside the slot budget together", async (t) => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" }); // PC plain search on: Steam is asked and never answers
+  const film = adaptationFetch();
+  const fetch = (url) => {
+    const { hostname, pathname } = new URL(url);
+    // Steam finds the name after 4 s, then its details never come: the game source uses its full 8 s.
+    if (pathname === "/api/storesearch/") {
+      const items = [{ type: "app", id: 1, name: "The Silence of the Lambs" }];
+      return new Promise((resolve) => setTimeout(() => resolve(jsonResponse({ total: 1, items })), 4000));
+    }
+    if (["store.steampowered.com", "api.steampowered.com", "www.wikidata.org"].includes(hostname)) return new Promise(() => {});
+    return film(url);
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let result = null;
+  slot.execute("the silence of the lambs", { fetch }).then((r) => (result = r));
+  for (let ms = 0; ms < 9500 && !result; ms += 100) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(100);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(result, "answered within 9.5 s");
+  assert.match(result.html, /The Silence of the Lambs/);
 });

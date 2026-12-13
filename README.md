@@ -4,10 +4,9 @@ A [degoog](https://degoog-org.github.io/docs/index.html) Store repository.
 
 | Extension | What it does |
 | --- | --- |
-| [EmuCompat](plugins/emu-compat/README.md) | Cards for PS2 / PS3 / PS4 title IDs and PC game names on plain searches |
-| [Media](plugins/media/README.md) | Movie and TV cards from TMDB with the source novel as a tab (linked through Wikidata), book cards for ISBNs and queries like `1984 book`, and the `!book` search |
+| [Media](plugins/media/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam and PS2 / PS3 / PS4 title IDs with emulator compatibility, and the `!media` search |
 
-Media replaces the former Open Library extension and the local TMDb copy (forked from fccview's official extension).
+Media replaces the former Open Library, EmuCompat and local TMDb (forked from fccview's official extension) extensions.
 
 ## Install
 
@@ -18,14 +17,14 @@ In degoog open Settings, then Store, then Add, and paste this repository's clone
 
 ```bash
 bun run test         # all plugins, fake fetch, no network
-bun run test:live    # books, calls the real APIs
+bun run test:live    # games and books, calls the real APIs
 ```
 
 No dependencies.
 
 ## Credits
 
-Substantially inspired by [EthanC/degoog-extensions](https://github.com/EthanC/degoog-extensions) (AGPL-3.0).
+The games source (`plugins/media/sources/games/`) is substantially inspired by [EthanC/degoog-extensions](https://github.com/EthanC/degoog-extensions) (AGPL-3.0).
 
 The Media plugin's TMDB card (`plugins/media/sources/tmdb/`, `style.css`, `template.html`) is based on the official degoog [TMDB extension](https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot) by [fccview](https://github.com/fccview).
 

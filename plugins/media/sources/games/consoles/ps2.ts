@@ -1,6 +1,6 @@
 import { indexed, regionOf } from "./common.ts";
-import { normalizeName } from "../core/html.ts";
-import { createRemoteDb } from "../core/remote-db.ts";
+import { normalizeName } from "../util/url.ts";
+import { createRemoteDb } from "../util/remote-db.ts";
 import { state } from "../state.ts";
 import type { ConsoleCard, Fetch, Row } from "../types.ts";
 

@@ -40,7 +40,7 @@ const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found
 };
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
-const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean): Promise<Found> => {
+const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean, explicit = false): Promise<Found> => {
   const cast = castTerm(raw);
   const term = cast ?? raw.trim();
   if (!term) return NOTHING;
@@ -59,7 +59,7 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
     const html = personPanel(info, person, person.name || searchTerm, view);
     if (html) return { tabs: [tab(person.name || searchTerm, html)], complete: true };
   }
-  const items = await mediaMatches(results, searchTerm, hasMediaIntent(raw, patterns), exact, ctx?.fetch);
+  const items = await mediaMatches(results, searchTerm, explicit || hasMediaIntent(raw, patterns), exact, ctx?.fetch);
   return items.length ? titleTabs(items, view, ctx?.fetch) : NOTHING;
 };
 
@@ -87,11 +87,11 @@ export const tmdb: Source = {
   },
   tabs(q: Query, ctx: Ctx, t?: unknown) {
     const exact = q.bookTitle !== null;
-    const key = `${state.settingsKey}|${exact}|${ctx?.locale ?? ""}|${q.raw.trim()}`;
+    const key = `${state.settingsKey}|${exact}|${q.explicit === true}|${ctx?.locale ?? ""}|${q.raw.trim()}`;
     const outcome = (r: Found) => {
       if (!r.complete) return "error";
       return r.tabs.length ? "hit" : "miss";
     };
-    return state.cached(key, () => search(q.raw, ctx, keywordPatterns(t), exact), NOTHING, outcome).then((r) => r.tabs);
+    return state.cached(key, () => search(q.raw, ctx, keywordPatterns(t), exact, q.explicit), NOTHING, outcome).then((r) => r.tabs);
   },
 };

@@ -1,7 +1,7 @@
 {
   "media-slot": {
     "name": "Media",
-    "description": "Schede di film, serie e libri: dettagli TMDB con il romanzo di origine in una scheda, e schede libro per ISBN o \"libro 1984\".",
+    "description": "Schede di film, serie, libri e giochi: dettagli TMDB con il romanzo di origine in una scheda, libri per ISBN o \"libro 1984\", giochi PC da Steam e codici PlayStation con la compatibilità degli emulatori.",
     "keywords": "serie, telefilm, attore, attrice, attori, regista, stagione, episodio, puntata, trama, doppiato, sottotitoli, cartone animato, colonna sonora",
     "settings": {
       "apiKey": {
@@ -36,6 +36,42 @@
       "minVotes": {
         "label": "Voti minimi",
         "description": "Nasconde film e serie con meno voti TMDB di questo valore, così i titoli poco noti con lo stesso nome restano fuori. Parole come \"film\" o \"serie\" nella ricerca saltano il controllo. I titoli non ancora usciti vengono sempre mostrati. 0 mostra tutto."
+      },
+      "showCover": {
+        "label": "Show cover art",
+        "description": "Show the game's cover art from SteamGridDB. Requires an API key."
+      },
+      "steamGridDbApiKey": {
+        "label": "SteamGridDB API key",
+        "description": "Required for cover art. Cover art stays disabled while this is empty."
+      },
+      "showDescription": {
+        "label": "Show Wikipedia description",
+        "description": "Show the short Wikipedia summary for the title."
+      },
+      "showDetails": {
+        "label": "Show details",
+        "description": "List the detail rows (compatibility, genre, platforms) below the title."
+      },
+      "showCompatibility": {
+        "label": "Show RPCS3 / ShadPS4 compatibility",
+        "description": "Look up PS3 titles in the RPCS3 database and PS4 titles in the ShadPS4 database."
+      },
+      "showCompat": {
+        "label": "Show PCSX2 compatibility",
+        "description": "Show the PCSX2 compatibility rating for PS2 titles."
+      },
+      "pcPlainSearch": {
+        "label": "PC games on plain searches",
+        "description": "Show a PC game card when a search is exactly a popular Steam game's name. Every such search asks Steam; turn off to keep plain searches local."
+      },
+      "pcLooseMatches": {
+        "label": "Similar names on plain searches",
+        "description": "Also show popular games whose name only starts with or shares words with the search (\"dark souls\" → Dark Souls III). Off: the exact name only."
+      },
+      "pcMinReviews": {
+        "label": "Minimum Steam reviews",
+        "description": "A plain search only shows games with at least this many Steam reviews."
       }
     },
     "template": {
@@ -55,8 +91,8 @@
     }
   },
   "media-command": {
-    "name": "Open Library",
-    "description": "Cerca libri su Open Library per titolo, autore o ISBN."
+    "name": "Media",
+    "description": "Film, serie, libri e giochi in una sola ricerca, senza le soglie di popolarità delle ricerche semplici."
   },
   "plugin-media": {
     "labels": {
@@ -70,6 +106,49 @@
     },
     "more": "Altri risultati",
     "noResults": "Nessun risultato per",
-    "usage": "Scrivi un titolo o un ISBN, per esempio"
+    "usage": "Scrivi il titolo di un film, libro o gioco, o un ISBN, per esempio",
+    "games": {
+      "platform": {
+        "ps2": "PlayStation 2",
+        "ps3": "PlayStation 3",
+        "ps4": "PlayStation 4",
+        "pc": "PC"
+      },
+      "viewPage": "Read more",
+      "labels": {
+        "compatibilityRpcs3": "RPCS3 compatibility",
+        "compatibilityPcsx2": "PCSX2 compatibility",
+        "compatibilityShadps4": "ShadPS4 compatibility",
+        "genre": "Genre",
+        "platforms": "Platforms",
+        "steamDeck": "Steam Deck"
+      },
+      "compat": {
+        "unknown": "Unknown",
+        "nothing": "Nothing",
+        "loadable": "Loadable",
+        "intro": "Intro",
+        "boots": "Boots",
+        "menus": "Menus",
+        "ingame": "In-Game",
+        "playable": "Playable",
+        "perfect": "Perfect"
+      },
+      "region": {
+        "us": "US",
+        "eu": "EU",
+        "jp": "JP",
+        "kr": "KR",
+        "asia": "Asia"
+      },
+      "deck": {
+        "verified": "Verified",
+        "playable": "Playable",
+        "unsupported": "Unsupported",
+        "unknown": "Unknown"
+      },
+      "viewSteam": "Steam",
+      "viewGog": "GOG (DRM-free)"
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { normalizeName } from "./core/html.ts";
+import { normalizeName } from "./util/url.ts";
 import { DEFAULT_SETTINGS, state } from "./state.ts";
 import type { Console, Platform, Target } from "./types.ts";
 
@@ -99,13 +99,14 @@ const nameWords = (words: string[]) => {
 const uniqueTargets = (targets: Target[]) =>
   [...new Map(targets.map((target) => [target.id, target])).values()].slice(0, MAX_TARGETS);
 
-export const analyzeQuery = (query: unknown): Analysis | null => {
+export const analyzeQuery = (query: unknown, explicit = false): Analysis | null => {
   if (typeof query !== "string") return null;
   const text = query.trim();
   const { hint, words } = splitQuery(text);
   const targets = text.length >= 6 && text.length <= 100 ? idTargets(words) : null;
   if (targets) return { kind: "ids", targets };
-  if (!state.settings.pcPlainSearch || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERNS.some((re) => re.test(text))) return null;
+  if (text.length > PC_QUERY_MAX_LENGTH) return null;
+  if (!explicit && (!state.settings.pcPlainSearch || NON_GAME_PATTERNS.some((re) => re.test(text)))) return null;
   if (hint) {
     // "god of war ps2": the platform says it is a game search.
     const title = nameWords(words).join(" ").replace(GAME_QUERY_SUFFIX, "").trim();
