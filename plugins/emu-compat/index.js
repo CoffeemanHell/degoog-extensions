@@ -1050,13 +1050,15 @@ const _gogUrl = (name, fetcher) =>
     _pcMatchKey(name),
     async () => {
       const data = await _getJson(
-        `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent("like:" + name)}&productType=in:game`,
+        // GOG sells some games only as a pack: "The Witcher 3: Wild Hunt — Remastered".
+        `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent("like:" + name)}&productType=in:game,pack`,
         { fetcher },
       );
       const wanted = _pcMatchKey(name);
-      const product = (data?.products ?? []).find(
+      const matches = (data?.products ?? []).filter(
         (item) => item?.slug && _pcMatchKey(item.title) === wanted && /^[a-z0-9_-]+$/i.test(item.slug),
       );
+      const product = matches.find((item) => item.productType === "game") ?? matches[0];
       return product ? `https://www.gog.com/en/game/${product.slug}` : null;
     },
     TTL.gog,
