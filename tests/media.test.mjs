@@ -180,3 +180,24 @@ test("an id from a TMDB answer cannot change the request path", async () => {
   await slot.execute("dune", { fetch });
   assert.ok(urls.every((u) => !u.includes("account")), urls.join("\n"));
 });
+
+test("a person shows their filmography, 'X cast' shows the cast", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const person = { id: 31, media_type: "person", name: "Tom Hanks", popularity: 80 };
+  const movie = { id: 13, media_type: "movie", title: "Forrest Gump", popularity: 70, vote_count: 9000 };
+  const fetch = async (url) => {
+    const p = new URL(url).pathname;
+    if (p.endsWith("/search/multi")) return json({ results: [person, movie] });
+    if (p.includes("/person/")) return json({ biography: "Actor.", movie_credits: { cast: [{ id: 13, title: "Forrest Gump", release_date: "1994-06-23" }] } });
+    return json({ cast: [{ id: 31, name: "Tom Hanks", character: "Forrest" }] });
+  };
+  const personCard = (await slot.execute("tom hanks", { fetch })).html;
+  assert.match(personCard, /imdb-filmography-title">Tom Hanks/);
+  assert.match(personCard, /imdb-movie-title">Forrest Gump/);
+  assert.match(personCard, /tmdb-bio">Actor\./);
+  const castCard = (await slot.execute("forrest gump cast", { fetch })).html;
+  assert.match(castCard, /imdb-title">Forrest Gump/);
+  assert.match(castCard, /imdb-cast-character">Forrest/);
+});
