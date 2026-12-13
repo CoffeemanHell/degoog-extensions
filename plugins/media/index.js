@@ -1,4 +1,4 @@
-import { setupBooks, isBookQuery, bookSlotHtml, bookForTmdb } from "./books.js";
+import { setupBooks, isBookQuery, parseIsbn, bookSlotHtml, bookForTmdb } from "./books.js";
 
 let apiKey = "";
 const opts = { browserLanguage: true, details: true, crew: true, collection: true, personBio: true, exactTitle: true };
@@ -70,15 +70,16 @@ const _titleSimilarity = (query, title) => {
   return Math.min(matches / Math.max(qWords.length, tWords.length), 0.9);
 };
 
-const _isConfidentMatch = (query, result, mediaIntent) => {
+const _isConfidentMatch = (query, result, mediaIntent, exact = false) => {
   if (!result) return false;
+  const loose = !opts.exactTitle && !exact;
 
   const sim = _titleSimilarity(query, result.title || result.name);
   const pop = result.popularity || 0;
 
   if (sim >= 1 && pop >= 5) return true;
-  if (!opts.exactTitle && sim >= 0.9 && pop >= 15) return true;
-  if (!opts.exactTitle && sim >= 0.7 && pop >= 40) return true;
+  if (loose && sim >= 0.9 && pop >= 15) return true;
+  if (loose && sim >= 0.7 && pop >= 40) return true;
   if (mediaIntent && sim >= 0.9) return true;
   if (mediaIntent && sim >= 0.7 && pop >= 10) return true;
 
@@ -387,7 +388,7 @@ const _wrapTabs = (tabs) => {
   return `<div class="tmdb-tabs"><div class="tmdb-tab-bar">${tabButtons}</div>${tabPanels}</div>`;
 };
 
-const _search = async (query, context, patterns) => {
+const _search = async (query, context, patterns, exactOnly = false) => {
   const fetchFn = context?.fetch || fetch;
   const { intent, term } = _parseQuery(query);
   if (!term) return { title: "", html: "" };
@@ -431,7 +432,7 @@ const _search = async (query, context, patterns) => {
     }
 
     const person = allResults.find((r) => r.media_type === "person");
-    if (person && person.id && _isConfidentMatch(searchTerm, person, false)) {
+    if (person && person.id && _isConfidentMatch(searchTerm, person, false, exactOnly)) {
       const info = await _tmdb(
         apiKey,
         `person/${person.id}?append_to_response=movie_credits,tv_credits${translations}`,
@@ -494,7 +495,7 @@ const _search = async (query, context, patterns) => {
     );
     const today = new Date().toISOString().slice(0, 10);
     let matches = mediaResults
-      .filter((r) => _titlesOf(r).some((title) => _isConfidentMatch(searchTerm, { ...r, title }, mediaIntent)))
+      .filter((r) => _titlesOf(r).some((title) => _isConfidentMatch(searchTerm, { ...r, title }, mediaIntent, exactOnly)))
       .filter(
         (r) =>
           mediaIntent ||
@@ -505,7 +506,7 @@ const _search = async (query, context, patterns) => {
       const candidates = mediaResults.slice(0, MAX_TITLE_LOOKUPS);
       const titles = await Promise.all(candidates.map((r) => _allTitles(r, fetchFn)));
       matches = candidates.filter((r, i) =>
-        titles[i].some((title) => _isConfidentMatch(searchTerm, { ...r, title }, true)),
+        titles[i].some((title) => _isConfidentMatch(searchTerm, { ...r, title }, true, exactOnly)),
       );
     }
     const exact = new Set(
@@ -524,8 +525,6 @@ const _search = async (query, context, patterns) => {
       return true;
     });
 
-    // Source novel of the best match, looked up while the details load.
-    const bookTask = bookForTmdb(unique[0].media_type || "movie", unique[0].id, context);
     const enriched = await Promise.all(
       unique.map(async (item) => {
         const mediaType = item.media_type || "movie";
@@ -547,14 +546,36 @@ const _search = async (query, context, patterns) => {
       label: _tabLabel(e.item, e.mediaType),
       panel: _buildItemPanel(e.item, e.details, e.cast, e.mediaType, e.collection, locale),
     }));
-    const book = await bookTask;
-    if (book) tabs.splice(1, 0, { label: _bookLabel(book.doc), panel: book.html });
-
-    const content = _wrapTabs(tabs);
-    return { title: "", html: _render({ content }) };
+    // Tabs, not html: execute() adds the source-novel tab after the cache, so a Wikidata failure is not kept for hours.
+    return { tabs, top: { mediaType: unique[0].media_type || "movie", id: unique[0].id } };
   } catch {
     return { title: "", html: "" };
   }
+};
+
+const BOOK_WAIT_MS = 3000;
+
+// exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
+const _media = async (query, context, t, exact = false) => {
+  // Rendered panels, not raw TMDB answers: one small entry per search instead of up to 11 big ones.
+  const key = `${_settingsKey}|${context?.locale ?? ""}|${query.trim()}`;
+  let result = await _cache?.get(key).catch(() => null); // degoog's cache returns null on a miss
+  if (result == null) {
+    result = await _search(query, context, _keywordPatterns(t), exact);
+    // Empty is not cached: it may be a TMDB failure (429, bad key) rather than "no match".
+    if (result.html || result.tabs) await _cache?.set(key, result, CACHE_TTL_MS).catch(() => {});
+  }
+  if (!result.tabs) return result;
+  // Source novel of the best match; books.js caches it (found 1 day, failure 5 minutes). A slow
+  // Wikidata must not push the whole card past degoog's 10 s slot timeout: the lookup keeps going
+  // in the background and fills the cache, so the next search has the tab.
+  let timer;
+  const book = await Promise.race([
+    bookForTmdb(result.top.mediaType, result.top.id, context),
+    new Promise((resolve) => { timer = setTimeout(resolve, BOOK_WAIT_MS, null); }),
+  ]).finally(() => clearTimeout(timer));
+  const tabs = book ? [result.tabs[0], { label: _bookLabel(book.doc), panel: book.html }, ...result.tabs.slice(1)] : result.tabs;
+  return { title: "", html: _render({ content: _wrapTabs(tabs) }) };
 };
 
 export const slot = {
@@ -656,17 +677,13 @@ export const slot = {
   },
 
   async execute(query, context) {
-    // Books need no TMDB key; Open Library answers are cached inside books.js.
-    if (isBookQuery(query)) return { title: "", html: await bookSlotHtml(query, context) };
-    if (!apiKey) return { title: "", html: "" };
-    // Rendered HTML, not raw TMDB answers: one small entry per search instead of up to 11 big ones.
-    const key = `${_settingsKey}|${context?.locale ?? ""}|${query.trim()}`;
-    const hit = await _cache?.get(key).catch(() => null);
-    if (hit != null) return hit; // degoog's cache returns null on a miss
-    const result = await _search(query, context, _keywordPatterns(this.t));
-    // Empty is not cached: it may be a TMDB failure (429, bad key) rather than "no match".
-    if (result.html) await _cache?.set(key, result, CACHE_TTL_MS).catch(() => {});
-    return result;
+    if (isBookQuery(query)) {
+      // "the jungle book" also reads as a book query for "the jungle": a matching film wins.
+      const film = apiKey && !parseIsbn(query) ? await _media(query, context, this.t, true) : null;
+      // Books need no TMDB key; Open Library answers are cached inside books.js.
+      return film?.html ? film : { title: "", html: await bookSlotHtml(query, context) };
+    }
+    return apiKey ? _media(query, context, this.t) : { title: "", html: "" };
   },
 };
 
