@@ -11,3 +11,5 @@ Movie, TV and book cards for [degoog](https://degoog-org.github.io/docs/index.ht
 - Setting: a TMDB API key, needed for movies and TV only.
 - Data: TMDB, Open Library, Wikidata, Wikipedia and Inventaire.
 - Code: `index.js` is the TMDB slot, `books.js` the book lookup and `!book`.
+
+The TMDB card is based on the official degoog [TMDB extension](https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot) by [fccview](https://github.com/fccview).

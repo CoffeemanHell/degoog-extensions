@@ -1,3 +1,5 @@
+// TMDB card based on the official degoog TMDB extension by fccview:
+// https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot
 import { setupBooks, isBookQuery, parseIsbn, bookSlotHtml, bookForTmdb } from "./books.js";
 
 let apiKey = "";

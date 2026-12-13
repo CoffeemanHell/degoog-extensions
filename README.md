@@ -28,6 +28,8 @@ No dependencies.
 
 Substantially inspired by [EthanC/degoog-extensions](https://github.com/EthanC/degoog-extensions) (AGPL-3.0).
 
+The Media plugin's TMDB card (`plugins/media/index.js`, `style.css`, `template.html`, screenshots) is based on the official degoog [TMDB extension](https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot) by [fccview](https://github.com/fccview).
+
 ## License
 
 [AGPL-3.0](LICENSE)
