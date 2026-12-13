@@ -83,7 +83,8 @@ export const getJson = async (url: string, options: HttpOptions = {}): Promise<a
     headers: { Accept: "application/json", ...options.headers },
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+  // Host and status only: a URL can carry an API key (TMDB api_key), and errors reach the debug log.
+  if (!response.ok) throw new Error(`${new URL(url).host} ${response.status}`);
   return JSON.parse(response.text);
 };
 

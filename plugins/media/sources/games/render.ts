@@ -2,7 +2,7 @@ import { resolveArtwork, resolveSteamArtwork } from "./artwork.ts";
 import { PLATFORMS, searchTitles } from "./consoles/index.ts";
 import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
-import { contentLanguage, translator } from "../../core/locale.ts";
+import { contentLanguage, language, translator } from "../../core/locale.ts";
 import { nameWords, normalizeName } from "./util/url.ts";
 import { optional, withTimeout } from "../../core/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
@@ -319,7 +319,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
   const pcSearch = platforms.includes("pc")
     ? searchPc(title, fetcher, {
         plain,
-        language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
+        language: language.browser ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
   // Console lists load alongside Steam; a list still downloading is waited for only briefly (longer for a hinted search).

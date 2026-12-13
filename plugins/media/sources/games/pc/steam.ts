@@ -73,7 +73,8 @@ const steamTagNames = (fetcher: Fetch | null) =>
 const steamSearch = (title: string, fetcher: Fetch | null) =>
   cached<SteamApp[]>(
     "steam-search",
-    normalizeName(title),
+    // The term Steam receives, not the folded match key: Steam may answer "Pokémon" and "Pokemon" differently.
+    title.trim().toLowerCase(),
     async () => {
       const data = await getJson(
         `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&cc=us&l=en`,

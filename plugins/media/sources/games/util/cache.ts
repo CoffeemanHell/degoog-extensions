@@ -1,4 +1,4 @@
-import { cachedIn, createStore } from "../../../core/cache.ts";
+import { cachedIn, createStore, forgetInflight } from "../../../core/cache.ts";
 import { DAY_MS, PLUGIN_ID, safely, state } from "../state.ts";
 import type { Policy, Store } from "../types.ts";
 
@@ -21,6 +21,6 @@ export const cached = <T>(name: string, key: string, load: () => Promise<T | nul
   cachedIn(getCache(name), key, load, policy, () => "hit");
 
 export async function clearStores() {
-  await Promise.all([...caches.values()].map((cache) => safely(async () => cache.clear?.())));
+  await Promise.all([...caches.values()].map((cache) => (forgetInflight(cache), safely(async () => cache.clear?.()))));
   caches.clear();
 }

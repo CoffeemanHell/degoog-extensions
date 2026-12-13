@@ -4,8 +4,9 @@ import { esc } from "./html.ts";
 /** The shared "Use browser language" setting; the slot's configure() sets it for every source. */
 export const language = { browser: true };
 
+/** On unless set to false (" FALSE " too): every source reads this one value. */
 export const setBrowserLanguage = (value: unknown) => {
-  language.browser = value !== false && value !== "false";
+  language.browser = !(value === false || (typeof value === "string" && value.trim().toLowerCase() === "false"));
 };
 
 /** "tr-TR", "zh-Hant-TW" → "tr", "zh"; "en" when the locale is missing or not a language code. */

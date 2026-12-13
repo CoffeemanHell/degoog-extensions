@@ -36,6 +36,9 @@ export const isEntry = (value: unknown): value is { value: unknown; fetchedAt?: 
 
 const inflight = new WeakMap<Store, Map<string, Promise<unknown>>>();
 
+/** After a cache reset, lookups start fresh; a running load still settles into its own (detached) map. */
+export const forgetInflight = (store: Store) => inflight.delete(store);
+
 /**
  * The stored answer for `key`, else `load()` once (callers asking meanwhile share it).
  * Stored as { value } because degoog's cache returns null on a miss, so "nothing found" stays cacheable;

@@ -80,6 +80,7 @@ test("getJson: 404 is nothing found, other bad statuses and oversized bodies rej
   await assert.rejects(getJson("https://x.test/a", { fetcher: big, timeoutMs: 100, maxBytes: 10 }));
   const ok = async () => new Response('{"a":1}');
   assert.deepEqual(await getJson("https://x.test/a", { fetcher: ok, timeoutMs: 100 }), { a: 1 });
+  await assert.rejects(getJson("https://api.x.test/a?api_key=SECRET", { fetcher: status(429), timeoutMs: 100 }), (error) => !error.message.includes("SECRET"));
   const hang = () => new Promise(() => {});
   await assert.rejects(getJson("https://x.test/a", { fetcher: hang, timeoutMs: 50 }), "a fetch that ignores its signal still times out");
 });
@@ -98,6 +99,8 @@ test("one browser-language setting drives every source's language and labels", a
   slot.configure({ browserLanguage: "false" });
   assert.equal(contentLanguage("tr-TR"), "en", "books follow the setting like films and games");
   assert.doesNotMatch(bookT("more"), /\{\{/, "English label right away");
+  slot.configure({ browserLanguage: " FALSE " });
+  assert.equal(contentLanguage("tr-TR"), "en", "padded and upper-case false is off too");
   slot.configure({});
   assert.equal(contentLanguage("tr-TR"), "tr");
   assert.equal(bookT("more"), "{{ t:plugin-media.more }}");
@@ -116,4 +119,14 @@ test("one cache for every source: shared in-flight loads, null is a miss, the me
   for (let i = 0; i < 600; i++) await store.set(`n${i}`, { value: i });
   assert.equal(await store.get("n0"), null, "the oldest entry is dropped past 500");
   assert.deepEqual(await store.get("n599"), { value: 599 });
+});
+
+test("a cache reset drops in-flight loads, so the next lookup runs fresh", async () => {
+  const { cachedIn, createStore, forgetInflight } = await import("../plugins/media/core/cache.ts");
+  const store = createStore(null, "r", 1000);
+  const ttl = { hit: 1000, miss: 1000, error: 0 };
+  void cachedIn(store, "k", () => new Promise(() => {}), ttl);
+  await new Promise((resolve) => setTimeout(resolve, 0)); // the stalled load is now in flight
+  forgetInflight(store);
+  assert.equal(await cachedIn(store, "k", async () => "fresh", ttl), "fresh");
 });
