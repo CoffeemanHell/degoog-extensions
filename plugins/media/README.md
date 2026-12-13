@@ -8,7 +8,6 @@ Movie, TV, book and game cards for [degoog](https://degoog-org.github.io/docs/in
 | `9780451524935`, `kitap sefiller`, `1984 book` | Book card |
 | `the witcher 3`, `hades`, `god of war ps2` | Game card: PC from Steam, PlayStation titles with the same name as tabs |
 | `BLUS30443`, `SLUS-20001`, `CUSA00419` (up to 4) | PlayStation card with emulator compatibility and region |
-| `!media <anything>` (also `!ind`, `!pop`) | Every source at once, without the popularity thresholds |
 
 - Settings: a TMDB API key (movies and TV only), a SteamGridDB API key (game covers, optional), and how popular a movie or game must be to show on a plain search (**Minimum votes**, **Minimum Steam reviews**).
 - Data: TMDB, Open Library, Wikidata, Wikipedia, Inventaire; Steam, ProtonDB, GOG, SteamGridDB, RPCS3, PCSX2 GameIndex, GameTDB and ShadPS4.
@@ -32,8 +31,7 @@ sources/games/  Steam, ProtonDB, GOG, PlayStation databases and emulator compati
 A source is `{ id, wants(query), tabs(query, ctx) }` and returns `[{ label, html, score, ref? }]`.
 Optional: `extend(topTab)` adds a tab tied to another source's best tab (the book a film is based on),
 `fallback: true` runs it only when the other sources found nothing, and `exclusive(query)` makes it
-the only source for that query (a game title ID). `!media` sets `query.explicit`: sources then skip
-their popularity thresholds and fallback sources run with the rest. Adding a source is one folder
+the only source for that query (a game title ID). Adding a source is one folder
 plus one entry in `SOURCES`.
 
 ## Rules

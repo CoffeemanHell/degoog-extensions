@@ -4,7 +4,7 @@ A [degoog](https://degoog-org.github.io/docs/index.html) Store repository.
 
 | Extension | What it does |
 | --- | --- |
-| [Media](plugins/media/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam and PS2 / PS3 / PS4 title IDs with emulator compatibility, and the `!media` search |
+| [Media](plugins/media/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam and PS2 / PS3 / PS4 title IDs with emulator compatibility |
 
 Media replaces the former Open Library, EmuCompat and local TMDb (forked from fccview's official extension) extensions.
 

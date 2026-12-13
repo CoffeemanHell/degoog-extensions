@@ -89,10 +89,6 @@
       "seriesCast": "Series Cast"
     }
   },
-  "media-command": {
-    "name": "Media",
-    "description": "Movies, TV, books and games in one search, without the popularity thresholds of plain searches."
-  },
   "plugin-media": {
     "labels": {
       "author": "Author",
@@ -104,8 +100,6 @@
       "subjects": "Subjects"
     },
     "more": "More results",
-    "noResults": "No results for",
-    "usage": "Type a movie, book or game title, or an ISBN, for example",
     "games": {
       "platform": {
         "ps2": "PlayStation 2",

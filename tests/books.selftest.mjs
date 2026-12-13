@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { wikiLanguage } from "../plugins/media/sources/books/index.ts";
-import book, { slot } from "../plugins/media/index.ts";
+import { slot } from "../plugins/media/index.ts";
 
 // Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
 const locales = Object.fromEntries(
@@ -26,7 +26,6 @@ const ctx = {
   useCache: () => ({ get: async () => null, set: async () => {} }),
 };
 slot.init(ctx);
-book.init(ctx);
 const context = { signProxyUrl: (u) => `/api/proxy/image?url=${encodeURIComponent(u)}` };
 
 const byIsbn = await slot.execute("9780451524935", context);
@@ -37,7 +36,7 @@ assert.match(byIsbn.html, /ol-cover/);
 const inv = await slot.execute("9780141036144", context);
 assert.match(inv.html, /inventaire\.io%2Fimg%2Fentities/);
 
-const byTitle = await book.execute("sefiller", context);
+const byTitle = await slot.execute("sefiller kitabı", context);
 assert.match(byTitle.html, /Victor Hugo/);
 assert.match(render(byTitle.html, "tr"), /Diğer sonuçlar \(5\)/);
 assert.match(render(byTitle.html, "en"), /More results \(5\)/);
@@ -84,7 +83,7 @@ const atay = await slot.execute("tutunamayanlar kitap", { ...context, locale: "t
 assert.doesNotMatch(render(atay.html, "tr"), /<dd>1900<\/dd>/);
 assert.match(render(atay.html, "tr"), /<dt>İlk yayın<\/dt><dd>197\d<\/dd>/);
 
-const none = await book.execute("zzqxqzzqxq nothing here", context);
-assert.match(render(none.html, "tr"), /Sonuç yok/);
+const none = await slot.execute("zzqxqzzqxq nothing here kitabı", context);
+assert.equal(none.html, "");
 
 console.log("ok");
