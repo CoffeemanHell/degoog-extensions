@@ -6,17 +6,20 @@ Movie, TV, book and game cards for [degoog](https://degoog-org.github.io/docs/in
 | --- | --- |
 | `the silence of the lambs` | TMDB card, with the novel it is based on as a second tab |
 | `9780451524935`, `kitap sefiller`, `1984 book` | Book card |
-| `the witcher 3`, `hades`, `god of war ps2` | Game card: PC from Steam, PlayStation titles with the same name as tabs |
-| `BLUS30443`, `SLUS-20001`, `CUSA00419` (up to 4) | PlayStation card with emulator compatibility and region |
+| `the witcher 3`, `fallout 2`, `mario kart wii`, `god of war ps2` | Game card: PC from Steam (else GOG), console games with the same name as tabs |
+| `BLUS30443`, `SLUS-00594`, `CUSA00419`, `RMCE01` (up to 4) | Console card with region, and emulator compatibility where known |
 
 - Settings: a TMDB API key (movies and TV only), a SteamGridDB API key (game covers, optional), and how popular a movie or game must be to show on a plain search (**Minimum votes**, **Minimum Steam reviews**).
-- Data: TMDB, Open Library, Wikidata, Wikipedia, Inventaire; Steam, ProtonDB, GOG, SteamGridDB, RPCS3, PCSX2 GameIndex, GameTDB and ShadPS4.
+- Data: TMDB, Open Library, Wikidata, Wikipedia, Inventaire; Steam, ProtonDB, GOG, SteamGridDB, RPCS3, PCSX2 GameIndex, DuckStation gamedb, GameTDB, ShadPS4, Azahar compatibility list and the Cemu wiki.
 
 ## Games
 
-- PC card: Steam name, year and top tags, operating systems with the ProtonDB tier when there is no native Linux build, Steam Deck rating, Steam's short description in the visitor's language, Steam and GOG links.
-- PlayStation card: name, Wikipedia summary, emulator compatibility (PCSX2, RPCS3, ShadPS4), emulator wiki link. Only cards opened by a title ID show the region badge.
-- Plain searches: the closer the name, the fewer Steam reviews it needs (exact: **Minimum Steam reviews**, default 1000; starts with the search: 3×; shares words: 8×). A trailing "game" or "oyunu" marks a game search. PS2/PS3/PS4 names are matched against local databases, downloaded once a day, so typed text only goes to Steam.
+- PC card: Steam name, year and top tags, operating systems with the ProtonDB tier when there is no native Linux build, Steam Deck rating, Steam's short description in the visitor's language, Steam and GOG links. A game Steam does not have (often an older one) comes from GOG by exact name, with at least 20 GOG reviews unless the search says "game".
+- Console card: name, Wikipedia summary, emulator compatibility, emulator wiki link. Only cards opened by a title ID show the region badge.
+- Compatibility comes only from real emulator data, otherwise the card has no compatibility line: PCSX2 (PS2), RPCS3 (PS3), ShadPS4 (PS4), DuckStation (PS1, rated games only), Azahar (3DS, tested games only), Cemu wiki (Wii U). GameCube, Wii, DS and Switch never show one; GameCube and Wii cards link the Dolphin wiki.
+- Title IDs: PlayStation serials, and 6-character GameCube / Wii / Wii U disc IDs (these also let movies answer, since some look like words). DS, 3DS and Switch are found by name only.
+- Console words narrow a search: `ps1`/`psx`, `ps2`–`ps4`, `gamecube`, `wii`, `wii u`, `3ds`, `nds`/`nintendo ds`, `nintendo switch`.
+- Plain searches: the closer the name, the fewer Steam reviews it needs (exact: **Minimum Steam reviews**, default 1000; starts with the search: 3×; shares words: 8×). A trailing "game" or "oyunu" marks a game search. Console names are matched against local databases, downloaded once a day, so typed text only goes to Steam.
 
 ## Layout
 
@@ -25,7 +28,7 @@ index.ts        the slot: runs the sources, merges their tabs, draws them
 core/           shared parts: types, escaping, card layout, tabs, title match, cache, HTTP
 sources/tmdb/   movies, TV, people
 sources/books/  Open Library, Wikidata
-sources/games/  Steam, ProtonDB, GOG, PlayStation databases and emulator compatibility
+sources/games/  Steam, ProtonDB, GOG, console databases and emulator compatibility
 ```
 
 A source is `{ id, wants(query), tabs(query, ctx) }` and returns `[{ label, html, score, ref? }]`.

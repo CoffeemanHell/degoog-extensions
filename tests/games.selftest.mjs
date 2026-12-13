@@ -20,4 +20,17 @@ const ps3 = (await slot.execute("BLUS30443", context)).html;
 assert.match(ps3, /Demon/);
 assert.match(ps3, /media-game-region--us/);
 
+const consoles = [
+  ["SLUS-00594", /Metal Gear Solid/, /media-game-region--us/],
+  ["RMCE01", /Mario Kart Wii/, /wiki\.dolphin-emu\.org/],
+  ["GALE01", /Super Smash Bros\. Melee/, /GameCube/],
+  ["mario kart 7", /Mario Kart 7/, /AMK[EJP]/],
+  ["breath of the wild wii u", /Breath of the Wild/, /wiki\.cemu\.info/],
+  ["fallout 2 game", /Fallout 2/, /store\.steampowered\.com|gog\.com/],
+];
+for (const [query, ...patterns] of consoles) {
+  const { html } = await slot.execute(query, context);
+  for (const pattern of patterns) assert.match(html, pattern, query);
+}
+
 console.log("games selftest: ok");
