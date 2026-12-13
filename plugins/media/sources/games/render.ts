@@ -63,7 +63,10 @@ export const bestRow = (rows: Row[]) => {
 };
 
 /** "Persona 5 [PlayStation3 the Best]" is "Persona 5": a trailing edition note is not another game. */
-const editionless = (name: string) => name.replace(/\s*\[[^\]]*\]$/, "");
+const editionless = (name: string) => {
+  const open = name.endsWith("]") ? name.lastIndexOf("[") : -1;
+  return open < 0 ? name : name.slice(0, open).trimEnd();
+};
 
 /** Rows a "name + console" search reads; region copies fill many of them. */
 const HINTED_ROWS = 60;
@@ -104,7 +107,8 @@ const renderHintedResults = async (platform: Console, rows: Row[], { title, key 
   // Asian-only releases are often the same game under its local name ("Persona 4: The Ultimate in
   // Mayonaka Arena"); they are shown only when nothing was released elsewhere.
   const western = all.filter((group) => group.some((row) => !ASIAN_REGIONS.has(row.region)));
-  const picked = exact ? [exact] : (western.length ? western : all).slice(0, HINTED_MAX_TABS);
+  const shown = western.length ? western : all;
+  const picked = exact ? [exact] : shown.slice(0, HINTED_MAX_TABS);
   const tabs = await Promise.all(
     picked.map(async (group): Promise<GameTab | null> => {
       const best = bestRow(group);
