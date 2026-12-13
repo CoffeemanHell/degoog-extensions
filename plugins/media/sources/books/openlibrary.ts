@@ -11,7 +11,8 @@ const FIELDS = [
 ].join(",");
 const POPULAR_EDITIONS = 50;
 
-export const BOOK_WEIGHTS: Weights = { exact: 1, prefix: 0.9, partialMax: 1 };
+// Punctuation splits words, so "alice s" matches "Alice's".
+export const BOOK_WEIGHTS: Weights = { exact: 1, prefix: 0.9, partialMax: 1, separators: /[^\p{L}\p{N}]+/u };
 
 export type Doc = {
   key: string;

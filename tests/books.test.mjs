@@ -115,3 +115,18 @@ test("books.tabs returns a book tab with ref", async () => {
   assert.match(tabs[0].html, /ol-card/);
   assert.deepEqual(await books.tabs({ raw: "x", isbn: null, bookTitle: "zzz" }, { fetch: async () => json({ docs: [] }) }), []);
 });
+
+test("a book without a Wikipedia summary is a miss, not a day-long hit", async () => {
+  const ttls = new Map();
+  books.init({ useCache: () => ({ get: async () => null, set: async (k, v, ttl) => void ttls.set(k, ttl) }) });
+  const fetch = async (url) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "openlibrary.org" && pathname === "/search.json") return new Response(JSON.stringify({ docs: [{ key: "/works/OL5W", title: "Dune", edition_count: 155 }] }));
+    if (hostname === "www.wikidata.org") return new Response(JSON.stringify({ query: { search: [] } }));
+    return new Response("{}");
+  };
+  await books.tabs({ raw: "dune book", isbn: null, bookTitle: "dune" }, { fetch });
+  const work = [...ttls].find(([k]) => k.startsWith("work:"));
+  assert.ok(work, "summary lookup was cached");
+  assert.equal(work[1], 6 * 60 * 60 * 1000);
+});

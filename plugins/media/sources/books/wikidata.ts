@@ -9,6 +9,7 @@ export type Facts = { genres: string[]; year: string };
 
 export const NO_WORK: Work = Object.freeze({ text: "", qid: "" });
 export const NO_FACTS: Facts = Object.freeze({ genres: [], year: "" });
+const summaryOutcome = (w: Work) => (w.text || w.qid ? "hit" : "miss");
 
 const wd = (params: Record<string, string>, fetcher?: Fetch) =>
   get(`${WIKIDATA}?${new URLSearchParams({ ...params, format: "json" })}`, fetcher);
@@ -48,11 +49,11 @@ export function wikipediaSummary(doc: Doc, lang: string, fetcher: Fetch | undefi
       if (found) return found;
     }
     return NO_WORK;
-  }, NO_WORK);
+  }, NO_WORK, summaryOutcome);
 }
 
 export const workSummary = (qid: string, doc: Doc, lang: string, fetcher?: Fetch): Promise<Work> =>
-  env.cached(`work:${lang}:${qid}`, async () => (await summaryFromIds([qid], doc, lang, fetcher)) ?? NO_WORK, NO_WORK);
+  env.cached(`work:${lang}:${qid}`, async () => (await summaryFromIds([qid], doc, lang, fetcher)) ?? NO_WORK, NO_WORK, summaryOutcome);
 
 async function summaryForTitle(title: string, doc: Doc, lang: string, fetcher?: Fetch) {
   // No try/catch: a failure (429, timeout) must reach cached() so it gets the short error TTL.

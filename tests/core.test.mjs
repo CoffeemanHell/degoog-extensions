@@ -80,3 +80,9 @@ test("getJson rejects bad status and oversized bodies", async () => {
   const ok = async () => new Response('{"a":1}');
   assert.deepEqual(await getJson("https://x.test/a", { fetch: ok, timeoutMs: 100 }), { a: 1 });
 });
+
+test("books weights split on apostrophes like the old book matcher", async () => {
+  const { BOOK_WEIGHTS } = await import("../plugins/media/sources/books/openlibrary.ts");
+  assert.equal(similarity("alice s adventures in wonderland", "Alice's Adventures in Wonderland", BOOK_WEIGHTS), 1);
+  assert.ok(similarity("alice s adventures in wonderland", "Alice's Adventures in Wonderland") < 1, "TMDB-style default keeps apostrophes");
+});

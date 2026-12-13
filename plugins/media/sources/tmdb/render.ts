@@ -92,10 +92,11 @@ const seasons = (details: any, tmdbId: number) => {
       const meta = [String(s.air_date || "").slice(0, 4), `${eps} episode${eps !== 1 ? "s" : ""}`].filter(Boolean).join(" · ");
       const poster = imgUrl(s.poster_path, "w92");
       const posterImg = poster ? `<img src="${esc(poster)}" alt="" loading="lazy" class="tmdb-season-poster">` : "";
+      const link = esc(`https://www.themoviedb.org/tv/${tmdbId}/season/${s.season_number}`);
       const overview = s.overview ? `<p class="tmdb-season-overview">${esc(s.overview)}</p>` : "";
       const body =
         `<div class="tmdb-season-detail">${posterImg}<div class="tmdb-season-info">${overview}` +
-        `<a href="https://www.themoviedb.org/tv/${tmdbId}/season/${s.season_number}" target="_blank" rel="noopener" class="tmdb-season-link">View episodes</a></div></div>`;
+        `<a href="${link}" target="_blank" rel="noopener" class="tmdb-season-link">View episodes</a></div></div>`;
       return accordion(esc(s.name || `Season ${s.season_number}`), esc(meta), body);
     })
     .join("");

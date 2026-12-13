@@ -3,6 +3,7 @@ import type { Store, UseCache } from "./types.ts";
 export type Ttl = { hit: number; miss: number; error: number };
 
 const isEmpty = (v: unknown) => v == null || v === "" || (Array.isArray(v) && v.length === 0);
+const byContent = (v: unknown): keyof Ttl => (isEmpty(v) ? "miss" : "hit");
 
 const memoryStore = (): Store => {
   // shortcut: no eviction; only used when degoog gives no cache (tests).
@@ -23,7 +24,7 @@ export const createCache = (useCache: UseCache | undefined, ns: string, ttl: Ttl
   const store = typeof useCache === "function" ? useCache(ns, ttl.hit) : memoryStore();
   const inflight = new Map<string, Promise<unknown>>();
 
-  const cached = async <T>(key: string, load: () => Promise<T>, fallback: T, isMiss = isEmpty): Promise<T> => {
+  const cached = async <T>(key: string, load: () => Promise<T>, fallback: T, outcome: (v: T) => keyof Ttl = byContent): Promise<T> => {
     const hit = (await store.get(key).catch(() => null)) as { value?: T } | null;
     if (hit && typeof hit === "object" && "value" in hit) return (hit.value ?? fallback) as T;
     const running = inflight.get(key);
@@ -33,7 +34,7 @@ export const createCache = (useCache: UseCache | undefined, ns: string, ttl: Ttl
       let ms = ttl.error;
       try {
         value = (await load()) ?? null;
-        ms = isMiss(value) ? ttl.miss : ttl.hit;
+        ms = value == null ? ttl.miss : ttl[outcome(value)];
       } catch {
         value = null;
       }
