@@ -208,7 +208,7 @@ const _buildCastStrip = (cast) => {
       const fallback = `<span class="imdb-cast-initial">${_esc(initial)}</span>`;
       const href = c.id ? `https://www.themoviedb.org/person/${c.id}` : "";
       const characterHtml = character ? `<span class="imdb-cast-character">${character}</span>` : "";
-      const inner = `<div class="imdb-cast-photo-wrap">${img || fallback}</div><span class="imdb-cast-name">${name}</span>${characterHtml}`;
+      const inner = `<div class="imdb-cast-photo-wrap">${fallback}${img}</div><span class="imdb-cast-name">${name}</span>${characterHtml}`;
       return href
         ? `<a href="${_esc(href)}" target="_blank" rel="noopener" class="imdb-cast-card">${inner}</a>`
         : `<div class="imdb-cast-card">${inner}</div>`;

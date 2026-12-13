@@ -132,15 +132,17 @@ a.imdb-cast-card:hover .imdb-cast-name {
   justify-content: center;
 }
 
+/* Covers .imdb-cast-initial; a photo that fails to load leaves the initial underneath visible. */
 .imdb-cast-photo {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  position: relative;
 }
 
-/* Browsers draw ::after on an <img> only when it fails to load: show the initial instead, no script needed. */
+/* Chromium and Gecko draw ::after on a broken <img>: repeat the initial there so it hides their broken-image icon. */
 .imdb-cast-photo::after {
   content: attr(data-initial);
   position: absolute;

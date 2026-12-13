@@ -214,6 +214,7 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
   const castCard = (await slot.execute("forrest gump cast", { fetch })).html;
   assert.match(castCard, /imdb-title">Forrest Gump/);
   assert.match(castCard, /imdb-cast-character">Forrest/);
-  assert.match(castCard, /class="imdb-cast-photo"/);
+  // The initial is its own element under the photo: it shows when the photo fails in every engine (Safari draws no ::after on a broken img).
+  assert.match(castCard, /<div class="imdb-cast-photo-wrap"><span class="imdb-cast-initial">T<\/span><img [^>]*class="imdb-cast-photo"/);
   assertNoInlineScript(castCard);
 });
