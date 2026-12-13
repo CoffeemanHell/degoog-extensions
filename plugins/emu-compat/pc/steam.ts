@@ -1,0 +1,198 @@
+import { cached } from "../core/cache.ts";
+import { normalizeName } from "../core/html.ts";
+import { getJson } from "../core/http.ts";
+import { MAX_TABS, TTL, state } from "../state.ts";
+import type { Fetch, PcGame, Plain } from "../types.ts";
+
+type SteamApp = { appid: number; name: string };
+
+type SteamItem = {
+  appid: number;
+  name?: string;
+  type?: number;
+  tagids?: number[];
+  release?: { steam_release_date?: number };
+  platforms?: { steamos_linux?: boolean; mac?: boolean; windows?: boolean; steam_deck_compat_category?: number };
+  reviews?: { summary_filtered?: { review_count?: number } };
+  basic_info?: { short_description?: string };
+};
+
+const PC_MIN_SIMILARITY = 0.7;
+
+const PC_PREFIX_SIMILARITY = 0.9;
+
+const PC_PREFIX_REVIEW_FACTOR = 3;
+
+const PC_OVERLAP_REVIEW_FACTOR = 8;
+
+const STEAM_API_URL = "https://api.steampowered.com";
+
+const PC_EDITIONS = [
+  /^(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold|PC)\s+Edition\b/i,
+  /^(?:Remastered|Remaster|Redux|(?:The\s+)?Final\s+Cut|Director'?s\s+Cut|GOTY)\b/i,
+];
+
+/** "Skyrim - Special Edition" → "Skyrim": cuts from the separator before an edition word to the end. */
+const stripEdition = (name: string) => {
+  for (const sep of name.matchAll(/[\s:–-]+/g)) {
+    const rest = name.slice(sep.index! + sep[0].length);
+    if (PC_EDITIONS.some((re) => re.test(rest))) return name.slice(0, sep.index);
+  }
+  return name;
+};
+
+export const pcMatchKey = (name: unknown) =>
+  normalizeName(stripEdition(String(name ?? "").replace(/[™®©]/g, "")));
+
+const steamGet = (path: string, input: unknown, fetcher: Fetch | null) =>
+  getJson(`${STEAM_API_URL}/${path}?input_json=${encodeURIComponent(JSON.stringify(input))}`, { fetcher });
+
+const steamTagNames = (fetcher: Fetch | null) =>
+  cached<Record<number, string>>(
+    "steam-tags",
+    "en",
+    async () => {
+      const data = await getJson(`${STEAM_API_URL}/IStoreService/GetTagList/v1/?language=english`, { fetcher });
+      const tags = data?.response?.tags ?? [];
+      return tags.length
+        ? Object.fromEntries((tags as { tagid: number; name: string }[]).map((tag) => [tag.tagid, String(tag.name)]))
+        : null;
+    },
+    TTL.steam,
+  );
+
+const steamSearch = (title: string, fetcher: Fetch | null) =>
+  cached<SteamApp[]>(
+    "steam-search",
+    normalizeName(title),
+    async () => {
+      const data = await getJson(
+        `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&cc=us&l=en`,
+        { fetcher },
+      );
+      const apps: SteamApp[] = ((data?.items ?? []) as { type?: string; id: number; name?: string }[])
+        .filter((item) => item?.type === "app" && Number.isInteger(item.id) && item.name)
+        .map((item) => ({ appid: item.id, name: String(item.name) }));
+      return apps.length ? apps : null;
+    },
+    TTL.steam,
+  );
+
+const STEAM_LANGUAGES: Readonly<Record<string, string>> = Object.freeze({
+  ar: "arabic", bg: "bulgarian", cs: "czech", da: "danish", de: "german", el: "greek",
+  en: "english", es: "spanish", fi: "finnish", fr: "french", hu: "hungarian", id: "indonesian",
+  it: "italian", ja: "japanese", ko: "koreana", nb: "norwegian", nl: "dutch", no: "norwegian",
+  pl: "polish", pt: "portuguese", ro: "romanian", ru: "russian", sv: "swedish", th: "thai",
+  tr: "turkish", uk: "ukrainian", vi: "vietnamese", zh: "schinese",
+});
+
+export const steamLanguage = (locale: unknown) => {
+  const match = /^([a-z]{2})(?:[-_]([a-z0-9]{2,3}))?$/i.exec(String(locale ?? "").trim());
+  if (!match) return "english";
+  const [language, region = ""] = [match[1].toLowerCase(), match[2]?.toUpperCase()];
+  if (language === "pt" && region === "BR") return "brazilian";
+  if (language === "zh" && ["TW", "HK", "MO"].includes(region)) return "tchinese";
+  if (language === "es" && region && region !== "ES") return "latam";
+  return STEAM_LANGUAGES[language] ?? "english";
+};
+
+const steamItems = async (appids: number[], fetcher: Fetch | null, language = "english"): Promise<PcGame[]> => {
+  const [items, tagNames] = await Promise.all([
+    cached<SteamItem[]>(
+      "steam-items",
+      `${language}:${appids.join(",")}`,
+      async () => {
+        const data = await steamGet(
+          "IStoreBrowseService/GetItems/v1/",
+          {
+            ids: appids.map((appid) => ({ appid })),
+            context: { language, country_code: "US" },
+            data_request: {
+              include_basic_info: true,
+              include_tag_count: 3,
+              include_reviews: true,
+              include_platforms: true,
+              include_release: true,
+            },
+          },
+          fetcher,
+        );
+        const found = data?.response?.store_items ?? [];
+        return found.length ? found : null;
+      },
+      TTL.steam,
+    ),
+    steamTagNames(fetcher),
+  ]);
+  return (items ?? [])
+    // Steam item type 0 is a game; 1 demo, 4 DLC, 11 soundtrack would only crowd the tabs.
+    .filter((item) => Number.isInteger(item?.appid) && item.name && (item.type ?? 0) === 0)
+    .map((item) => {
+      const released = Number(item.release?.steam_release_date);
+      const platforms = item.platforms ?? {};
+      return {
+        appid: item.appid,
+        name: String(item.name),
+        year: released > 0 ? String(new Date(released * 1000).getUTCFullYear()) : "",
+        tags: (item.tagids ?? []).flatMap((id) => tagNames?.[id] ?? []).slice(0, 3),
+        platforms: {
+          linux: Boolean(platforms.steamos_linux),
+          mac: Boolean(platforms.mac),
+          windows: Boolean(platforms.windows),
+        },
+        deck: [1, 2, 3].includes(platforms.steam_deck_compat_category ?? 0) ? platforms.steam_deck_compat_category! : 0,
+        reviews: Number(item.reviews?.summary_filtered?.review_count) || 0,
+        description: String(item.basic_info?.short_description ?? "").replace(/\s+/g, " ").trim(),
+      };
+    });
+};
+
+const pcWords = (name: string) =>
+  stripEdition(String(name ?? "").replace(/[™®©]/g, ""))
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+const pcSimilarity = (query: string, name: string) => {
+  if (pcMatchKey(query) && pcMatchKey(query) === pcMatchKey(name)) return 1;
+  const [q, t] = [pcWords(query), pcWords(name)];
+  if (!q.length || !t.length) return 0;
+  const _startsWith = (words: string[], prefix: string[]) => prefix.every((word, i) => words[i] === word);
+  if (_startsWith(t, q) || _startsWith(q, t)) return PC_PREFIX_SIMILARITY;
+  const overlap = q.filter((word) => t.includes(word)).length / Math.max(q.length, t.length);
+  // "skyrim special edition" → "The Elder Scrolls V: Skyrim Special Edition". Counts as a loose match
+  // (needs PC_OVERLAP_REVIEW_FACTOR × reviews), and only for several words: a lone "origins" is too vague.
+  const subtitle = String(name).split(":").at(-1);
+  const subtitleMatch =
+    subtitle !== String(name) && /\s/.test(String(query).trim()) && pcMatchKey(query) === pcMatchKey(subtitle);
+  return subtitleMatch ? Math.max(overlap, PC_MIN_SIMILARITY) : overlap;
+};
+
+const isConfidentPcMatch = (similarity: number, reviews: number, { minReviews, intent }: Plain) =>
+  (similarity >= 1 && reviews >= minReviews) ||
+  (similarity >= PC_PREFIX_SIMILARITY && reviews >= minReviews * PC_PREFIX_REVIEW_FACTOR) ||
+  (similarity >= PC_MIN_SIMILARITY && reviews >= minReviews * PC_OVERLAP_REVIEW_FACTOR) ||
+  (intent && similarity >= PC_PREFIX_SIMILARITY) ||
+  (intent && similarity >= PC_MIN_SIMILARITY && reviews >= minReviews);
+
+export const searchPc = async (
+  title: string,
+  fetcher: Fetch | null,
+  { plain, language = "english" }: { plain: Plain; language?: string },
+): Promise<PcGame[]> => {
+  const found = (await steamSearch(title, fetcher)) ?? [];
+  const ranked = found
+    .map((app) => ({ ...app, similarity: pcSimilarity(title, app.name) }))
+    .filter((app) => app.similarity >= (state.settings.pcLooseMatches ? PC_MIN_SIMILARITY : 1))
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, MAX_TABS);
+  if (!ranked.length) return [];
+  const items = await steamItems(ranked.map((app) => app.appid), fetcher, language);
+  const byId = new Map(items.map((game) => [game.appid, game]));
+  return ranked
+    .filter((app) => byId.has(app.appid))
+    .map((app) => ({ game: { ...byId.get(app.appid)!, name: app.name }, similarity: app.similarity }))
+    .filter(({ game, similarity }) => isConfidentPcMatch(similarity, game.reviews, plain))
+    .sort((a, b) => b.similarity - a.similarity || b.game.reviews - a.game.reviews)
+    .map(({ game }) => game);
+};

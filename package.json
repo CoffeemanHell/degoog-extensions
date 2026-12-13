@@ -7,15 +7,15 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests/",
-    "test:live": "bun tests/books.selftest.mjs",
+    "test:live": "bun tests/games.selftest.mjs && bun tests/books.selftest.mjs",
     "typecheck": "tsc --noEmit"
   },
   "plugins": [
     {
       "path": "plugins/emu-compat",
       "name": "EmuCompat",
-      "description": "Looks up PS2, PS3 and PS4 title IDs and PC games: emulator compatibility, latest PS3 patch version, Steam and ProtonDB details, GOG links and cover art. Adds the !game command.",
-      "version": "1.4.4",
+      "description": "PS2, PS3 and PS4 title IDs and PC games on plain searches: emulator compatibility, Steam and ProtonDB details, GOG links and cover art.",
+      "version": "2.0.0",
       "type": "slot"
     },
     {

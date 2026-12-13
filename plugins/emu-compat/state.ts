@@ -1,0 +1,186 @@
+import type { Fetch, UseCache } from "./types.ts";
+
+export const PLUGIN_ID = "emu-compat";
+
+export const I18N_NAMESPACE = `plugin-${PLUGIN_ID}`;
+
+// Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
+export const USER_AGENT = "degoog-emu-compat/2.0 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+
+const MINUTE_MS = 60 * 1000;
+
+const HOUR_MS = 60 * MINUTE_MS;
+
+export const DAY_MS = 24 * HOUR_MS;
+
+export const CARD_TIMEOUT_MS = 8 * 1000;
+
+export const ERROR_TTL_MS = 5 * MINUTE_MS;
+
+const ttl = (hit: number, miss = HOUR_MS) => ({ hit, miss, error: ERROR_TTL_MS });
+
+export const TTL = Object.freeze({
+  rpcs3: ttl(DAY_MS),
+  wiki: ttl(DAY_MS, 6 * HOUR_MS),
+  emuWiki: ttl(DAY_MS, 6 * HOUR_MS),
+  artwork: ttl(DAY_MS),
+  steam: ttl(DAY_MS),
+  proton: ttl(DAY_MS),
+  gog: ttl(DAY_MS),
+});
+
+export const MAX_TABS = 5;
+
+type Field = {
+  key: string;
+  label: string;
+  type: "toggle" | "password" | "number";
+  default: string;
+  fieldset: string;
+  description: string;
+  secret?: boolean;
+  min?: string;
+  visibleWhen?: { key: string; equals: string };
+};
+
+export const SETTINGS_SCHEMA: Field[] = [
+  {
+    key: "showCover",
+    label: "Show cover art",
+    type: "toggle",
+    default: "true",
+    fieldset: "Cover art",
+    description: "Show the game's cover art from SteamGridDB. Requires an API key.",
+  },
+  {
+    key: "steamGridDbApiKey",
+    label: "SteamGridDB API key",
+    type: "password",
+    secret: true,
+    default: "",
+    fieldset: "Cover art",
+    description: "Required for cover art. Cover art stays disabled while this is empty.",
+    visibleWhen: { key: "showCover", equals: "true" },
+  },
+  {
+    key: "showDescription",
+    label: "Show Wikipedia description",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "Show the short Wikipedia summary for the title.",
+  },
+  {
+    key: "browserLanguage",
+    label: "Use browser language",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description:
+      "Show descriptions in the visitor's browser language when available (Steam's for PC games, Wikipedia's for PlayStation games), and the card's own text in degoog's language. Off: everything in English.",
+  },
+  {
+    key: "showDetails",
+    label: "Show details",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "List the detail rows (compatibility, genre, platforms) below the title.",
+  },
+  {
+    key: "showCompatibility",
+    label: "Show RPCS3 / ShadPS4 compatibility",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "Look up PS3 titles in the RPCS3 database and PS4 titles in the ShadPS4 database.",
+    visibleWhen: { key: "showDetails", equals: "true" },
+  },
+  {
+    key: "showCompat",
+    label: "Show PCSX2 compatibility",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "Show the PCSX2 compatibility rating for PS2 titles.",
+    visibleWhen: { key: "showDetails", equals: "true" },
+  },
+  {
+    key: "pcPlainSearch",
+    label: "PC games on plain searches",
+    type: "toggle",
+    default: "true",
+    fieldset: "PC",
+    description:
+      "Show a PC game card when a search is exactly a popular Steam game's name. Every such search asks Steam; turn off to keep plain searches local.",
+  },
+  {
+    key: "pcLooseMatches",
+    label: "Similar names on plain searches",
+    type: "toggle",
+    default: "true",
+    fieldset: "PC",
+    description:
+      "Also show popular games whose name only starts with or shares words with the search (\"dark souls\" → Dark Souls III). Off: the exact name only.",
+    visibleWhen: { key: "pcPlainSearch", equals: "true" },
+  },
+  {
+    key: "pcMinReviews",
+    label: "Minimum Steam reviews",
+    type: "number",
+    min: "0",
+    default: "1000",
+    fieldset: "PC",
+    description: "A plain search only shows games with at least this many Steam reviews.",
+    visibleWhen: { key: "pcPlainSearch", equals: "true" },
+  },
+];
+
+export type Settings = {
+  showCover: boolean;
+  steamGridDbApiKey: string;
+  showDescription: boolean;
+  browserLanguage: boolean;
+  showDetails: boolean;
+  showCompatibility: boolean;
+  showCompat: boolean;
+  pcPlainSearch: boolean;
+  pcLooseMatches: boolean;
+  pcMinReviews: string;
+};
+
+export const toSettings = (read: (field: Field) => boolean | string) =>
+  Object.fromEntries(SETTINGS_SCHEMA.map((field) => [field.key, read(field)])) as Settings;
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze(
+  toSettings((field) => (field.type === "toggle" ? field.default === "true" : field.default)),
+);
+
+export const state: { template: string; fetch: Fetch | null; cacheFactory: UseCache | null; settings: Settings } = {
+  template: "",
+  fetch: null,
+  cacheFactory: null,
+  settings: { ...DEFAULT_SETTINGS },
+};
+
+const isDebug = () => String((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LOG_LEVEL ?? "").toLowerCase() === "debug";
+
+export function debug(...args: unknown[]) {
+  if (isDebug()) console.debug(`[${PLUGIN_ID}]`, ...args);
+}
+
+export const safely = async <T>(task: () => Promise<T>): Promise<T | undefined> => {
+  try {
+    return await task();
+  } catch (error) {
+    debug("non-fatal error:", error);
+    return undefined;
+  }
+};
+
+export const parseToggle = (value: unknown, fallback: boolean) => {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "true") return true;
+  if (text === "false") return false;
+  return fallback;
+};
