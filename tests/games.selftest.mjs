@@ -28,9 +28,10 @@ const consoles = [
   ["breath of the wild wii u", /Breath of the Wild/, /wiki\.cemu\.info/],
   ["fallout 2 game", /Fallout 2/, /store\.steampowered\.com|gog\.com/],
 ];
-for (const [query, ...patterns] of consoles) {
-  const { html } = await slot.execute(query, context);
-  for (const pattern of patterns) assert.match(html, pattern, query);
-}
+// The console lists are already loaded by the searches above, so these can run together.
+const results = await Promise.all(consoles.map(([query]) => slot.execute(query, context)));
+consoles.forEach(([query, ...patterns], i) => {
+  for (const pattern of patterns) assert.match(results[i].html, pattern, query);
+});
 
 console.log("games selftest: ok");
