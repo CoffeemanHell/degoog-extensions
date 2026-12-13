@@ -26,7 +26,7 @@ Movie, TV, book and game cards for [degoog](https://degoog-org.github.io/docs/in
 
 ```
 index.ts        the slot: runs the sources, merges their tabs, draws them
-core/           shared parts: types, escaping, card layout, tabs, title match, cache, HTTP
+core/           shared parts: types, escaping, card layout, tabs, title match, cache, HTTP, locale, debug log
 sources/tmdb/   movies, TV, people
 sources/books/  Open Library, Wikidata
 sources/games/  Steam, ProtonDB, GOG, console databases and emulator compatibility
@@ -44,8 +44,9 @@ plus one entry in `SOURCES`.
 - Every source draws its panel with `card()` from `core/card.ts` (poster, `TYPE · year · …` line, title, short lines, text), so all tabs look alike. Shared classes use `media-`; a source's own extras keep its prefix (`tmdb-`, `imdb-`, `media-game-`).
 - Labels are plain text; `renderTabs` escapes them. Panels escape their own values with `esc`.
 - No match is `[]`, not an error. A thrown error only drops that source.
-- Every outside request has its own timeout (`getJson`).
-- `ctx.useCache().get()` returns `null` on a miss; `createCache` stores `{ value }` so "not found" is cacheable.
+- Every outside request goes through `core/http.ts` (`getJson`, `httpGet`): one User-Agent, a timeout, a size limit, and 404 as nothing found.
+- `ctx.useCache().get()` returns `null` on a miss; `core/cache.ts` stores `{ value }` so "not found" is cacheable, and callers asking for the same key meanwhile share one load.
+- Language: `core/locale.ts` holds the one "Use browser language" setting. Fetched text uses `contentLanguage(locale)`, labels use `translator(namespace)`; both fall back to English when the setting is off.
 - Cache lifetimes per outcome: found long, not found shorter, failure short or not at all.
 - A source imports only `core/`, never another source.
 - Each source sets its own title-match weights (`similarity(a, b, weights)`).

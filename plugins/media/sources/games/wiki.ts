@@ -1,6 +1,6 @@
 import { cached } from "./util/cache.ts";
 import { safeUrl } from "./util/url.ts";
-import { getJson, httpGet } from "../../core/http.ts";
+import { getJson, httpGet, wikipediaPageSummary } from "../../core/http.ts";
 import { TTL, debug } from "./state.ts";
 import type { Console, Fetch, Wiki } from "./types.ts";
 
@@ -47,7 +47,7 @@ const wikiBase = (language: string) => `https://${language}.wikipedia.org`;
 
 const getWikipediaSummary = async (title: string, fetcher: Fetch | null, language = "en"): Promise<Wiki | null> => {
   const base = wikiBase(language);
-  const data = await getJson(`${base}/api/rest_v1/page/summary/${wikiSlug(title)}`, { fetcher });
+  const data = await wikipediaPageSummary(language, title, { fetcher });
   if (!data?.extract || data.type === "disambiguation") return null;
   return {
     extract: String(data.extract),

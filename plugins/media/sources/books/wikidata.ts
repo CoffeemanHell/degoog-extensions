@@ -1,5 +1,6 @@
+import { wikipediaPageSummary } from "../../core/http.ts";
 import type { Fetch } from "../../core/types.ts";
-import { env, get, shorten } from "./env.ts";
+import { BOOK_TIMEOUT_MS, env, get, shorten } from "./env.ts";
 import { confidentMatch, search, type Doc } from "./openlibrary.ts";
 
 const WIKIDATA = "https://www.wikidata.org/w/api.php";
@@ -75,7 +76,7 @@ async function summaryFromIds(ids: string[], doc: Doc, lang: string, fetcher?: F
     for (const wiki of sites) {
       const page = entities[id]?.sitelinks?.[`${wiki}wiki`]?.title;
       if (!page) continue;
-      const summary = await get(`https://${wiki}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(page)}`, fetcher);
+      const summary = await wikipediaPageSummary(wiki, page, { fetcher: fetcher ?? env.fetch, timeoutMs: BOOK_TIMEOUT_MS });
       const extract = String(summary?.extract ?? "").trim();
       if (summary?.type === "standard" && extract && (needle.length < 3 || spell(extract).includes(needle))) {
         return { text: shorten(extract), qid: id };

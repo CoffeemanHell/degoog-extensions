@@ -86,3 +86,7 @@ export const getJson = async (url: string, options: HttpOptions = {}): Promise<a
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
   return JSON.parse(response.text);
 };
+
+/** Wikipedia's page summary (REST v1) for `page` on the `language` wiki; null when the page does not exist. */
+export const wikipediaPageSummary = (language: string, page: string, options: HttpOptions = {}) =>
+  getJson(`https://${language}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(page.replaceAll(" ", "_"))}`, options);

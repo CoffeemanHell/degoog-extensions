@@ -5,6 +5,9 @@ import type { Fetch, InitCtx } from "../../core/types.ts";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TTL = { hit: DAY_MS, miss: 6 * 60 * 60 * 1000, error: 5 * 60 * 1000 };
 
+/** Open Library and Wikidata answer slower than the game and film APIs. */
+export const BOOK_TIMEOUT_MS = 8000;
+
 export const env = { cached: createCache(undefined, "", TTL).cached, fetch: undefined as Fetch | undefined };
 
 export const setupEnv = (ctx?: InitCtx) => {
@@ -13,7 +16,7 @@ export const setupEnv = (ctx?: InitCtx) => {
 };
 
 export const get = (url: string, fetcher?: Fetch) =>
-  getJson(url, { fetcher: fetcher ?? env.fetch, timeoutMs: 8000 });
+  getJson(url, { fetcher: fetcher ?? env.fetch, timeoutMs: BOOK_TIMEOUT_MS });
 
 export { debug } from "../../core/log.ts";
 
