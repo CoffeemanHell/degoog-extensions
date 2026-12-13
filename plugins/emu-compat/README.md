@@ -48,7 +48,14 @@ A PC game card shows the Steam name and release year, the top three Steam tags a
 
 | File | Purpose |
 | --- | --- |
-| `index.js` | Slot, providers and rendering |
+| `index.ts` | Slot: settings, trigger, execute |
+| `state.ts`, `types.ts` | Settings schema and runtime state; shared types |
+| `query.ts` | Title-ID recognition and plain-search rules |
+| `consoles/` | PS2 (PCSX2), PS3 (GameTDB, RPCS3) and PS4 (ShadPS4) databases, searches and card data |
+| `pc/` | Steam search and details, ProtonDB tier, GOG link |
+| `wiki.ts`, `artwork.ts` | Wikipedia / Wikidata descriptions, emulator wiki pages; SteamGridDB covers |
+| `render.ts` | Cards and tabs |
+| `core/` | HTTP, cache and downloaded-database helpers |
 | `template.html` | Card markup |
 | `style.css` | Card styles, using degoog CSS variables |
 | `locales/en.json`, `locales/tr.json` | Strings (English, Turkish), rendered with `{{ t:plugin-emu-compat.key }}` |

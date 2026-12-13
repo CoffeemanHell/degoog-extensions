@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests/",
-    "test:live": "bun tests/books.selftest.mjs",
+    "test:live": "bun tests/games.selftest.mjs && bun tests/books.selftest.mjs",
     "typecheck": "tsc --noEmit"
   },
   "plugins": [
