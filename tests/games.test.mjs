@@ -58,7 +58,7 @@ NOTANID = ignored
 `;
 const tdb = (type, rows) => `TITLES = https://www.gametdb.com (type: ${type} language: EN version: 1)\n${rows}`;
 const TDB_FILES = {
-  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\nGLZE69 = 007: From Russia with Love\nGNAE4Q = The Chronicles of Narnia: The Lion, the Witch and the Wardrobe\n"),
+  "/wiitdb.txt": tdb("Wii", "RMCE96 = Mario Kart 6\nRMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nRSPE01 = Wii Sports\nGALE01 = Super Smash Bros. Melee\nGLZE69 = 007: From Russia with Love\nGNAE4Q = The Chronicles of Narnia: The Lion, the Witch and the Wardrobe\n"),
   "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
   "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
@@ -1266,4 +1266,10 @@ test("a slow Steam match and a stalled RPCS3 keep the PC card and the PS3 card",
   const { html } = await run("skate 3");
   assert.deepEqual(tabLabels(html), ["Skate 3 (PC, 2010)", "Skate 3 (PS3)"]);
   assert.deepEqual(compatLines(html), [], "no RPCS3 line without its answer");
+});
+
+test("a console word that is part of the name still finds the exact game", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.match((await run("mario kart wii")).html, /<span class="media-game-id">RMCE01<\/span>/, "not the mod Mario Kart 6");
+  assert.match((await run("wii sports")).html, /RSPE01/);
 });
