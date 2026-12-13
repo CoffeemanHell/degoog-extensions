@@ -54,6 +54,20 @@ BLUS30443 = Demon's Souls
 BCJS30022 = Demon's Souls
 BLUS30464 = Skate 3
 BLUS31000 = Persona 3
+BLUS30500 = Persona 4 Arena
+BLES01500 = Persona 4 Arena
+BLJM60999 = Persona 5 [PlayStation3 the Best]
+BLUS31500 = Persona 5
+BLUS31501 = Persona 5 Demo
+BLES31502 = Persona 5
+BLUS40000 = Test Game 0
+BLUS40001 = Test Game 1
+BLUS40002 = Test Game 2
+BLUS40003 = Test Game 3
+BLUS40004 = Test Game 4
+BLUS40005 = Test Game 5
+BLUS40006 = Test Game 6
+BLUS40007 = Test Game 7
 NOTANID = ignored
 `;
 const tdb = (type, rows) => `TITLES = https://www.gametdb.com (type: ${type} language: EN version: 1)\n${rows}`;
@@ -62,7 +76,7 @@ const TDB_FILES = {
   "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
   "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
-  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\n"),
+  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\nBAANC = Mario + Rabbids Kingdom Battle Gold Edition\nBAANA = Mario + Rabbids: Kingdom Battle\nAC2GA = Mario + Rabbids: Kingdom Battle\nADKMA = Mario + Rabbids Sparks of Hope\n"),
 };
 const AZAHAR_LIST = [
   { compatibility: 0, directory: "mario-kart-7", releases: [{ id: "0004000000030800" }], title: "Mario Kart 7" },
@@ -1272,4 +1286,24 @@ test("a console word that is part of the name still finds the exact game", async
   await setup({ settings: { showDescription: "false" } });
   assert.match((await run("mario kart wii")).html, /<span class="media-game-id">RMCE01<\/span>/, "not the mod Mario Kart 6");
   assert.match((await run("wii sports")).html, /RSPE01/);
+});
+
+test("a name with a console lists every distinct game on it, one card each", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.deepEqual(tabLabels((await run("persona ps3")).html), ["Persona 3 (PS3)", "Persona 4 Arena (PS3)", "Persona 5 (PS3)"]);
+  assert.deepEqual(tabLabels((await run("persona ps2")).html), ["Persona 3 (PS2)", "Persona 4 (PS2)"], "Persona 3 [Japan] is the same game");
+  assert.deepEqual(tabLabels((await run("test game ps3")).html).length, 6, "at most six");
+});
+
+test("a name with a console that matches one game exactly shows only that game", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("persona 3 ps3");
+  assert.equal(nameOf(html), "Persona 3");
+  assert.deepEqual(tabLabels(html), [], "one card, no tab bar");
+});
+
+test("region copies that share any name are one game", async () => {
+  // BAANC/BAANA share a product code; BAANA and AC2GA share a name.
+  await setup({ settings: { showDescription: "false" } });
+  assert.equal(tabLabels((await run("mario rabbids nintendo switch")).html).length, 2, "Kingdom Battle and Sparks of Hope");
 });
