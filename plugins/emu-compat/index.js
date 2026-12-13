@@ -1789,11 +1789,10 @@ const _renderTarget = async ({ platform: key, id }, fetcher, context) => {
       const artwork = await artworkTask;
       if (artwork?.title) card.name = artwork.title;
     }
+    const wikiLanguage = settings.browserLanguage ? _wikiLanguage(context?.locale) : "en";
     const [artwork, wiki, emuWiki] = await Promise.all([
       artworkTask,
-      settings.showDescription
-        ? _fetchWikiSummary(card.name, fetcher, platform.wikiHint, settings.browserLanguage ? _wikiLanguage(context?.locale) : "en")
-        : null,
+      settings.showDescription ? _fetchWikiSummary(card.name, fetcher, platform.wikiHint, wikiLanguage) : null,
       _findEmulatorWikiPage(key, card.name, fetcher),
     ]);
 
