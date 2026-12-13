@@ -59,6 +59,7 @@ const adaptationFetch = ({ basedOn = true } = {}) => {
     const q = u.searchParams;
     if (u.hostname === "api.themoviedb.org") return json(u.pathname.endsWith("/search/multi") ? { results: [item] } : { ...item, credits: { cast: [] } });
     if (u.hostname === "www.wikidata.org") {
+      assert.ok(!q.get("srsearch")?.startsWith("haswbstatement:P50"), "the book's Wikidata id is known: no title search");
       if (q.get("srsearch") === "haswbstatement:P4947=274") return json({ query: { search: [{ title: "Q133654" }] } });
       if (q.get("action") === "wbgetclaims" && q.get("property") === "P144") {
         return json({ claims: basedOn ? { P144: [{ mainsnak: { datavalue: { value: { id: "Q897685" } } } }] } : {} });
@@ -106,4 +107,61 @@ test("book queries work without a TMDB key", async () => {
     return new Response(JSON.stringify(docs ? { docs } : {}), { headers: { "content-type": "application/json" } });
   };
   assert.match((await slot.execute("dune book", { fetch })).html, /ol-card/);
+});
+
+test("a film whose title ends in 'book' shows the film, not a book named after the rest", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const film = { id: 9325, media_type: "movie", title: "The Jungle Book", popularity: 50, vote_count: 3000 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") return json(u.pathname.endsWith("/search/multi") ? { results: [film] } : { ...film, credits: { cast: [] } });
+    if (u.pathname === "/search.json") return json({ docs: [{ key: "/works/OL2W", title: "The Jungle", author_name: ["Upton Sinclair"] }] });
+    return json({});
+  };
+  const { html } = await slot.execute("the jungle book", { fetch });
+  assert.match(html, /imdb-title">The Jungle Book/);
+  assert.doesNotMatch(html, /Upton Sinclair/);
+});
+
+test("a Wikidata failure does not hide the book tab for hours", async () => {
+  const kept = memoryCache(); // the slot's rendered-card cache survives; books.js gets a fresh one each init
+  slot.init({ template: "{{content}}", useCache: (ns) => (ns === "ext:media" ? kept : memoryCache()) });
+  slot.configure({ apiKey: "test-key" });
+  const working = adaptationFetch();
+  let down = true;
+  const fetch = (url) => (down && new URL(url).hostname === "www.wikidata.org" ? new Response("slow down", { status: 429 }) : working(url));
+  assert.doesNotMatch((await slot.execute("the silence of the lambs", { fetch })).html, /\(Book, 1988\)/);
+  down = false;
+  // books.js keeps the failure 5 minutes; skip that by starting a fresh books cache.
+  slot.init({ template: "{{content}}", useCache: (ns) => (ns === "ext:media" ? kept : memoryCache()) });
+  assert.match((await slot.execute("the silence of the lambs", { fetch })).html, /\(Book, 1988\)/);
+});
+
+test("a hanging Wikidata does not hold back the film card", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const working = adaptationFetch();
+  const fetch = (url) => (new URL(url).hostname === "www.wikidata.org" ? new Promise(() => {}) : working(url));
+  const started = Date.now();
+  const { html } = await slot.execute("the silence of the lambs", { fetch });
+  assert.match(html, /imdb-title/);
+  assert.ok(Date.now() - started < 5000, "well under degoog's 10 s slot timeout");
+});
+
+test("an explicit book query needs an exact film title, even with exactTitle off", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", exactTitle: "false" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const film = { id: 438631, media_type: "movie", title: "Dune", popularity: 90, vote_count: 9000 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") return json(u.pathname.endsWith("/search/multi") ? { results: [film] } : { ...film, credits: { cast: [] } });
+    if (u.pathname === "/search.json") return json({ docs: [{ key: "/works/OL3W", title: "Dune", author_name: ["Frank Herbert"], edition_count: 155 }] });
+    return json({});
+  };
+  const { html } = await slot.execute("dune book", { fetch });
+  assert.match(html, /ol-card/);
+  assert.doesNotMatch(html, /imdb-title/);
 });

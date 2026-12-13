@@ -244,6 +244,18 @@ async function fetchWorkFacts(qid, lang, fetcher) {
 }
 
 async function wikipediaSummaryFor(title, doc, lang, fetcher) {
+  // No try/catch: a failure (429, timeout) must reach cached() so it gets the short error TTL.
+  const search = new URLSearchParams({
+    action: "query", list: "search", srsearch: `haswbstatement:P50 ${title}`, srlimit: "5", format: "json",
+  });
+  const ids = ((await getJson(`/w/api.php?${search}`, fetcher, WIKIDATA))?.query?.search ?? [])
+    .map((h) => h?.title)
+    .filter((id) => /^Q\d+$/.test(id ?? ""));
+  return ids.length ? summaryFromIds(ids, doc, lang, fetcher) : null;
+}
+
+/** First Wikipedia summary of these Wikidata works that names the author: { text, qid } or null. */
+async function summaryFromIds(ids, doc, lang, fetcher) {
   // First Latin-script surname: author_name may be "Фёдор Достоевский", alternatives hold "Dostoyevsky".
   const surname =
     [...(doc.author_name ?? []), ...(doc.author_alternative_name ?? [])]
@@ -254,14 +266,6 @@ async function wikipediaSummaryFor(title, doc, lang, fetcher) {
   const needle = spell(surname).slice(0, 5);
   // English page as fallback, when the visitor's wiki has none or it fails the author check.
   const sites = [...new Set([lang, "en"])];
-  // No try/catch: a failure (429, timeout) must reach cached() so it gets the short error TTL.
-  const search = new URLSearchParams({
-    action: "query", list: "search", srsearch: `haswbstatement:P50 ${title}`, srlimit: "5", format: "json",
-  });
-  const ids = ((await getJson(`/w/api.php?${search}`, fetcher, WIKIDATA))?.query?.search ?? [])
-    .map((h) => h?.title)
-    .filter((id) => /^Q\d+$/.test(id ?? ""));
-  if (!ids.length) return null;
   const links = new URLSearchParams({
     action: "wbgetentities", ids: ids.join("|"), props: "sitelinks", sitefilter: sites.map((l) => `${l}wiki`).join("|"), format: "json",
   });
@@ -370,17 +374,25 @@ async function lookup(query, context, { allowTitle, strict = false }) {
   ).filter((d) => d?.key && d?.title);
   if (!docs.length) return "";
   const [first, ...rest] = docs;
-  // Inventaire first for an ISBN (edition cover), else only when Open Library has none.
-  const coverIsbn = isbn ?? (first.cover_i ? null : first.isbn?.[0]);
-  const lang = wikiLanguage(context?.locale);
-  const [work, olDescription, editionCover] = await Promise.all([
-    fetchWikipediaSummary(first, lang, fetcher, isbn ? null : query),
-    fetchDescription(first.key, fetcher),
-    fetchInventaireCover(coverIsbn, fetcher),
-  ]);
+  const [work, olDescription, editionCover] = await bookExtras(first, context, { isbn, typed: isbn ? null : query });
   // Keyword queries guess at intent, so an unconvincing hit shows nothing rather than a wrong book.
   if (strict && !isbn && !confidentMatch(query, first, work)) return "";
   return renderBook(first, work, olDescription, editionCover, context, isbn, renderMore(rest));
+}
+
+/**
+ * Summary, Open Library text and edition cover of a book, fetched together. With a known Wikidata
+ * work (qid) the summary comes from it directly instead of a title search.
+ */
+function bookExtras(doc, context, { isbn = null, typed = null, qid = null } = {}) {
+  const fetcher = context?.fetch ?? pluginFetch;
+  const lang = wikiLanguage(context?.locale);
+  // Inventaire first for an ISBN (edition cover), else only when Open Library has none.
+  const coverIsbn = isbn ?? (doc.cover_i ? null : doc.isbn?.[0]);
+  const summary = qid
+    ? cached(`work:${lang}:${qid}`, async () => (await summaryFromIds([qid], doc, lang, fetcher)) ?? NO_WORK, NO_WORK)
+    : fetchWikipediaSummary(doc, lang, fetcher, typed);
+  return Promise.all([summary, fetchDescription(doc.key, fetcher), fetchInventaireCover(coverIsbn, fetcher)]);
 }
 
 async function renderBook(first, work, olDescription, editionCover, context, isbn, more = "") {
@@ -464,12 +476,7 @@ export async function bookForTmdb(mediaType, tmdbId, context) {
     const source = await sourceBook(mediaType, tmdbId, fetcher);
     if (!source) return null;
     const { doc } = source;
-    const lang = wikiLanguage(context?.locale);
-    const [work, olDescription, editionCover] = await Promise.all([
-      fetchWikipediaSummary(doc, lang, fetcher, null),
-      fetchDescription(doc.key, fetcher),
-      fetchInventaireCover(doc.cover_i ? null : doc.isbn?.[0], fetcher),
-    ]);
+    const [work, olDescription, editionCover] = await bookExtras(doc, context, { qid: source.qid });
     const html = await renderBook(doc, work.qid ? work : { ...work, qid: source.qid }, olDescription, editionCover, context, null);
     return { doc, html };
   } catch (error) {
