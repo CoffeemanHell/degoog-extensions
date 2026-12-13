@@ -32,7 +32,11 @@
   min-width: 0;
 }
 
+/* One line: a long genre list ends in "…" instead of pushing the title down. */
 .media-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -311,7 +315,8 @@ a.imdb-cast-card:hover .imdb-cast-name {
 .media-tab-label {
   cursor: pointer;
   flex: 0 0 auto;
-  padding: 0.5rem 0.85rem;
+  /* No top padding: degoog's panel already pads 1rem above the tab bar. */
+  padding: 0 0.85rem 0.5rem;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);

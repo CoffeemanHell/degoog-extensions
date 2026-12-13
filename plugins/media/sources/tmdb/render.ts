@@ -32,7 +32,6 @@ const imgUrl = (path: unknown, size: string) => {
 };
 
 const year = (item: any) => String(item?.release_date || item?.first_air_date || "").slice(0, 4);
-const typeName = (mediaType: string) => (mediaType === "tv" ? "TV Series" : "Movie");
 export const creditsKey = (mediaType: string) => (mediaType === "tv" ? "aggregate_credits" : "credits");
 const castHeading = (mediaType: string) => t(mediaType === "tv" ? "seriesCast" : "topBilledCast");
 const formatDate = (iso: string, locale: string) =>
@@ -141,14 +140,14 @@ const collectionLink = (details: any, collection: any, itemId: number) => {
   return `<a href="https://www.themoviedb.org/collection/${esc(ref.id)}" target="_blank" rel="noopener" class="tmdb-collection">${esc(text)}</a>`;
 };
 
-/** "Movie · 1991 · R · 1h 58m · Crime, Thriller": type and year, plus details when that setting is on. */
+/** "1991 · R · 1h 58m · Crime, Thriller": year, plus details when that setting is on; the tab label names the type. */
 const metaLine = (item: any, details: any, mediaType: string, locale: Locale) => {
   const status = details?.status && details.status !== "Released" ? details.status : "";
   const genres = (details?.genres || []).map((g: any) => g.name).join(", ");
   const extra = state.opts.details
     ? [esc(certification(details, mediaType, locale.region)), length(details, mediaType), esc(status), esc(genres)]
     : [];
-  return [typeName(mediaType), esc(year(item) || year(details)), ...extra].filter(Boolean).join(" · ");
+  return [esc(year(item) || year(details)), ...extra].filter(Boolean).join(" · ");
 };
 
 export const itemPanel = (item: any, details: any, mediaType: string, collection: any, { locale }: View) => {
@@ -182,7 +181,7 @@ export const castPanel = (item: any, mediaType: string, cast: any[]) =>
   card({
     compact: true,
     poster: imgUrl(item.poster_path, POSTER_SIZE),
-    meta: [typeName(mediaType), esc(year(item))],
+    meta: [esc(year(item))],
     title: item.title || item.name || "",
     href: `https://www.themoviedb.org/${mediaType}/${item.id}`,
     body: cast.length ? `<h4 class="imdb-section-heading">${castHeading(mediaType)}</h4>${castBlock(cast)}` : "",
