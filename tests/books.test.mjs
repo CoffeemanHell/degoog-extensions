@@ -3,91 +3,95 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import book, { isBookQuery, parseIsbn, parseKeywordTitle, titleSimilarity, confidentMatch, earliestYear, spell } from "../plugins/media/books.js";
 import { slot } from "../plugins/media/index.js";
+import test from "node:test";
 
-assert.ok(spell("Dmitri Gluhovski'nin").includes(spell("Glukhovsky").slice(0, 5)));
-assert.equal(spell("Dostojevski").slice(0, 5), spell("Dostoyevsky").slice(0, 5));
+test("books: parsing, title match, locales, caching", async () => {
 
-const p577 = (...times) => times.map((time) => ({ mainsnak: { datavalue: { value: { time } } } }));
-assert.equal(earliestYear(p577("+1972-00-00T00:00:00Z", "+1971-01-01T00:00:00Z")), "1971");
-assert.equal(earliestYear(p577("bad")), "");
-assert.equal(earliestYear(undefined), "");
+  assert.ok(spell("Dmitri Gluhovski'nin").includes(spell("Glukhovsky").slice(0, 5)));
+  assert.equal(spell("Dostojevski").slice(0, 5), spell("Dostoyevsky").slice(0, 5));
 
-// Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
-const locales = Object.fromEntries(
-  ["en", "tr", "it"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
-);
-const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
-// media-slot.keywords: extra media words per language; English ones are built into index.js.
-const shared = (l) => keys(locales[l]).filter((k) => k !== "media-slot.keywords").sort();
-assert.deepEqual(shared("tr"), shared("en"));
-assert.deepEqual(shared("it"), shared("en"));
-const render = (html, lang) =>
-  html.replace(/\{\{\s*t:([^}]+?)\s*\}\}/g, (_, key) => {
-    const text = key.split(".").reduce((n, k) => n?.[k], locales[lang]);
-    assert.equal(typeof text, "string", `missing ${lang} key ${key}`);
-    return text;
-  });
+  const p577 = (...times) => times.map((time) => ({ mainsnak: { datavalue: { value: { time } } } }));
+  assert.equal(earliestYear(p577("+1972-00-00T00:00:00Z", "+1971-01-01T00:00:00Z")), "1971");
+  assert.equal(earliestYear(p577("bad")), "");
+  assert.equal(earliestYear(undefined), "");
 
-assert.equal(parseIsbn("978-0-451-52493-5"), "9780451524935");
-assert.equal(parseIsbn("ISBN 0451524934"), "0451524934");
-assert.equal(parseIsbn("080442957X"), "080442957X");
-assert.equal(parseIsbn("9780451524936"), null); // bad checksum
-assert.equal(parseIsbn("1984"), null);
-assert.equal(parseIsbn("sefiller"), null);
-assert.equal(isBookQuery("hello world"), false);
-assert.equal(parseKeywordTitle("kitap sefiller"), "sefiller");
-assert.equal(parseKeywordTitle("KİTAP Sefiller"), "sefiller");
-assert.equal(parseKeywordTitle("suç ve ceza kitabı"), "suç ve ceza");
-assert.equal(parseKeywordTitle("1984 book"), "1984");
-assert.equal(parseKeywordTitle("kitap"), null);
-assert.equal(parseKeywordTitle("kitapçı ankara"), null);
-assert.equal(parseKeywordTitle("facebook login"), null);
-assert.equal(parseKeywordTitle("!kitap sefiller"), null);
-assert.equal(parseKeywordTitle("it book"), null, "Open Library rejects queries under 3 characters");
+  // Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
+  const locales = Object.fromEntries(
+    ["en", "tr", "it"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
+  );
+  const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
+  // media-slot.keywords: extra media words per language; English ones are built into index.js.
+  const shared = (l) => keys(locales[l]).filter((k) => k !== "media-slot.keywords").sort();
+  assert.deepEqual(shared("tr"), shared("en"));
+  assert.deepEqual(shared("it"), shared("en"));
+  const render = (html, lang) =>
+    html.replace(/\{\{\s*t:([^}]+?)\s*\}\}/g, (_, key) => {
+      const text = key.split(".").reduce((n, k) => n?.[k], locales[lang]);
+      assert.equal(typeof text, "string", `missing ${lang} key ${key}`);
+      return text;
+    });
 
-/* ---------- offline: title match rule ---------- */
-assert.equal(titleSimilarity("savaş ve barış", "Savas ve baris"), 1, "accents and dotless ı ignored");
-assert.equal(titleSimilarity("harry potter", "Harry Potter and the Philosopher's Stone"), 0.9);
-assert.equal(titleSimilarity("python", "Learning Python"), 0.5);
-const doc = (title, edition_count) => ({ title, edition_count });
-assert.equal(confidentMatch("dune", doc("Dune", 155), null), true);
-assert.equal(confidentMatch("harry potter", doc("Harry Potter and the Philosopher's Stone", 400), null), true);
-assert.equal(confidentMatch("how to write a", doc("How to Write a Movie in 21 Days", 11), null), false);
-assert.equal(confidentMatch("python", doc("Learning Python", 23), null), false);
-assert.equal(confidentMatch("1984", doc("Nineteen Eighty-Four", 727), { qid: "Q208460" }), true, "Wikidata found it");
+  assert.equal(parseIsbn("978-0-451-52493-5"), "9780451524935");
+  assert.equal(parseIsbn("ISBN 0451524934"), "0451524934");
+  assert.equal(parseIsbn("080442957X"), "080442957X");
+  assert.equal(parseIsbn("9780451524936"), null); // bad checksum
+  assert.equal(parseIsbn("1984"), null);
+  assert.equal(parseIsbn("sefiller"), null);
+  assert.equal(isBookQuery("hello world"), false);
+  assert.equal(parseKeywordTitle("kitap sefiller"), "sefiller");
+  assert.equal(parseKeywordTitle("KİTAP Sefiller"), "sefiller");
+  assert.equal(parseKeywordTitle("suç ve ceza kitabı"), "suç ve ceza");
+  assert.equal(parseKeywordTitle("1984 book"), "1984");
+  assert.equal(parseKeywordTitle("kitap"), null);
+  assert.equal(parseKeywordTitle("kitapçı ankara"), null);
+  assert.equal(parseKeywordTitle("facebook login"), null);
+  assert.equal(parseKeywordTitle("!kitap sefiller"), null);
+  assert.equal(parseKeywordTitle("it book"), null, "Open Library rejects queries under 3 characters");
 
-/* ---------- offline: failures are cached briefly, parallel lookups share one request ---------- */
-const template = "{{content}}";
-const memoryCache = () => {
-  const m = new Map();
-  return { get: async (k) => (m.has(k) ? m.get(k) : null), set: async (k, v) => void m.set(k, v) };
-};
-const fakeFetch = (title, edition_count = 3) => {
-  const calls = { wikidata: 0 };
-  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
-  const fetch = async (url) => {
-    const { hostname, pathname } = new URL(url);
-    if (hostname === "www.wikidata.org") { calls.wikidata++; return new Response("slow down", { status: 429 }); }
-    if (pathname === "/search.json") return json({ docs: [{ key: "/works/OL1W", title, author_name: ["Jane Doe"], edition_count }] });
-    return json({});
+  /* ---------- offline: title match rule ---------- */
+  assert.equal(titleSimilarity("savaş ve barış", "Savas ve baris"), 1, "accents and dotless ı ignored");
+  assert.equal(titleSimilarity("harry potter", "Harry Potter and the Philosopher's Stone"), 0.9);
+  assert.equal(titleSimilarity("python", "Learning Python"), 0.5);
+  const doc = (title, edition_count) => ({ title, edition_count });
+  assert.equal(confidentMatch("dune", doc("Dune", 155), null), true);
+  assert.equal(confidentMatch("harry potter", doc("Harry Potter and the Philosopher's Stone", 400), null), true);
+  assert.equal(confidentMatch("how to write a", doc("How to Write a Movie in 21 Days", 11), null), false);
+  assert.equal(confidentMatch("python", doc("Learning Python", 23), null), false);
+  assert.equal(confidentMatch("1984", doc("Nineteen Eighty-Four", 727), { qid: "Q208460" }), true, "Wikidata found it");
+
+  /* ---------- offline: failures are cached briefly, parallel lookups share one request ---------- */
+  const template = "{{content}}";
+  const memoryCache = () => {
+    const m = new Map();
+    return { get: async (k) => (m.has(k) ? m.get(k) : null), set: async (k, v) => void m.set(k, v) };
   };
-  return { fetch, calls };
-};
-{
-  slot.init({ template, useCache: memoryCache });
-  const f = fakeFetch("Test Book");
-  assert.match((await slot.execute("kitap test book", { fetch: f.fetch })).html, /Test Book/);
-  assert.equal(f.calls.wikidata, 1);
-  await slot.execute("kitap test book", { fetch: f.fetch });
-  assert.equal(f.calls.wikidata, 1, "a 429 is cached for a few minutes, not retried on every search");
+  const fakeFetch = (title, edition_count = 3) => {
+    const calls = { wikidata: 0 };
+    const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+    const fetch = async (url) => {
+      const { hostname, pathname } = new URL(url);
+      if (hostname === "www.wikidata.org") { calls.wikidata++; return new Response("slow down", { status: 429 }); }
+      if (pathname === "/search.json") return json({ docs: [{ key: "/works/OL1W", title, author_name: ["Jane Doe"], edition_count }] });
+      return json({});
+    };
+    return { fetch, calls };
+  };
+  {
+    slot.init({ template, useCache: memoryCache });
+    const f = fakeFetch("Test Book");
+    assert.match((await slot.execute("kitap test book", { fetch: f.fetch })).html, /Test Book/);
+    assert.equal(f.calls.wikidata, 1);
+    await slot.execute("kitap test book", { fetch: f.fetch });
+    assert.equal(f.calls.wikidata, 1, "a 429 is cached for a few minutes, not retried on every search");
 
-  slot.init({ template, useCache: memoryCache });
-  const g = fakeFetch("Other Book");
-  await Promise.all([slot.execute("kitap other book", { fetch: g.fetch }), slot.execute("kitap other book", { fetch: g.fetch })]);
-  assert.equal(g.calls.wikidata, 1, "two searches at once share one Wikidata request");
+    slot.init({ template, useCache: memoryCache });
+    const g = fakeFetch("Other Book");
+    await Promise.all([slot.execute("kitap other book", { fetch: g.fetch }), slot.execute("kitap other book", { fetch: g.fetch })]);
+    assert.equal(g.calls.wikidata, 1, "two searches at once share one Wikidata request");
 
-  slot.init({ template, useCache: memoryCache });
-  const h = fakeFetch("How to Write a Movie in 21 Days", 11);
-  assert.equal((await slot.execute("how to write a book", { fetch: h.fetch })).html, "", "keyword guess too weak");
-  assert.match((await book.execute("how to write a", { fetch: h.fetch })).html, /How to Write a Movie/, "!book still shows it");
-}
+    slot.init({ template, useCache: memoryCache });
+    const h = fakeFetch("How to Write a Movie in 21 Days", 11);
+    assert.equal((await slot.execute("how to write a book", { fetch: h.fetch })).html, "", "keyword guess too weak");
+    assert.match((await book.execute("how to write a", { fetch: h.fetch })).html, /How to Write a Movie/, "!book still shows it");
+  }
+});
