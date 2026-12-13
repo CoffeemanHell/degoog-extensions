@@ -519,302 +519,133 @@ a.imdb-cast-card:hover .imdb-cast-name {
   font-size: 0.875rem;
 }
 
-/* Game cards */
+/* Game cards: only what card() does not draw. Links are scoped under .media-result because
+   degoog's `.degoog-panel--slot-body a { color: var(--primary) }` beats a bare class. */
 
-/*
- * EmuCompat slot.
- * Every class is scoped with the ps3- prefix; colours come from degoog's CSS variables
- * (https://degoog-org.github.io/docs/developer-styling.html) so light/dark themes just work.
- */
-
-.ps3-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  max-width: 100%;
-  color: var(--text-primary);
-  container-type: inline-size;
-}
-
-.ps3-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.ps3-cover {
-  display: block;
-  flex: none;
-  width: 120px;
-  height: 170px;
-  object-fit: cover;
-  border-radius: 0.5rem;
-  background: var(--bg-light);
-}
-
-.ps3-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
-.ps3-kicker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-
-.ps3-id {
+.media-game-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.7rem;
   letter-spacing: 0.02em;
-  text-transform: none;
 }
 
-.ps3-id--year {
-  font-family: inherit;
-  font-size: inherit;
-  letter-spacing: inherit;
-}
-
-/* .ps3-card prefix: degoog's `.degoog-panel--slot-body a` (primary blue) would win otherwise. */
-.ps3-card .ps3-name,
-.ps3-card .ps3-name:visited {
-  font-size: 1.4rem;
+/* Compatibility: one colour per level, shared by RPCS3 / PCSX2 / ShadPS4. */
+.media-game-compat {
+  --game-tone: var(--text-secondary);
   font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-primary);
   text-decoration: none;
-  overflow-wrap: anywhere;
+  color: var(--game-tone);
 }
 
-.ps3-name:hover,
-.ps3-name:focus-visible {
+.media-game-compat--nothing,
+.media-game-compat--loadable { --game-tone: var(--danger, #ef4444); }
+.media-game-compat--intro,
+.media-game-compat--boots { --game-tone: #f97316; }
+.media-game-compat--menus { --game-tone: var(--warning, #eab308); }
+.media-game-compat--ingame { --game-tone: #a3e635; }
+.media-game-compat--playable { --game-tone: var(--success, #22c55e); }
+.media-game-compat--perfect { --game-tone: #a855f7; }
+
+.media-result a.media-game-compat,
+.media-result a.media-game-compat:visited {
+  color: var(--game-tone);
+}
+
+.media-result a.media-game-compat:hover,
+.media-result a.media-game-compat:focus-visible {
+  color: var(--game-tone);
   text-decoration: underline;
 }
 
-/* Detail rows */
-
-.ps3-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin: 0;
-}
-
-.ps3-detail {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
-.ps3-label {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--text-secondary);
-}
-
-.ps3-value {
-  margin: 0;
-  font-size: 0.95rem;
-  overflow-wrap: anywhere;
-}
-
-/*
- * Compatibility status: one modifier per level, shared by RPCS3 / PCSX2 / ShadPS4.
- * The level colour lives in --ps3-tone so the same colour can be re-applied to links,
- * which would otherwise take degoog's global link colour (blue), including :visited.
- */
-
-.ps3-compat {
-  --ps3-tone: var(--text-secondary);
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--ps3-tone);
-}
-
-.ps3-compat--unknown { --ps3-tone: var(--text-secondary); }
-.ps3-compat--nothing,
-.ps3-compat--loadable { --ps3-tone: var(--danger, #ef4444); }
-.ps3-compat--intro,
-.ps3-compat--boots { --ps3-tone: #f97316; }
-.ps3-compat--menus { --ps3-tone: var(--warning, #eab308); }
-.ps3-compat--ingame { --ps3-tone: #a3e635; }
-.ps3-compat--playable { --ps3-tone: var(--success, #22c55e); }
-.ps3-compat--perfect { --ps3-tone: #a855f7; }
-
-.ps3-card .ps3-detail a.ps3-compat,
-.ps3-card .ps3-detail a.ps3-compat:visited,
-.ps3-card .ps3-detail a.ps3-compat:hover,
-.ps3-card .ps3-detail a.ps3-compat:focus-visible {
-  color: var(--ps3-tone);
-}
-
-.ps3-card .ps3-detail a.ps3-compat:hover,
-.ps3-card .ps3-detail a.ps3-compat:focus-visible {
-  text-decoration: underline;
-}
-
-/* Region badge (also carries degoog's generic .degoog-badge class) */
-
-.ps3-region {
-  flex: none;
+/* Region badge, ID cards only (also carries degoog's .degoog-badge) */
+.media-game-region {
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
-/* Several title IDs in one query: cards are stacked */
-
-.ps3-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.ps3-stack > .ps3-card + .ps3-card {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--border);
-}
-
-/* Description and footer link */
-
-.ps3-description {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  margin: 0.35rem 0 0;
-  overflow: hidden;
-  line-height: 1.4;
-  color: var(--text-snippet, var(--text-secondary));
-}
-
-/* Scoped: degoog's .degoog-panel--slot-body a { color: var(--primary) } beats a bare class. */
-.ps3-card .ps3-more {
-  align-self: flex-start;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-  text-decoration: none;
-}
-
-.ps3-card .ps3-more:hover,
-.ps3-card .ps3-more:focus-visible {
-  color: var(--text-primary);
-  text-decoration: underline;
-}
-
-.ps3-more i {
-  font-size: 0.75em;
-}
-
-/* PC card: operating systems and store links */
-
-.ps3-os {
+.media-game-os {
   white-space: nowrap;
 }
 
-.ps3-card .ps3-detail a.ps3-os,
-.ps3-card .ps3-detail a.ps3-os:visited {
+.media-result a.media-game-os,
+.media-result a.media-game-os:visited {
   color: var(--text-primary);
 }
 
-.ps3-card .ps3-detail a.ps3-os:hover,
-.ps3-card .ps3-detail a.ps3-os:focus-visible {
+.media-result a.media-game-os:hover,
+.media-result a.media-game-os:focus-visible {
   text-decoration: underline;
 }
 
-.ps3-deck-icon {
-  flex: none;
-  width: 1em;
-  height: 1em;
-  vertical-align: -0.15em;
-}
-
 /* Steam Deck: only the icon until hovered or focused, then its text fades in beside it */
-
-/* Rows align on the text baseline, which an SVG would sit on (about 3px too high): centre this one. */
-.ps3-detail:has(.ps3-deck) {
-  align-items: center;
-}
-
-.ps3-deck {
+.media-game-deck {
   display: inline-flex;
   align-items: center;
   gap: 0.35em;
+  vertical-align: middle;
   border-radius: 4px;
   cursor: default;
 }
 
-.ps3-deck:focus-visible {
+.media-game-deck:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
 }
 
-.ps3-deck-label {
+.media-game-deck-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.media-game-deck-label {
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 
-.ps3-deck:hover .ps3-deck-label,
-.ps3-deck:focus .ps3-deck-label {
+.media-game-deck:hover .media-game-deck-label,
+.media-game-deck:focus .media-game-deck-label {
   opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ps3-deck-label {
+  .media-game-deck-label {
     transition: none;
   }
 }
 
-.ps3-links {
+.media-game-links {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  align-self: stretch;
   justify-content: flex-end;
-  gap: 0.25rem 0.75rem;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
 }
 
-.ps3-card .ps3-store {
+.media-result a.media-game-store {
   display: inline-flex;
   color: var(--text-secondary);
   border-radius: 4px;
 }
 
-.ps3-card .ps3-store:hover,
-.ps3-card .ps3-store:focus-visible {
+.media-result a.media-game-store:hover,
+.media-result a.media-game-store:focus-visible {
   color: var(--text-primary);
 }
 
-/*
- * Narrow card (sidebar slot or phone): a floated small cover; the title and detail rows flow
- * beside it, then use the full width once it ends. A container query, because the sidebar is
- * narrow even on a wide screen (container-type is set on .ps3-card above).
- */
+.media-result a.media-game-more {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
 
-@container (max-width: 440px) {
-  .ps3-head { display: flow-root; }
-  .ps3-main { display: block; }
-  .ps3-cover { float: left; width: 60px; height: 85px; margin: 0 0.75rem 0.3rem 0; }
-  .ps3-card .ps3-name { display: block; font-size: 1.15rem; margin: 0.2rem 0 0.35rem; }
-  /* Only the title beside the cover; rows below it at full width, all starting at the same edge. */
-  .ps3-details { display: block; clear: both; padding-top: 0.5rem; }
-  /* Label and value run as one line of text; a long value wraps to the row's start, not a column. */
-  .ps3-detail { display: block; margin: 0 0 0.3rem; line-height: 1.35; }
-  .ps3-label, .ps3-value { display: inline; }
-  .ps3-label { margin-right: 0.4rem; }
-  .ps3-value { font-size: 0.9rem; overflow-wrap: normal; }
+.media-result a.media-game-more:hover,
+.media-result a.media-game-more:focus-visible {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.media-game-more i {
+  font-size: 0.75em;
 }

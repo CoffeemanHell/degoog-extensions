@@ -219,7 +219,7 @@ async function setup({ settings = {}, ...fetchOptions } = {}) {
 
 const context = { signProxyUrl: (url) => `/api/proxy/image?url=${encodeURIComponent(url)}` };
 const run = (query) => slot.execute(query, context);
-const nameOf = (html) => /class="ps3-name"[^>]*>([^<]*)</.exec(html)?.[1];
+const nameOf = (html) => /class="media-title">([^<]*)</.exec(html)?.[1];
 
 /** Every `{{ t:key }}` tag in the output must exist in locales/en.json; no `{{name}}` may be left. */
 function assertTranslatable(html) {
@@ -333,8 +333,8 @@ test("renders a PS3 card and caches the lookups", async () => {
   const { title, html } = await run("blus-30464");
   assert.equal(title, "");
   assert.equal(nameOf(html), "Skate 3");
-  assert.match(html, /ps3-region--us/, "an ID card shows its region");
-  assert.match(html, /ps3-compat--playable/);
+  assert.match(html, /media-game-region--us/, "an ID card shows its region");
+  assert.match(html, /media-game-compat--playable/);
   assert.match(html, /Skate 3 is a skateboarding video game\./);
   assertTranslatable(html);
 
@@ -360,7 +360,7 @@ test("a PS3 ID with RPCS3 off renders from the GameTDB list", async () => {
   const { html } = await run("BLUS30464");
   assert.equal(nameOf(html), "Skate 3");
   assert.equal(fetcher.to("rpcs3.net"), 0);
-  assert.match(html, /class="ps3-name" href="https:\/\/rpcs3\.net\/compatibility\?g=BLUS30464"/);
+  assert.match(html, /href="https:\/\/rpcs3\.net\/compatibility\?g=BLUS30464"[^>]*class="media-title-link"/);
 });
 
 test("cover art needs an exact SteamGridDB name", async () => {
@@ -374,7 +374,7 @@ test("cover art needs an exact SteamGridDB name", async () => {
   await setup({ settings, sgdbGames: [{ id: 1, name: "Persona 3 Reload" }, { id: 2, name: "PERSONA 3" }] });
   ({ html } = await run("SLUS-21621"));
   assert.equal(nameOf(html), "PERSONA 3");
-  assert.match(html, /<img class="ps3-cover" src="\/api\/proxy\/image\?url=https%3A%2F%2Fcdn2\.steamgriddb\.com/);
+  assert.match(html, /class="media-poster"><img src="\/api\/proxy\/image\?url=https%3A%2F%2Fcdn2\.steamgriddb\.com/);
   assertTranslatable(html);
 });
 
@@ -485,13 +485,13 @@ test("hollow knight renders tabs for PC matches", async () => {
   assert.equal(tabLabels(html)[0], "Hollow Knight (PC, 2017)");
   assert.ok(tabLabels(html).includes("Hollow Knight Demo (PC)"), "no year, no year in the label");
   const panel = panelOf(html, "Hollow Knight");
-  assert.match(panel, /Metroidvania · Platformer · Souls-like/);
+  assert.match(panel, /Metroidvania, Platformer, Souls-like/);
   assert.match(panel, /labels\.steamDeck/);
   assert.match(panel, /href="https:\/\/www\.gog\.com\/en\/game\/hollow_knight"/);
   assert.match(panel, /href="https:\/\/store\.steampowered\.com\/app\/367520\/"/);
   // Store links are logos; the name stays as accessible name and tooltip
-  assert.match(panel, /class="ps3-store ps3-store--steam"[^>]*aria-label="\{\{ t:plugin-media\.games\.viewSteam \}\}"><svg[^>]*aria-hidden="true"/);
-  assert.match(panel, /class="ps3-store ps3-store--gog"[^>]*title="\{\{ t:plugin-media\.games\.viewGog \}\}"/);
+  assert.match(panel, /class="media-game-store media-game-store--steam"[^>]*aria-label="\{\{ t:plugin-media\.games\.viewSteam \}\}"><svg[^>]*aria-hidden="true"/);
+  assert.match(panel, /class="media-game-store media-game-store--gog"[^>]*title="\{\{ t:plugin-media\.games\.viewGog \}\}"/);
   assertTranslatable(html);
   assert.doesNotMatch(html, /<script/i);
   assert.doesNotMatch(html, /\son\w+=/i);
@@ -518,13 +518,13 @@ test("ProtonDB 404 shows Linux ✗", async () => {
 test("Steam Deck status is an icon whose text shows on hover or focus, unknown included", async () => {
   await setup({ settings: ALL_PC });
   const html = await pcHtml("hollow knight");
-  const deck = (name) => /labels\.steamDeck[^]*?<\/dd>/.exec(panelOf(html, name))?.[0] ?? "";
+  const deck = (name) => /labels\.steamDeck[^]*?<\/div>/.exec(panelOf(html, name))?.[0] ?? "";
   const verified = deck("Hollow Knight");
-  assert.match(verified, /<span class="ps3-deck" tabindex="0"><svg class="ps3-deck-icon ps3-deck-icon--verified"[^>]*aria-hidden="true"/,
+  assert.match(verified, /<span class="media-game-deck" tabindex="0"><svg class="media-game-deck-icon media-game-deck-icon--verified"[^>]*aria-hidden="true"/,
     "focusable, so keyboard and touch users can reveal the text too");
-  assert.match(verified, /<\/svg><span class="ps3-deck-label">\{\{ t:plugin-media\.games\.deck\.verified \}\}<\/span><\/span><\/dd>$/);
+  assert.match(verified, /<\/svg><span class="media-game-deck-label">\{\{ t:plugin-media\.games\.deck\.verified \}\}<\/span><\/span><\/div>$/);
   assert.doesNotMatch(verified, /<title>/, "no second, native tooltip");
-  assert.match(deck("Hollow Knight Demo"), /ps3-deck-icon--unknown[^]*deck\.unknown/);
+  assert.match(deck("Hollow Knight Demo"), /media-game-deck-icon--unknown[^]*deck\.unknown/);
   assertTranslatable(html);
 });
 
@@ -640,7 +640,7 @@ test("PC card shows Steam's short description in the visitor's language", async 
   const fetcher = await setup();
   const tr = (await slot.execute("hollow knight", { ...context, locale: "tr-TR" })).html;
   const hk = panelOf(tr, "Hollow Knight");
-  assert.match(hk, /<p class="ps3-description">Hollow Knight&#39;ta kendi yolunu çiz!<\/p>/);
+  assert.match(hk, /<p class="media-plot">Hollow Knight&#39;ta kendi yolunu çiz!<\/p>/);
   assert.doesNotMatch(tr, /\[turkish\]/, "the card keeps Steam's English name");
   assert.equal(fetcher.to("en.wikipedia.org"), 0, "PC cards do not ask Wikipedia");
 
@@ -654,7 +654,7 @@ test("PC description falls back to English and follows showDescription", async (
   assert.match(panelOf(de, "Hollow Knight"), /Forge your own path in Hollow Knight!/);
 
   await setup({ settings: { showDescription: "false" } });
-  assert.doesNotMatch(await pcHtml("hollow knight"), /ps3-description/);
+  assert.doesNotMatch(await pcHtml("hollow knight"), /media-plot/);
 });
 
 test("PC cover comes from SteamGridDB by Steam app id, not by name", async () => {
@@ -662,7 +662,7 @@ test("PC cover comes from SteamGridDB by Steam app id, not by name", async () =>
   const settings = { steamGridDbApiKey: "key", showDescription: "false" };
   await setup({ settings, sgdbGames: [{ id: 5, name: "Hollow Knight" }] });
   const panel = panelOf(await pcHtml("hollow knight"), "Hollow Knight");
-  assert.match(panel, /<img class="ps3-cover" src="\/api\/proxy\/image\?url=https%3A%2F%2Fcdn2\.steamgriddb\.com%2Fgrid%2Fsteam-367520\.png"/);
+  assert.match(panel, /class="media-poster"><img src="\/api\/proxy\/image\?url=https%3A%2F%2Fcdn2\.steamgriddb\.com%2Fgrid%2Fsteam-367520\.png"/);
   assert.doesNotMatch(panel, /cover\.png/);
 });
 
@@ -693,7 +693,7 @@ test("plain search finds PS3 games in the local GameTDB list, with no platform w
   const fetcher = await setup();
   const { html } = await run("skate 3 game");
   assert.equal(nameOf(html), "Skate 3", "card for the PS3 title id, compatibility asked by id");
-  assert.match(html, /<span class="ps3-id">BLUS30464<\/span>/);
+  assert.match(html, /<span class="media-game-id">BLUS30464<\/span>/);
   // The fake rpcs3.net knows no Demon's Souls id: the card comes from the GameTDB list, US release first.
   const card = (await run("demon's souls")).html;
   assert.match(card, /BLUS30443/);
@@ -749,16 +749,16 @@ test("a PlayStation result is a card for its best title id, without a region bad
   const { title, html } = await run("persona ps2");
   assert.equal(title, "");
   assert.equal(nameOf(html), "Persona 3");
-  assert.match(html, /<span class="ps3-id">SLUS-21621<\/span>/, "the playable US release gets the card");
-  assert.match(html, /ps3-compat--playable/);
-  assert.doesNotMatch(html, /ps3-region|ps3-others|<details/);
+  assert.match(html, /<span class="media-game-id">SLUS-21621<\/span>/, "the playable US release gets the card");
+  assert.match(html, /media-game-compat--playable/);
+  assert.doesNotMatch(html, /media-game-region|<details/);
   assertTranslatable(html);
 });
 
 test("ID cards carry the region badge, each its own", async () => {
   await setup();
   const html = (await run("BLUS30464 SLUS-21621")).html;
-  assert.equal(html.match(/ps3-region--us/g)?.length, 2);
+  assert.equal(html.match(/media-game-region--us/g)?.length, 2);
 });
 
 test("Sony's update server is never contacted", async () => {
@@ -778,7 +778,7 @@ test("browserLanguage off keeps PC descriptions in English", async () => {
 
 /* ------------------- PlayStation description in the visitor's language ------------------- */
 
-const description = (html) => /<p class="ps3-description">([^<]*)<\/p>/.exec(html)?.[1];
+const description = (html) => /<p class="media-plot">([^<]*)<\/p>/.exec(html)?.[1];
 
 test("wikiLanguage keeps only a plain language code", () => {
   const { wikiLanguage } = _internals;
@@ -833,7 +833,7 @@ test("browserLanguage off renders the plugin's own text in English", async () =>
   assert.match(html, />RPCS3 compatibility</);
   const pc = await pcHtml("hollow knight");
   assert.doesNotMatch(pc, /\{\{ t:/);
-  assert.match(pc, /class="ps3-deck-label">Verified</);
+  assert.match(pc, /class="media-game-deck-label">Verified</);
 });
 
 test("plain search ignores a trailing 'game' / 'video game' / 'oyunu'", async () => {
@@ -860,7 +860,7 @@ const app = (name, reviews, year) => ({
 });
 const plainNames = async (query) => {
   const { html } = await run(query);
-  return [...html.matchAll(/class="ps3-name"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  return [...html.matchAll(/class="media-title">([^<]*)</g)].map((m) => m[1]);
 };
 
 test("plain search shows a popular game that starts with the search, word by word", async () => {
@@ -968,7 +968,7 @@ test("movie and game tabs share one card", async () => {
 test("a title ID asks only the game source", async () => {
   const fetcher = await setupWithTmdb("Demon's Souls");
   const { html } = await slot.execute("BLUS30443", { ...context, fetch: fetcher });
-  assert.match(html, /ps3-region--us/);
+  assert.match(html, /media-game-region--us/);
   assert.ok(!fetcher.urls.some((u) => /themoviedb|openlibrary/.test(u)), fetcher.urls.join("\n"));
 });
 
