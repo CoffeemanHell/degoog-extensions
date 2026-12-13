@@ -1,13 +1,13 @@
 {
   "name": "degoog-extensions",
-  "description": "Game and book lookup plugins for degoog search.",
+  "description": "Game, movie and book lookup plugins for degoog search.",
   "author": "coffee",
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "test:live": "node tests/openlibrary.selftest.mjs",
+    "test:live": "node tests/books.selftest.mjs",
     "deploy": "./scripts/deploy.sh"
   },
   "plugins": [
@@ -19,9 +19,9 @@
       "type": "slot"
     },
     {
-      "path": "plugins/openlibrary",
-      "name": "Open Library",
-      "description": "Book card for an ISBN or a query like \"1984 book\": cover, author, first publication year, pages and summary. Adds the !book command.",
+      "path": "plugins/media",
+      "name": "Media",
+      "description": "Movie and TV cards from TMDB (API key needed) with the source novel as a tab, linked through Wikidata. Book cards for an ISBN or a query like \"1984 book\". Adds the !book command. Replaces Open Library.",
       "version": "1.0.0",
       "type": "slot"
     }

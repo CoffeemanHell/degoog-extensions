@@ -1,7 +1,7 @@
 {
-  "tmdb-slot": {
-    "name": "TMDb",
-    "description": "Arama sonuçlarının üzerinde film/dizi ayrıntılarını gösterir.",
+  "media-slot": {
+    "name": "Medya",
+    "description": "Film, dizi ve kitap kartları: TMDB ayrıntıları, uyarlandığı roman ayrı sekmede; ISBN veya \"kitap sefiller\" için kitap kartı.",
     "keywords": "dizi, dizisi, filmi, oyuncu, oyuncular, oyuncuları, yönetmen, yönetmeni, sezon, bölüm, fragman, fragmanı, izle, belgesel, çizgi film, devam filmi, dublaj, altyazı, altyazılı, film müziği",
     "settings": {
       "apiKey": {
@@ -53,5 +53,23 @@
       "topBilledCast": "Başroldeki Oyuncular",
       "seriesCast": "Dizi Oyuncuları"
     }
+  },
+  "media-command": {
+    "name": "Open Library",
+    "description": "Open Library'de kitap adı, yazar veya ISBN ile arar."
+  },
+  "plugin-media": {
+    "labels": {
+      "author": "Yazar",
+      "firstPublished": "İlk yayın",
+      "pages": "Sayfa",
+      "editions": "Baskı sayısı",
+      "isbn": "ISBN",
+      "genres": "Tür",
+      "subjects": "Konular"
+    },
+    "more": "Diğer sonuçlar",
+    "noResults": "Sonuç yok:",
+    "usage": "Kitap adı veya ISBN yaz, örneğin"
   }
 }

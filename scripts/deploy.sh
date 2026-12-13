@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy plugins to the netcup degoog instance and restart it.
-# Usage: scripts/deploy.sh [plugin ...]   (default: every folder in plugins/ except tmdb-slot)
+# Usage: scripts/deploy.sh [plugin ...]   (default: every folder in plugins/)
 set -euo pipefail
 
 HOST="${DEGOOG_HOST:-netcup}"
@@ -8,8 +8,7 @@ REMOTE=/srv/degoog/data/plugins
 cd "$(dirname "$0")/.."
 
 plugins=("$@")
-# tmdb-slot only on request: the server runs the official copy (same slot id "tmdb"); disable that one first.
-[ ${#plugins[@]} -eq 0 ] && plugins=($(ls plugins | grep -vx tmdb-slot))
+[ ${#plugins[@]} -eq 0 ] && plugins=($(ls plugins))
 
 npm test --silent
 

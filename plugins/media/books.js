@@ -1,12 +1,13 @@
 /**
- * Open Library - degoog slot + bang.
+ * Book half of the media plugin (formerly the Open Library plugin).
  *
- * Slot: a bare ISBN-10/13 in the search bar shows a book card.
+ * Slot (via index.js): an ISBN-10/13 or "kitap X" / "X book" shows a book card; a film's source
+ * novel is found through Wikidata and shown as a tab next to the film.
  * Bang: `!book <title or ISBN>` (aliases `!kitap`, `!ol`) searches by title, author or ISBN.
  * Data: https://openlibrary.org/dev/docs/api/search, covers via degoog's image proxy.
  */
 
-const PLUGIN_ID = "openlibrary";
+const PLUGIN_ID = "media";
 const API = "https://openlibrary.org";
 const COVER = (id) => `https://covers.openlibrary.org/b/id/${id}-L.jpg`;
 const INVENTAIRE = "https://inventaire.io";
@@ -14,14 +15,25 @@ const FIELDS = [
   "key", "title", "subtitle", "author_name", "first_publish_year", "cover_i", "isbn",
   "number_of_pages_median", "subject", "edition_count", "author_alternative_name",
 ].join(",");
-const USER_AGENT = "degoog-openlibrary/1.0 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+const USER_AGENT = "degoog-media/1.0 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 const TIMEOUT_MS = 8000;
 const MAX_BYTES = 2 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RESULTS = 6;
-const EMPTY = Object.freeze({ title: "", html: "" });
 
-let template = "";
+const template = `<div class="ol-card">
+  <div class="ol-head">
+    {{cover}}
+    <div class="ol-main">
+      <div class="ol-kicker">Open Library</div>
+      <a class="ol-title" href="{{url}}" rel="noopener noreferrer">{{title}}</a>
+      {{subtitle}}
+      {{details}}
+    </div>
+  </div>
+  {{description}}
+  {{more}}
+</div>`;
 let pluginFetch = null;
 let cache = null;
 
@@ -368,19 +380,24 @@ async function lookup(query, context, { allowTitle, strict = false }) {
   ]);
   // Keyword queries guess at intent, so an unconvincing hit shows nothing rather than a wrong book.
   if (strict && !isbn && !confidentMatch(query, first, work)) return "";
+  return renderBook(first, work, olDescription, editionCover, context, isbn, renderMore(rest));
+}
+
+async function renderBook(first, work, olDescription, editionCover, context, isbn, more = "") {
+  const fetcher = context?.fetch ?? pluginFetch;
+  const lang = wikiLanguage(context?.locale);
   const facts = await fetchWorkFacts(work.qid, lang, fetcher);
   // Open Library text is English: prefer it for English visitors, Wikipedia for everyone else.
   const description = lang === "en" ? olDescription || work.text : work.text || olDescription;
   const coverUrl = editionCover || (first.cover_i ? COVER(first.cover_i) : "");
-  return renderCard(first, description, coverUrl, context, isbn, renderMore(rest), facts);
+  return renderCard(first, description, coverUrl, context, isbn, more, facts);
 }
 
 /* ---------------------------------------------------------------- exports */
 
 function setup(ctx) {
-  template = typeof ctx?.template === "string" ? ctx.template : "";
   pluginFetch = typeof ctx?.fetch === "function" ? ctx.fetch : null;
-  cache = typeof ctx?.useCache === "function" ? ctx.useCache(`ext:${PLUGIN_ID}`, DAY_MS) : null;
+  cache = typeof ctx?.useCache === "function" ? ctx.useCache("ext:media-books", DAY_MS) : null;
 }
 
 const safeLookup = async (query, context, opts) => {
@@ -392,23 +409,74 @@ const safeLookup = async (query, context, opts) => {
   }
 };
 
-export const slot = {
-  id: PLUGIN_ID,
-  name: "Open Library",
-  description: "Shows a book card for an ISBN, or for a query like \"kitap sefiller\" / \"1984 book\".",
-  isClientExposed: false,
-  supportsNojs: true,
-  position: "at-a-glance",
-  slotPositions: ["at-a-glance", "above-results", "above-sidebar", "below-sidebar"],
-  init: setup,
-  trigger: (query) => parseIsbn(query) !== null || parseKeywordTitle(query) !== null,
-  async execute(query, context) {
-    if (!template) return EMPTY;
-    const title = parseIsbn(query) ? null : parseKeywordTitle(query);
-    const html = await safeLookup(title ?? query, context, { allowTitle: title !== null, strict: title !== null });
-    return html ? { title: "", html } : EMPTY;
-  },
-};
+export const setupBooks = setup;
+
+/** Whether the slot query asks for a book: an ISBN or "kitap X" / "X book". */
+export const isBookQuery = (query) => parseIsbn(query) !== null || parseKeywordTitle(query) !== null;
+
+/** Book card html for an ISBN or keyword query, "" when there is no convincing match. */
+export function bookSlotHtml(query, context) {
+  const title = parseIsbn(query) ? null : parseKeywordTitle(query);
+  return safeLookup(title ?? query, context, { allowTitle: title !== null, strict: title !== null });
+}
+
+/** Wikidata ids of TMDB titles: P4947 film, P4983 TV series. */
+const TMDB_PROP = { movie: "P4947", tv: "P4983" };
+const claimIds = (claims) => (claims ?? []).map((c) => c?.mainsnak?.datavalue?.value?.id).filter((id) => /^Q\d+$/.test(id ?? ""));
+
+/**
+ * The book a TMDB title is based on: TMDB id → Wikidata item → "based on" (P144) → a written work
+ * (has an author, P50) → its Open Library id (P648), else an exact title search.
+ * Returns { doc, qid } or null. Linked by ids, so a film that only shares a book's name gets no book.
+ */
+async function sourceBook(mediaType, tmdbId, fetcher) {
+  const prop = TMDB_PROP[mediaType];
+  if (!prop || !/^\d+$/.test(String(tmdbId))) return null;
+  return cached(`source:${prop}:${tmdbId}`, async () => {
+    const found = new URLSearchParams({ action: "query", list: "search", srsearch: `haswbstatement:${prop}=${tmdbId}`, srlimit: "1", format: "json" });
+    const film = (await getJson(`/w/api.php?${found}`, fetcher, WIKIDATA))?.query?.search?.[0]?.title;
+    if (!/^Q\d+$/.test(film ?? "")) return null;
+    const basedOn = claimIds((await getJson(`/w/api.php?action=wbgetclaims&entity=${film}&property=P144&format=json`, fetcher, WIKIDATA))?.claims?.P144).slice(0, 3);
+    if (!basedOn.length) return null;
+    const params = new URLSearchParams({ action: "wbgetentities", ids: basedOn.join("|"), props: "labels|claims", languages: "en", format: "json" });
+    const entities = (await getJson(`/w/api.php?${params}`, fetcher, WIKIDATA))?.entities ?? {};
+    for (const qid of basedOn) {
+      const e = entities[qid];
+      if (!e?.claims?.P50) continue; // a comic or game may have no author; a film never has one
+      const olid = (e.claims.P648 ?? []).map((c) => c?.mainsnak?.datavalue?.value).find((v) => /^OL\d+[MW]$/.test(v ?? ""));
+      if (olid) {
+        const q = olid.endsWith("W") ? `key:/works/${olid}` : `edition_key:${olid}`;
+        const doc = (await search({ q, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
+        if (doc) return { doc, qid };
+      }
+      const label = e.labels?.en?.value;
+      const doc = label ? (await search({ title: label, limit: "1" }, fetcher)).find((d) => d?.key && d?.title) : null;
+      if (doc && confidentMatch(label, doc, null)) return { doc, qid };
+    }
+    return null;
+  }, null);
+}
+
+/** Book card for the novel a TMDB title is based on, or null. */
+export async function bookForTmdb(mediaType, tmdbId, context) {
+  try {
+    const fetcher = context?.fetch ?? pluginFetch;
+    const source = await sourceBook(mediaType, tmdbId, fetcher);
+    if (!source) return null;
+    const { doc } = source;
+    const lang = wikiLanguage(context?.locale);
+    const [work, olDescription, editionCover] = await Promise.all([
+      fetchWikipediaSummary(doc, lang, fetcher, null),
+      fetchDescription(doc.key, fetcher),
+      fetchInventaireCover(doc.cover_i ? null : doc.isbn?.[0], fetcher),
+    ]);
+    const html = await renderBook(doc, work.qid ? work : { ...work, qid: source.qid }, olDescription, editionCover, context, null);
+    return { doc, html };
+  } catch (error) {
+    debug(error);
+    return null;
+  }
+}
 
 const bookCommand = {
   name: "Open Library",
@@ -423,7 +491,7 @@ const bookCommand = {
     if (!query) {
       return { title: "Open Library", html: `<p>${t("usage")} <code>!book 1984</code></p>` };
     }
-    const html = template ? await safeLookup(query, context, { allowTitle: true }) : "";
+    const html = await safeLookup(query, context, { allowTitle: true });
     return {
       title: "Open Library",
       html: html || `<p>${t("noResults")} <strong>${escapeHtml(query)}</strong></p>`,
