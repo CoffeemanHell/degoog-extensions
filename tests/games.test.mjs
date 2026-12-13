@@ -125,6 +125,9 @@ const GOG_PRODUCTS = [
   { title: "The Witcher 3: Wild Hunt — Songs of the Past", slug: "the_witcher_3_wild_hunt_songs_of_the_past", productType: "pack" },
   { title: "The Witcher 3: Wild Hunt — Remastered", slug: "the_witcher_3_wild_hunt_game_of_the_year_edition", productType: "pack" },
   { title: "Stardew Valley", slug: "stardew_valley", productType: "game" },
+  { title: "Fallout 2", slug: "fallout_2", productType: "game", releaseDate: "1998.09.30", reviewsCount: 500,
+    genres: [{ name: "Role-playing" }, { name: "Turn-based" }], coverVertical: "https://images.gog-statics.com/fallout2.jpg" },
+  { title: "Obscure Retro", slug: "obscure_retro", productType: "game", releaseDate: "1995.01.01", reviewsCount: 5 },
 ];
 const STEAM_HOSTS = new Set(["store.steampowered.com", "api.steampowered.com"]);
 
@@ -1133,4 +1136,32 @@ test("compatibility off hides Azahar and Cemu", async () => {
   await setup({ settings: { showCompatibility: "false" } });
   assert.deepEqual(compatLines((await run("mario kart 7")).html), []);
   assert.deepEqual(compatLines((await run("breath of the wild wii u")).html), []);
+});
+
+/* ------------------------------- GOG fallback ------------------------------- */
+
+test("a Steam miss falls back to an exact GOG match", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("fallout 2");
+  assert.equal(nameOf(html), "Fallout 2");
+  assert.match(html, /gog\.com\/en\/game\/fallout_2/);
+  assert.match(html, /1998/);
+  assert.match(html, /Role-playing, Turn-based/);
+  assert.match(html, /images\.gog-statics\.com%2Ffallout2\.jpg/);
+  assert.doesNotMatch(html, /store\.steampowered\.com/);
+  assertTranslatable(html);
+});
+
+test("a GOG match under the review floor needs a game word", async () => {
+  await setup();
+  assert.deepEqual(await run("obscure retro"), { title: "", html: "" });
+  assert.equal(nameOf((await run("obscure retro game")).html), "Obscure Retro");
+});
+
+test("a lone GOG match is one card from one catalog request", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.equal(tabLabels((await run("fallout 2")).html).length, 0, "one card, no tab bar");
+  const fetcher = await setup({ settings: { showDescription: "false" } });
+  await run("fallout 2");
+  assert.ok(fetcher.to("catalog.gog.com") >= 1);
 });

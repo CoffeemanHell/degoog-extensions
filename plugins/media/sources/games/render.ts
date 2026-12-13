@@ -4,7 +4,7 @@ import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { normalizeName } from "./util/url.ts";
 import { withTimeout } from "./util/http.ts";
-import { gogUrl } from "./pc/gog.ts";
+import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
@@ -151,6 +151,25 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context?: Ctx): Pr
     .filter((tab) => tab.panel);
 };
 
+/** A PC game Steam does not sell (often an older one), from GOG. */
+const gogTab = (game: GogGame, context?: Ctx): GameTab => ({
+  label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
+  panel: card({
+    poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
+    meta: [t("platform.pc"), esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""],
+    title: game.title,
+    href: game.url,
+    lines: [],
+    plot: "",
+    body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
+  }),
+});
+
+const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
+  const game = await gogGame(title, fetcher).catch(() => null);
+  return game && (plain.intent || game.reviews >= GOG_MIN_REVIEWS) ? game : null;
+};
+
 type CardExtras = { wiki: Wiki | null; emuWiki: string | null; coverUrl: string; region: boolean };
 
 const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: CardExtras) => {
@@ -224,8 +243,9 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
         language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
-  // A plain PC search shows nothing without a PC hit; console-only plain searches skip this.
-  if (platforms.includes("pc") && !(await pcSearch).length) return [];
+  // A plain PC search shows nothing without a PC hit (Steam, else GOG); console-only plain searches skip this.
+  const gog = platforms.includes("pc") && !(await pcSearch).length ? await findGog(title, fetcher, plain) : null;
+  if (platforms.includes("pc") && !(await pcSearch).length && !gog) return [];
   const exact = pcMatchKey(title);
   const psTabs = (
     await Promise.all(
@@ -243,6 +263,6 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
     )
   ).flat();
   const pcRoom = MAX_TABS - psTabs.length;
-  const pc = pcRoom > 0 ? await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context) : [];
+  const pc = gog ? [gogTab(gog, context)] : pcRoom > 0 ? await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context) : [];
   return [...pc, ...psTabs].slice(0, MAX_TABS);
 };
