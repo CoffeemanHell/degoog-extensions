@@ -1,3 +1,5 @@
+import { setupBooks, isBookQuery, bookSlotHtml, bookForTmdb } from "./books.js";
+
 let apiKey = "";
 const opts = { browserLanguage: true, details: true, crew: true, collection: true, personBio: true, exactTitle: true };
 let template = "";
@@ -12,7 +14,7 @@ const DEFAULT_LANG = "en-US";
 const DEFAULT_REGION = "US";
 const DEFAULT_MIN_VOTES = 50;
 let minVotes = DEFAULT_MIN_VOTES;
-const T_PREFIX = "tmdb-slot.template";
+const T_PREFIX = "media-slot.template";
 
 const MEDIA_KEYWORDS =
   /(?<![\p{L}\p{N}])(movie|film|show|series|cast|actor|actress|director|season|episode|trailer|anime|manga|tv|imdb|tmdb|netflix|hulu|streaming|watch|rating|review|screenplay|box\s?office|filmography|remake|sequel|prequel|dubbed|subbed|ost|soundtrack)(?![\p{L}\p{N}])/iu;
@@ -22,7 +24,7 @@ const CAST_PATTERN = /^(.+?)\s+cast\s*$/i;
 const NON_MEDIA_PATTERN =
   /^(how\s|what\s(is|are|does|do)\s(a|an|the)?\s?(best\s)?(way|method|difference|meaning|purpose|reason)|why\s|where\s(can|do|is)|when\s(did|does|is|was)|can\si|should\si|how\sto|define\s|weather|recipe|price\sof|buy\s|download\s|install\s|code\s|error\s|fix\s|debug\s|www\.|https?:)/i;
 
-const LOCALE_NS = "tmdb-slot";
+const LOCALE_NS = "media-slot";
 
 const _keywordPattern = (list) => {
   const words = String(list || "")
@@ -223,6 +225,8 @@ const _tabLabel = (item, mediaType) => {
   const type = mediaType === "tv" ? "TV" : "Movie";
   return year ? `${title} (${type}, ${year})` : `${title} (${type})`;
 };
+
+const _bookLabel = (doc) => (doc.first_publish_year ? `${doc.title} (Book, ${doc.first_publish_year})` : `${doc.title} (Book)`);
 
 const _buildSeasonAccordion = (season, tmdbId) => {
   const name = _esc(season.name || `Season ${season.season_number}`);
@@ -520,6 +524,8 @@ const _search = async (query, context, patterns) => {
       return true;
     });
 
+    // Source novel of the best match, looked up while the details load.
+    const bookTask = bookForTmdb(unique[0].media_type || "movie", unique[0].id, context);
     const enriched = await Promise.all(
       unique.map(async (item) => {
         const mediaType = item.media_type || "movie";
@@ -541,6 +547,8 @@ const _search = async (query, context, patterns) => {
       label: _tabLabel(e.item, e.mediaType),
       panel: _buildItemPanel(e.item, e.details, e.cast, e.mediaType, e.collection, locale),
     }));
+    const book = await bookTask;
+    if (book) tabs.splice(1, 0, { label: _bookLabel(book.doc), panel: book.html });
 
     const content = _wrapTabs(tabs);
     return { title: "", html: _render({ content }) };
@@ -551,10 +559,11 @@ const _search = async (query, context, patterns) => {
 
 export const slot = {
   isClientExposed: false,
-  id: "tmdb",
-  name: "TMDb",
+  id: "media",
+  name: "Media",
   position: "above-results",
-  description: "Shows movie/TV show details above search results.",
+  slotPositions: ["above-results", "at-a-glance", "above-sidebar", "below-sidebar"],
+  description: "Movie, TV and book cards: TMDB details with the source novel as a tab, and book cards for ISBNs or \"kitap X\".",
 
   settingsSchema: [
     {
@@ -625,7 +634,8 @@ export const slot = {
   init(ctx) {
     template = ctx.template;
     if (ctx.signProxyUrl) _signProxy = ctx.signProxyUrl;
-    if (typeof ctx.useCache === "function") _cache = ctx.useCache("ext:tmdb", CACHE_TTL_MS);
+    if (typeof ctx.useCache === "function") _cache = ctx.useCache("ext:media", CACHE_TTL_MS);
+    setupBooks(ctx);
   },
 
   configure(settings) {
@@ -639,12 +649,15 @@ export const slot = {
 
   trigger(query) {
     const q = query.trim();
+    if (isBookQuery(q)) return true;
     if (q.length < 2 || q.length > 80) return false;
     if (NON_MEDIA_PATTERN.test(q)) return false;
     return true;
   },
 
   async execute(query, context) {
+    // Books need no TMDB key; Open Library answers are cached inside books.js.
+    if (isBookQuery(query)) return { title: "", html: await bookSlotHtml(query, context) };
     if (!apiKey) return { title: "", html: "" };
     // Rendered HTML, not raw TMDB answers: one small entry per search instead of up to 11 big ones.
     const key = `${_settingsKey}|${context?.locale ?? ""}|${query.trim()}`;
@@ -657,4 +670,5 @@ export const slot = {
   },
 };
 
-export default { slot };
+// The !book command.
+export { default } from "./books.js";

@@ -1,7 +1,7 @@
 {
-  "tmdb-slot": {
-    "name": "TMDb",
-    "description": "Shows movie/TV show details above search results.",
+  "media-slot": {
+    "name": "Media",
+    "description": "Movie, TV and book cards: TMDB details with the source novel as a tab, and book cards for ISBNs or \"book 1984\".",
     "settings": {
       "apiKey": {
         "label": "API Key",
@@ -52,5 +52,23 @@
       "topBilledCast": "Top Billed Cast",
       "seriesCast": "Series Cast"
     }
+  },
+  "media-command": {
+    "name": "Open Library",
+    "description": "Search books on Open Library by title, author or ISBN."
+  },
+  "plugin-media": {
+    "labels": {
+      "author": "Author",
+      "firstPublished": "First published",
+      "pages": "Pages",
+      "editions": "Editions",
+      "isbn": "ISBN",
+      "genres": "Genre",
+      "subjects": "Subjects"
+    },
+    "more": "More results",
+    "noResults": "No results for",
+    "usage": "Type a book title or an ISBN, for example"
   }
 }

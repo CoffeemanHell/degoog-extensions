@@ -1,14 +1,15 @@
 // Run: npm run test:live  (hits the real Open Library, Wikidata and Wikipedia APIs)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import book, { slot, wikiLanguage } from "../plugins/openlibrary/index.js";
+import book, { wikiLanguage } from "../plugins/media/books.js";
+import { slot } from "../plugins/media/index.js";
 
 // Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
 const locales = Object.fromEntries(
-  ["en", "tr"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/openlibrary/locales/${l}.json`, import.meta.url), "utf8"))]),
+  ["en", "tr"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
 );
 const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
-assert.deepEqual(keys(locales.tr).sort(), keys(locales.en).sort());
+// Key parity across locales is checked offline in books.test.mjs.
 const render = (html, lang) =>
   html.replace(/\{\{\s*t:([^}]+?)\s*\}\}/g, (_, key) => {
     const text = key.split(".").reduce((n, k) => n?.[k], locales[lang]);
@@ -16,7 +17,7 @@ const render = (html, lang) =>
     return text;
   });
 
-const template = readFileSync(new URL("../plugins/openlibrary/template.html", import.meta.url), "utf8");
+const template = "{{content}}";
 
 /* ---------- live (real APIs) ---------- */
 const ctx = {

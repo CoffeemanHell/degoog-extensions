@@ -1,7 +1,8 @@
 // Run: npm test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import book, { slot, parseIsbn, parseKeywordTitle, wikiLanguage, titleSimilarity, confidentMatch, earliestYear, spell } from "../plugins/openlibrary/index.js";
+import book, { isBookQuery, parseIsbn, parseKeywordTitle, titleSimilarity, confidentMatch, earliestYear, spell } from "../plugins/media/books.js";
+import { slot } from "../plugins/media/index.js";
 
 assert.ok(spell("Dmitri Gluhovski'nin").includes(spell("Glukhovsky").slice(0, 5)));
 assert.equal(spell("Dostojevski").slice(0, 5), spell("Dostoyevsky").slice(0, 5));
@@ -13,10 +14,13 @@ assert.equal(earliestYear(undefined), "");
 
 // Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
 const locales = Object.fromEntries(
-  ["en", "tr"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/openlibrary/locales/${l}.json`, import.meta.url), "utf8"))]),
+  ["en", "tr", "it"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
 );
 const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
-assert.deepEqual(keys(locales.tr).sort(), keys(locales.en).sort());
+// media-slot.keywords: extra media words per language; English ones are built into index.js.
+const shared = (l) => keys(locales[l]).filter((k) => k !== "media-slot.keywords").sort();
+assert.deepEqual(shared("tr"), shared("en"));
+assert.deepEqual(shared("it"), shared("en"));
 const render = (html, lang) =>
   html.replace(/\{\{\s*t:([^}]+?)\s*\}\}/g, (_, key) => {
     const text = key.split(".").reduce((n, k) => n?.[k], locales[lang]);
@@ -30,7 +34,7 @@ assert.equal(parseIsbn("080442957X"), "080442957X");
 assert.equal(parseIsbn("9780451524936"), null); // bad checksum
 assert.equal(parseIsbn("1984"), null);
 assert.equal(parseIsbn("sefiller"), null);
-assert.equal(slot.trigger("hello world"), false);
+assert.equal(isBookQuery("hello world"), false);
 assert.equal(parseKeywordTitle("kitap sefiller"), "sefiller");
 assert.equal(parseKeywordTitle("KİTAP Sefiller"), "sefiller");
 assert.equal(parseKeywordTitle("suç ve ceza kitabı"), "suç ve ceza");
@@ -53,7 +57,7 @@ assert.equal(confidentMatch("python", doc("Learning Python", 23), null), false);
 assert.equal(confidentMatch("1984", doc("Nineteen Eighty-Four", 727), { qid: "Q208460" }), true, "Wikidata found it");
 
 /* ---------- offline: failures are cached briefly, parallel lookups share one request ---------- */
-const template = readFileSync(new URL("../plugins/openlibrary/template.html", import.meta.url), "utf8");
+const template = "{{content}}";
 const memoryCache = () => {
   const m = new Map();
   return { get: async (k) => (m.has(k) ? m.get(k) : null), set: async (k, v) => void m.set(k, v) };
