@@ -442,9 +442,6 @@ const _createMemoryCache = (defaultTtlMs, limit = CACHE_ENTRY_LIMIT) => {
       if (entries.size >= limit) entries.delete(entries.keys().next().value);
       entries.set(key, { value, expires: Date.now() + ttlMs });
     },
-    async delete(key) {
-      entries.delete(key);
-    },
     async clear() {
       entries.clear();
     },
@@ -1369,11 +1366,20 @@ const _findEmulatorWikiPage = (platform, name, fetcher) => {
   );
 };
 
+/** Normalized names, built once per loaded database instead of on every search. */
+const nameIndex = new WeakMap();
+const _indexed = (db, build) => {
+  let rows = nameIndex.get(db);
+  if (!rows) nameIndex.set(db, (rows = build(db)));
+  return rows;
+};
+
 const _searchPs2 = async (_title, key, fetcher) => {
   const db = await ps2Db.load(fetcher);
+  const index = _indexed(db, (map) => [...map.values()].map((entry) => ({ entry, normalized: _normalizeName(entry.name) })));
   const rows = [];
-  for (const entry of db.values()) {
-    if (!_normalizeName(entry.name).includes(key)) continue;
+  for (const { entry, normalized } of index) {
+    if (!normalized.includes(key)) continue;
     rows.push({
       id: entry.id,
       platform: "ps2",
@@ -1389,11 +1395,16 @@ const _searchPs2 = async (_title, key, fetcher) => {
 
 const _searchPs4 = async (_title, key, fetcher) => {
   const db = await shadDb.load(fetcher);
+  const index = _indexed(db, (data) =>
+    Object.keys(data)
+      .filter((id) => /^CUSA\d{5}$/.test(id))
+      .map((id) => ({ id, best: _bestShadEntry(data[id]) }))
+      .filter(({ best }) => best?.name)
+      .map((row) => ({ ...row, normalized: _normalizeName(row.best.name) })),
+  );
   const rows = [];
-  for (const id of Object.keys(db)) {
-    if (!/^CUSA\d{5}$/.test(id)) continue;
-    const best = _bestShadEntry(db[id]);
-    if (!best?.name || !_normalizeName(best.name).includes(key)) continue;
+  for (const { id, best, normalized } of index) {
+    if (!normalized.includes(key)) continue;
     const issue = String(best.issue_number || "").trim();
     rows.push({
       id,
@@ -1442,9 +1453,10 @@ const _searchPs3 = async (title, key, fetcher) => {
  */
 const _searchPs3Local = async (_title, key, fetcher) => {
   const db = await ps3Db.load(fetcher);
+  const index = _indexed(db, (map) => [...map].map(([id, name]) => ({ id, name, normalized: _normalizeName(name) })));
   const rows = [];
-  for (const [id, name] of db) {
-    if (!_normalizeName(name).includes(key)) continue;
+  for (const { id, name, normalized } of index) {
+    if (!normalized.includes(key)) continue;
     rows.push({
       id,
       platform: "ps3",
