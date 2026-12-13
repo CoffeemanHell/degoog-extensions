@@ -182,11 +182,14 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
       if (artwork?.title) game.name = artwork.title;
     }
     const language = state.settings.browserLanguage ? wikiLanguage(context?.locale) : "en";
-    const [artwork, wiki, emuWiki] = await Promise.all([
+    const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
       state.settings.showDescription ? fetchWikiSummary(game.name, fetcher, platform.wikiHint, language) : null,
       findEmulatorWikiPage(key, game.name, fetcher),
+      platform.compat?.(game.name, fetcher).catch(() => null) ?? null,
     ]);
+    if (named?.compat) game.compat = named.compat;
+    const emuWiki = named?.page ?? emuWikiPage;
 
     const coverUrl =
       artwork?.url && typeof context?.signProxyUrl === "function"

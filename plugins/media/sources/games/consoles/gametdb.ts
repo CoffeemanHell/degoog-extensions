@@ -1,7 +1,7 @@
 import { indexed, regionOf } from "./common.ts";
 import { normalizeName } from "../util/url.ts";
 import { createRemoteDb } from "../util/remote-db.ts";
-import type { Console, ConsoleCard, Fetch, Row } from "../types.ts";
+import type { ConsoleCard, Fetch, Row } from "../types.ts";
 
 export type TdbConsole = "gc" | "wii" | "wiiu" | "ds" | "3ds" | "switch";
 
@@ -42,8 +42,6 @@ const belongs = (platform: TdbConsole, id: string) =>
   platform === "gc" ? /^[GD]/.test(id) : platform === "wii" ? !/^[GD]/.test(id) : true;
 
 const load = (platform: TdbConsole, fetcher: Fetch | null) => databases.get(FILES[platform].file)!.load(fetcher);
-
-export const isTdbConsole = (platform: Console): platform is TdbConsole => platform in FILES;
 
 export const resolveTdbCard = async (platform: TdbConsole, id: string, fetcher: Fetch | null): Promise<ConsoleCard | null> => {
   const name = (await load(platform, fetcher)).get(id);

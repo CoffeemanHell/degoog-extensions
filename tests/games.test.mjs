@@ -60,6 +60,9 @@ const TDB_FILES = {
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
   "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\n"),
 };
+const AZAHAR_LIST = [
+  { compatibility: 0, directory: "mario-kart-7", releases: [{ id: "0004000000030800" }], title: "Mario Kart 7" },
+];
 const DUCK_DB = `SLUS-00594:
   name: "Metal Gear Solid (Disc 1)"
   saveName: "Metal Gear Solid (USA) (Disc 1)"
@@ -172,6 +175,7 @@ function pcResponse(url, apps) {
 /** A fetch that answers for every upstream the plugin talks to and records each request. */
 function fakeFetch({
   rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false,
+  azahar = AZAHAR_LIST, cemuDown = false,
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
 } = {}) {
   const calls = [];
@@ -200,7 +204,15 @@ function fakeFetch({
     if (hostname === "rpcs3.net") {
       return json({ results: { BLUS30464: { title: rpcs3Title, status: "Playable" } } });
     }
-    if (hostname === "raw.githubusercontent.com") return new Response(pathname.includes("/duckstation/") ? DUCK_DB : GAME_INDEX);
+    if (hostname === "raw.githubusercontent.com") {
+      if (pathname.includes("/azahar-emu/")) return json(azahar);
+      return new Response(pathname.includes("/duckstation/") ? DUCK_DB : GAME_INDEX);
+    }
+    if (hostname === "wiki.cemu.info") {
+      if (cemuDown) return new Response("", { status: 500 });
+      const page = new URL(url).searchParams.get("page");
+      return json({ parse: { title: page, wikitext: { "*": "{{Infobox VG\n|title = x\n|rating = Perfect \n}}" } } });
+    }
     if (hostname === "github.com") return json(SHAD_DB);
     if (hostname === "www.steamgriddb.com") {
       const steamId = /\/grids\/steam\/(\d+)$/.exec(pathname)?.[1];
@@ -1085,4 +1097,40 @@ test("one name on Wii U and Switch gives a tab for each", async () => {
   assert.match(html, /gametdb\.com\/Switch\/AAAAA/);
   assert.equal(tabLabels((await run("breath of the wild nintendo switch")).html).length, 0, "single card has no tab bar");
   assert.match((await run("breath of the wild nintendo switch")).html, /AAAAA/);
+});
+
+/* --------------------------- Azahar and Cemu compat --------------------------- */
+
+test("3DS card shows Azahar compatibility", async () => {
+  await setup();
+  const { html } = await run("mario kart 7");
+  assert.deepEqual(compatLines(html), ["perfect"]);
+  assert.match(html, /compatibilityAzahar|Azahar compatibility/);
+  assertTranslatable(html);
+});
+
+test("untested 3DS game shows no compatibility line", async () => {
+  await setup({ azahar: [{ ...AZAHAR_LIST[0], compatibility: 99 }] });
+  assert.deepEqual(compatLines((await run("mario kart 7")).html), []);
+});
+
+test("Wii U card shows the Cemu rating and links the Cemu wiki", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("breath of the wild wii u");
+  assert.deepEqual(compatLines(html), ["perfect"]);
+  assert.match(html, /compatibilityCemu|Cemu compatibility/);
+  assert.match(html, /wiki\.cemu\.info\/wiki\/The_Legend_of_Zelda(?::|%3A)_Breath_of_the_Wild/);
+});
+
+test("a Cemu wiki failure keeps the Wii U card", async () => {
+  await setup({ cemuDown: true });
+  const { html } = await run("breath of the wild wii u");
+  assert.match(html, /ALZE01/);
+  assert.deepEqual(compatLines(html), []);
+});
+
+test("compatibility off hides Azahar and Cemu", async () => {
+  await setup({ settings: { showCompatibility: "false" } });
+  assert.deepEqual(compatLines((await run("mario kart 7")).html), []);
+  assert.deepEqual(compatLines((await run("breath of the wild wii u")).html), []);
 });

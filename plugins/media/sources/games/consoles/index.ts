@@ -2,6 +2,7 @@ import { resolvePs1Card, searchPs1 } from "./ps1.ts";
 import { resolvePs2Card, searchPs2 } from "./ps2.ts";
 import { resolvePs3Card, searchPs3Local } from "./ps3.ts";
 import { resolvePs4Card, searchPs4 } from "./ps4.ts";
+import { azaharCompat, cemuCompat, type NamedCompat } from "./compat.ts";
 import { resolveTdbCard, searchTdb, type TdbConsole } from "./gametdb.ts";
 import { normalizeName } from "../util/url.ts";
 import type { Console, ConsoleCard, Fetch, Row } from "../types.ts";
@@ -12,12 +13,14 @@ export type ConsolePlatform = {
   wikiHint: string;
   adoptArtworkTitle: boolean;
   resolve(id: string, fetcher: Fetch | null): Promise<ConsoleCard | null>;
+  compat?(name: string, fetcher: Fetch | null): Promise<NamedCompat | null>;
 };
 
-const tdb = (platform: TdbConsole, wikiHint: string): ConsolePlatform => ({
+const tdb = (platform: TdbConsole, wikiHint: string, compat?: ConsolePlatform["compat"]): ConsolePlatform => ({
   wikiHint,
   adoptArtworkTitle: true,
   resolve: (id, fetcher) => resolveTdbCard(platform, id, fetcher),
+  compat,
 });
 
 const tdbSearch = (platform: TdbConsole) => (key: string, fetcher: Fetch | null) => searchTdb(platform, key, fetcher);
@@ -30,9 +33,9 @@ export const PLATFORMS: Readonly<Record<Console, ConsolePlatform>> = Object.free
   ps4: { wikiHint: "PS4", adoptArtworkTitle: true, resolve: resolvePs4Card },
   gc: tdb("gc", "GC"),
   wii: tdb("wii", "Wii"),
-  wiiu: tdb("wiiu", "WiiU"),
+  wiiu: tdb("wiiu", "WiiU", cemuCompat),
   ds: tdb("ds", "DS"),
-  "3ds": tdb("3ds", "3DS"),
+  "3ds": tdb("3ds", "3DS", azaharCompat),
   switch: tdb("switch", "Switch"),
 });
 

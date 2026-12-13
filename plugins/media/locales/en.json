@@ -122,7 +122,9 @@
         "genre": "Genre",
         "platforms": "Platforms",
         "steamDeck": "Steam Deck",
-        "compatibilityDuckstation": "DuckStation compatibility"
+        "compatibilityDuckstation": "DuckStation compatibility",
+        "compatibilityAzahar": "Azahar compatibility",
+        "compatibilityCemu": "Cemu compatibility"
       },
       "compat": {
         "unknown": "Unknown",

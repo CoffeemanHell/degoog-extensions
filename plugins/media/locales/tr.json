@@ -123,7 +123,9 @@
         "genre": "Tür",
         "platforms": "Platformlar",
         "steamDeck": "Steam Deck",
-        "compatibilityDuckstation": "DuckStation uyumluluğu"
+        "compatibilityDuckstation": "DuckStation uyumluluğu",
+        "compatibilityAzahar": "Azahar uyumluluğu",
+        "compatibilityCemu": "Cemu uyumluluğu"
       },
       "compat": {
         "unknown": "Bilinmiyor",
