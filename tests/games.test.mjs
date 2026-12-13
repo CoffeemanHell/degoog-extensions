@@ -187,6 +187,7 @@ function pcResponse(url, apps) {
 function fakeFetch({
   rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false,
   azahar = AZAHAR_LIST, cemuDown = false, stalled = [], // hosts that never answer
+  stalledPaths = [], delays = {}, // URL parts that never answer; ms of delay per host
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
 } = {}) {
   const calls = [];
@@ -207,7 +208,8 @@ function fakeFetch({
     const { hostname, pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${hostname}`);
     urls.push(url);
-    if (hang || stalled.includes(hostname)) return new Promise(() => {});
+    if (hang || stalled.includes(hostname) || stalledPaths.some((part) => url.includes(part))) return new Promise(() => {});
+    if (delays[hostname]) await new Promise((resolve) => setTimeout(resolve, delays[hostname]));
     if (hostname === "www.gametdb.com") return new Response(TDB_FILES[pathname] ?? PS3_TITLES);
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
@@ -1235,5 +1237,21 @@ test("a stalled console list does not cost the PC result", async () => {
 
 test("a stalled GOG does not cost the console fallback", async () => {
   await setup({ steamApps: {}, stalled: ["catalog.gog.com"] });
+  assert.equal(nameOf((await run("persona 3")).html), "Persona 3");
+});
+
+test("a stalled Azahar list keeps the PC card and the 3DS card", { timeout: 15000 }, async () => {
+  await setup({ steamApps: { 1: pcApp("Mario Kart 7", 5000, 2011) }, stalledPaths: ["/azahar-emu/"], settings: { showDescription: "false" } });
+  const { html } = await run("mario kart 7");
+  assert.deepEqual(tabLabels(html), ["Mario Kart 7 (PC, 2011)", "Mario Kart 7 (3DS)"]);
+  assert.deepEqual(compatLines(html), [], "no Azahar line without its list");
+});
+
+test("a slow Steam miss, a stalled GOG and a slow wiki still give the console card", { timeout: 15000 }, async () => {
+  await setup({
+    steamApps: {},
+    stalled: ["catalog.gog.com"],
+    delays: { "store.steampowered.com": 4000, "en.wikipedia.org": 2000 },
+  });
   assert.equal(nameOf((await run("persona 3")).html), "Persona 3");
 });

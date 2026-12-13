@@ -50,4 +50,4 @@ export type PcGame = {
 };
 
 /** How a plain search judges a match: review floor, and whether the query named a game ("… game"). */
-export type Plain = { minReviews: number; intent: boolean; hinted?: boolean };
+export type Plain = { minReviews: number; intent: boolean; hinted?: boolean; until?: number };

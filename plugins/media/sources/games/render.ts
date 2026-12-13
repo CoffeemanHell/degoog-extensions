@@ -26,6 +26,13 @@ export const t = (key: string) => {
 
 export type GameTab = { label: string; panel: string };
 
+/** When a search must be done: the slot's card deadline, less a margin for rendering. */
+export const searchDeadline = () => Date.now() + CARD_TIMEOUT_MS - 500;
+
+/** Waits for an optional lookup only until the deadline; a late one is dropped, never the card. */
+const optional = <T>(task: Promise<T> | T, until: number): Promise<T | null> =>
+  withTimeout(Promise.resolve(task), Math.max(0, until - Date.now())).catch(() => null);
+
 /** Tab labels: "Mario Kart Wii (Wii)". */
 const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
   ps1: "PS1", ps2: "PS2", ps3: "PS3", ps4: "PS4", gc: "GameCube", wii: "Wii", wiiu: "Wii U", ds: "DS", "3ds": "3DS", switch: "Switch",
@@ -59,10 +66,10 @@ export const bestRow = (rows: Row[]) => {
   }, rows[0]);
 };
 
-const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context?: Ctx) => {
+const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const topName = normalizeName(rows[0].name);
   const best = bestRow(rows.filter((row) => normalizeName(row.name) === topName));
-  const tab = await withTimeout(renderTarget({ platform, id: best.id }, fetcher, context), CARD_TIMEOUT_MS).catch(() => null);
+  const tab = await withTimeout(renderTarget({ platform, id: best.id }, fetcher, context, { until }), CARD_TIMEOUT_MS).catch(() => null);
   return tab?.panel ?? "";
 };
 
@@ -115,12 +122,12 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
   return `${linux} ${os("macOS", platforms.mac)} ${os("Windows", platforms.windows)}`;
 };
 
-const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) => {
+const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
   const [artwork, proton, gog] = await Promise.all([
-    state.settings.showCover ? resolveSteamArtwork(game.appid, fetcher) : null,
-    state.settings.showDetails && !game.platforms.linux ? protonTier(game.appid, fetcher) : null,
-    gogUrl(game.name, fetcher),
+    state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
+    state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
+    optional(gogUrl(game.name, fetcher), until),
   ]);
 
   const details = state.settings.showDetails;
@@ -137,10 +144,10 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) 
   });
 };
 
-const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context?: Ctx): Promise<GameTab[]> => {
+const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | undefined, until: number): Promise<GameTab[]> => {
   const panels = await Promise.all(
     games.map((game) =>
-      withTimeout(renderPcCard(game, fetcher, context), CARD_TIMEOUT_MS).catch((error) => {
+      withTimeout(renderPcCard(game, fetcher, context, until), CARD_TIMEOUT_MS).catch((error) => {
         debug(`could not render PC game ${game.appid}:`, error);
         return "";
       }),
@@ -189,7 +196,12 @@ const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
   });
 };
 
-const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null, context?: Ctx, { region = false } = {}): Promise<GameTab | null> => {
+const renderTarget = async (
+  { platform: key, id }: Target,
+  fetcher: Fetch | null,
+  context?: Ctx,
+  { region = false, until = searchDeadline() } = {},
+): Promise<GameTab | null> => {
   try {
     const game = await PLATFORMS[key].resolve(id, fetcher);
     if (!game) return null;
@@ -197,7 +209,7 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
     const platform = PLATFORMS[game.platform];
 
     const wantsCover = state.settings.showCover && Boolean(state.settings.steamGridDbApiKey);
-    const artworkTask = wantsCover ? resolveArtwork(game.name, fetcher) : Promise.resolve(null);
+    const artworkTask = wantsCover ? optional(resolveArtwork(game.name, fetcher), until) : Promise.resolve(null);
     if (platform.adoptArtworkTitle) {
       const artwork = await artworkTask;
       if (artwork?.title) game.name = artwork.title;
@@ -205,9 +217,9 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
     const language = state.settings.browserLanguage ? wikiLanguage(context?.locale) : "en";
     const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
-      state.settings.showDescription ? fetchWikiSummary(game.name, fetcher, platform.wikiHint, language) : null,
-      findEmulatorWikiPage(game.platform, game.name, fetcher),
-      platform.compat?.(game.name, fetcher).catch(() => null) ?? null,
+      state.settings.showDescription ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
+      optional(findEmulatorWikiPage(game.platform, game.name, fetcher), until),
+      platform.compat ? optional(platform.compat(game.name, fetcher), until) : null,
     ]);
     if (named?.compat) game.compat = named.compat;
     const emuWiki = named?.page ?? emuWikiPage;
@@ -223,11 +235,11 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
   }
 };
 
-export const renderTargets = async (targets: Target[], fetcher: Fetch | null, context?: Ctx): Promise<GameTab[]> =>
+export const renderTargets = async (targets: Target[], fetcher: Fetch | null, context?: Ctx, until = searchDeadline()): Promise<GameTab[]> =>
   (
     await Promise.all(
       targets.map((target) =>
-        withTimeout(renderTarget(target, fetcher, context, { region: true }), CARD_TIMEOUT_MS).catch(() => null),
+        withTimeout(renderTarget(target, fetcher, context, { region: true, until }), CARD_TIMEOUT_MS).catch(() => null),
       ),
     )
   ).filter((tab): tab is GameTab => tab !== null);
@@ -261,17 +273,18 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
     );
   // A plain PC search shows nothing without a PC hit (Steam, else GOG); console-only plain searches skip this.
   const steamMissed = platforms.includes("pc") && !(await pcSearch).length;
-  const gog = steamMissed ? await withTimeout(findGog(title, fetcher, plain), GOG_WAIT_MS).catch(() => null) : null;
+  const until = plain.until ?? searchDeadline();
+  const gog = steamMissed ? await optional(findGog(title, fetcher, plain), Math.min(until, Date.now() + GOG_WAIT_MS)) : null;
   if (steamMissed && !gog) return [];
   const [psTabs, pcAll] = await Promise.all([
     Promise.all(
       consoleRows.map(async (search): Promise<GameTab[]> => {
         const { platform, rows } = await search;
-        const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context).catch(() => "") : "";
+        const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context, until).catch(() => "") : "";
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
-    gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context),
+    gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
   ]);
   return [...pcAll.slice(0, MAX_TABS - psTabs.length), ...psTabs].slice(0, MAX_TABS);
 };

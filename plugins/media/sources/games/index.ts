@@ -5,7 +5,7 @@
  */
 import type { Ctx as MediaCtx, InitCtx as MediaInitCtx, Query, Settings as MediaSettings, Source, Tab } from "../../core/types.ts";
 import { ALL_PLATFORMS, CONSOLE_PLAIN_MIN_KEY, CONSOLE_PLAIN_PLATFORMS, analyzeQuery, pcMinReviews } from "./query.ts";
-import { renderNameSearch, renderTargets, type GameTab } from "./render.ts";
+import { renderNameSearch, renderTargets, searchDeadline, type GameTab } from "./render.ts";
 import { caches, getCache } from "./util/cache.ts";
 import { withTimeout } from "./util/http.ts";
 import { CARD_TIMEOUT_MS, DEFAULT_SETTINGS, SETTINGS_SCHEMA, debug, parseToggle, safely, state, toSettings } from "./state.ts";
@@ -18,13 +18,15 @@ const findTabs = async (query: string, context: Ctx): Promise<GameTab[]> => {
   const analysis = analyzeQuery(query);
   if (!analysis) return [];
   const fetcher = context.fetch ?? state.fetch;
-  if (analysis.kind === "ids") return renderTargets(analysis.targets, fetcher, context);
+  // One deadline for the whole search: late optional lookups are dropped, the cards stay.
+  const until = searchDeadline();
+  if (analysis.kind === "ids") return renderTargets(analysis.targets, fetcher, context, until);
   const minReviews = pcMinReviews();
   if (analysis.kind === "console") {
-    return renderNameSearch(analysis, fetcher, context, { minReviews, intent: true, hinted: true });
+    return renderNameSearch(analysis, fetcher, context, { minReviews, intent: true, hinted: true, until });
   }
   for (const name of analysis.names) {
-    const plain = { minReviews, intent: name.intent };
+    const plain = { minReviews, intent: name.intent, until };
     const tabs = await renderNameSearch({ ...name, platforms: ALL_PLATFORMS }, fetcher, context, plain);
     if (tabs.length) return tabs;
   }
@@ -33,7 +35,7 @@ const findTabs = async (query: string, context: Ctx): Promise<GameTab[]> => {
     // A lone short word ("cars", "up") needs a game word; "skate 3" is specific enough.
     const oneWord = !/\s/.test(name.title.trim());
     if (!name.intent && oneWord && name.key.length < CONSOLE_PLAIN_MIN_KEY) continue;
-    const plain = { minReviews, intent: name.intent };
+    const plain = { minReviews, intent: name.intent, until };
     const tabs = await renderNameSearch({ ...name, platforms: CONSOLE_PLAIN_PLATFORMS }, fetcher, context, plain);
     if (tabs.length) return tabs;
   }
