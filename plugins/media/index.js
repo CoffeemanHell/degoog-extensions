@@ -127,7 +127,11 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 let _cache = null;
 let _settingsKey = "";
 
+// Ids in these paths come from TMDB answers: allow only "type/123/sub" shapes, so a bad answer cannot steer the request.
+const TMDB_PATH = /^[a-z_]+(?:\/(?:\d+|[a-z_]+))*(?:\?[^#]*)?$/;
+
 const _tmdb = async (key, path, fetchFn = fetch) => {
+  if (!TMDB_PATH.test(path)) return null;
   const base = "https://api.themoviedb.org/3";
   const sep = path.includes("?") ? "&" : "?";
   const full = `${base}/${path}${sep}api_key=${encodeURIComponent(key)}&language=en-US`;

@@ -165,3 +165,18 @@ test("an explicit book query needs an exact film title, even with exactTitle off
   assert.match(html, /ol-card/);
   assert.doesNotMatch(html, /imdb-title/);
 });
+
+test("an id from a TMDB answer cannot change the request path", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    const body = new URL(url).pathname.endsWith("/search/multi")
+      ? { results: [{ id: "1/../../account", media_type: "movie", title: "Dune", popularity: 90, vote_count: 9000 }] }
+      : {};
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  await slot.execute("dune", { fetch });
+  assert.ok(urls.every((u) => !u.includes("account")), urls.join("\n"));
+});
