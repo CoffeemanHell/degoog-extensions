@@ -289,6 +289,11 @@ a.imdb-cast-card:hover .imdb-cast-name {
   position: relative;
 }
 
+/* degoog pads the slot body by 1rem: pull the tab bar up so it sits on the panel's top edge. */
+.degoog-panel--slot-body-padded .media-result > .media-tabs:first-child {
+  margin-top: -1rem;
+}
+
 .media-tab-bar {
   display: flex;
   gap: 0.25rem;
@@ -315,8 +320,7 @@ a.imdb-cast-card:hover .imdb-cast-name {
 .media-tab-label {
   cursor: pointer;
   flex: 0 0 auto;
-  /* No top padding: degoog's panel already pads 1rem above the tab bar. */
-  padding: 0 0.85rem 0.5rem;
+  padding: 0.6rem 0.85rem 0.5rem;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);
