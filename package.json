@@ -6,8 +6,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
-    "test:live": "node tests/books.selftest.mjs",
+    "test": "bun test tests/",
+    "test:live": "bun tests/books.selftest.mjs",
     "deploy": "./scripts/deploy.sh"
   },
   "plugins": [

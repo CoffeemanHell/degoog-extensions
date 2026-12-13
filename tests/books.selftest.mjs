@@ -1,4 +1,4 @@
-// Run: npm run test:live  (hits the real Open Library, Wikidata and Wikipedia APIs)
+// Run: bun run test:live  (hits the real Open Library, Wikidata and Wikipedia APIs)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import book, { wikiLanguage } from "../plugins/media/books.js";
