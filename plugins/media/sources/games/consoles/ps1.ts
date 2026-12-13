@@ -23,9 +23,11 @@ export const parseDuckStationDb = (text: unknown) => {
   let entry: Ps1Entry | null = null;
   let inCompat = false;
   for (const line of (typeof text === "string" ? text : "").split(/\r?\n/)) {
-    const header = /^([A-Z][A-Z0-9-]+):\s*$/.exec(line);
+    // DuckStation has a few mixed-case serials ("SCEs-03880"); each still starts its own entry.
+    const header = /^([A-Za-z][A-Za-z0-9-]+):\s*$/.exec(line);
     if (header) {
-      entry = { id: header[1], name: header[1], rating: "" };
+      const id = header[1].toUpperCase();
+      entry = { id, name: id, rating: "" };
       inCompat = false;
       db.set(entry.id, entry);
       continue;

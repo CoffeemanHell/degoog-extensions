@@ -134,6 +134,14 @@ test("a title ending in 'book' is looked up whole first", async () => {
   assert.equal(tab?.ref.id, "/works/OL2W");
   const [dune] = await books.tabs({ raw: "the jungle kitabı", isbn: null, bookTitle: "the jungle" }, { fetch });
   assert.equal(dune?.ref.id, "/works/OL3W", "a Turkish keyword is never part of the title");
+  const shuffled = async (url) => {
+    const q = new URL(url).searchParams.get("q");
+    if (!q) return json({});
+    return json({ docs: [q === "The Jungle Book" ? doc("/works/OL4W", "The Book Jungle") : doc("/works/OL3W", "The Jungle")] });
+  };
+  books.init({}); // fresh cache: the same query again
+  const [ordered] = await books.tabs({ raw: "The Jungle Book", isbn: null, bookTitle: "the jungle" }, { fetch: shuffled });
+  assert.equal(ordered?.ref.id, "/works/OL3W", "the same words in another order are not the title");
 });
 
 test("a book without a Wikipedia summary is a miss, not a day-long hit", async () => {

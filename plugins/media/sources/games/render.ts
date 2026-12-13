@@ -190,10 +190,11 @@ const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
 };
 
 const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null, context?: Ctx, { region = false } = {}): Promise<GameTab | null> => {
-  const platform = PLATFORMS[key];
   try {
-    const game = await platform.resolve(id, fetcher);
+    const game = await PLATFORMS[key].resolve(id, fetcher);
     if (!game) return null;
+    // A PS2-shaped serial can resolve to a PS1 game: describe it as one.
+    const platform = PLATFORMS[game.platform];
 
     const wantsCover = state.settings.showCover && Boolean(state.settings.steamGridDbApiKey);
     const artworkTask = wantsCover ? resolveArtwork(game.name, fetcher) : Promise.resolve(null);
@@ -205,7 +206,7 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
     const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
       state.settings.showDescription ? fetchWikiSummary(game.name, fetcher, platform.wikiHint, language) : null,
-      findEmulatorWikiPage(key, game.name, fetcher),
+      findEmulatorWikiPage(game.platform, game.name, fetcher),
       platform.compat?.(game.name, fetcher).catch(() => null) ?? null,
     ]);
     if (named?.compat) game.compat = named.compat;
@@ -231,6 +232,11 @@ export const renderTargets = async (targets: Target[], fetcher: Fetch | null, co
     )
   ).filter((tab): tab is GameTab => tab !== null);
 
+/** How long a name search waits for a console list still downloading, and for GOG after a Steam miss. */
+const CONSOLE_LIST_WAIT_MS = 3000;
+
+const GOG_WAIT_MS = 2500;
+
 type NameSearch = { platforms: readonly Platform[]; title: string; key: string };
 
 export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fetcher: Fetch | null, context: Ctx | undefined, plain: Plain): Promise<GameTab[]> => {
@@ -244,28 +250,28 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
         language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
-  // A plain PC search shows nothing without a PC hit (Steam, else GOG); console-only plain searches skip this.
-  const gog = platforms.includes("pc") && !(await pcSearch).length ? await findGog(title, fetcher, plain) : null;
-  if (platforms.includes("pc") && !(await pcSearch).length && !gog) return [];
+  // Console lists load alongside Steam; a list still downloading is skipped, not waited for.
   const exact = pcMatchKey(title);
-  const psTabs = (
-    await Promise.all(
-      platforms
-        .filter((platform): platform is Console => platform !== "pc")
-        .map((platform) =>
-          searchTitles(platform, key, fetcher)
-            .then((rows) => (!plain.hinted ? rows.filter((row) => pcMatchKey(row.name) === exact) : rows))
-            .then(async (rows): Promise<GameTab[]> => {
-              const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context) : "";
-              return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
-            })
-            .catch(failed(platform)),
-        ),
-    )
-  ).flat();
-  const pcRoom = MAX_TABS - psTabs.length;
-  let pc: GameTab[] = [];
-  if (gog) pc = [gogTab(gog, context)];
-  else if (pcRoom > 0) pc = await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context);
-  return [...pc, ...psTabs].slice(0, MAX_TABS);
+  const consoleRows = platforms
+    .filter((platform): platform is Console => platform !== "pc")
+    .map((platform) =>
+      withTimeout(searchTitles(platform, key, fetcher), CONSOLE_LIST_WAIT_MS)
+        .then((rows) => ({ platform, rows: plain.hinted ? rows : rows.filter((row) => pcMatchKey(row.name) === exact) }))
+        .catch((error: unknown) => ({ platform, rows: failed(platform)(error) as Row[] })),
+    );
+  // A plain PC search shows nothing without a PC hit (Steam, else GOG); console-only plain searches skip this.
+  const steamMissed = platforms.includes("pc") && !(await pcSearch).length;
+  const gog = steamMissed ? await withTimeout(findGog(title, fetcher, plain), GOG_WAIT_MS).catch(() => null) : null;
+  if (steamMissed && !gog) return [];
+  const [psTabs, pcAll] = await Promise.all([
+    Promise.all(
+      consoleRows.map(async (search): Promise<GameTab[]> => {
+        const { platform, rows } = await search;
+        const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context).catch(() => "") : "";
+        return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
+      }),
+    ).then((tabs) => tabs.flat()),
+    gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context),
+  ]);
+  return [...pcAll.slice(0, MAX_TABS - psTabs.length), ...psTabs].slice(0, MAX_TABS);
 };

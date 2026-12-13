@@ -19,7 +19,7 @@ Movie, TV, book and game cards for [degoog](https://degoog-org.github.io/docs/in
 - Compatibility comes only from real emulator data, otherwise the card has no compatibility line: PCSX2 (PS2), RPCS3 (PS3), ShadPS4 (PS4), DuckStation (PS1, rated games only), Azahar (3DS, tested games only), Cemu wiki (Wii U). GameCube, Wii, DS and Switch never show one; GameCube and Wii cards link the Dolphin wiki.
 - Title IDs: PlayStation serials, and 6-character GameCube / Wii / Wii U disc IDs (these also let movies answer, since some look like words). DS, 3DS and Switch are found by name only.
 - Console words narrow a search: `ps1`/`psx`, `ps2`–`ps4`, `gamecube`, `wii`, `wii u`, `3ds`, `nds`/`nintendo ds`, `nintendo switch`.
-- Plain searches: the closer the name, the fewer Steam reviews it needs (exact: **Minimum Steam reviews**, default 1000; starts with the search: 3×; shares words: 8×). A trailing "game" or "oyunu" marks a game search. Console names are matched against local databases, downloaded once a day, so typed text only goes to Steam and GOG.
+- Plain searches: the closer the name, the fewer Steam reviews it needs (exact: **Minimum Steam reviews**, default 1000; starts with the search: 3×; shares words: 8×). A trailing "game" or "oyunu" marks a game search. Console names are matched against local databases, downloaded once a day, so typed text goes to Steam and GOG (and to TMDB when its API key is set); the name of a matched Wii U game goes to the Cemu wiki.
 
 ## Layout
 

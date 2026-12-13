@@ -1,4 +1,4 @@
-import { similarity } from "../../core/match.ts";
+import { similarity, words } from "../../core/match.ts";
 import type { Ctx, InitCtx, Query, Source, Tab } from "../../core/types.ts";
 import { debug, setupEnv } from "./env.ts";
 import {
@@ -80,7 +80,8 @@ export const books: Source = {
       titleEndsInBook ? lookup(q.raw.trim(), ctx, true) : null,
       lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null),
     ]);
-    const exact = whole && similarity(q.raw, whole.doc.title, BOOK_WEIGHTS) >= 1 ? whole : null;
+    // Same words in the same order: "The Book Jungle" is not "The Jungle Book".
+    const exact = whole && words(q.raw).join(" ") === words(whole.doc.title).join(" ") ? whole : null;
     if (exact) return [toTab(exact, 1)];
     const found = part;
     if (!found) return [];

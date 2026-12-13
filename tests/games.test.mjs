@@ -15,6 +15,7 @@ const { slot } = mod;
 const at = (path) => import(new URL(path, gamesUrl).href);
 const _internals = {
   ...(await at("query.ts")),
+  ...(await at("consoles/ps1.ts")),
   ...(await at("consoles/ps2.ts")),
   ...(await at("consoles/ps4.ts")),
   ...(await at("consoles/common.ts")),
@@ -78,6 +79,10 @@ SLUS-00067:
   name: "Castlevania: Symphony of the Night"
   metadata:
     releaseDate: "1997-10-02"
+SCES-03876:
+  name: "Lilo & Stitch - First"
+SCEs-03880:
+  name: "Lilo & Stitch - Second"
 SLUS-21621:
   name: "Not Persona 3"
   compatibility:
@@ -181,7 +186,7 @@ function pcResponse(url, apps) {
 /** A fetch that answers for every upstream the plugin talks to and records each request. */
 function fakeFetch({
   rpcs3Title = "Skate 3", sgdbGames = [], hang = false, steamApps = STEAM_APPS, steamDown = false,
-  azahar = AZAHAR_LIST, cemuDown = false,
+  azahar = AZAHAR_LIST, cemuDown = false, stalled = [], // hosts that never answer
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
 } = {}) {
   const calls = [];
@@ -202,7 +207,7 @@ function fakeFetch({
     const { hostname, pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${hostname}`);
     urls.push(url);
-    if (hang) return new Promise(() => {});
+    if (hang || stalled.includes(hostname)) return new Promise(() => {});
     if (hostname === "www.gametdb.com") return new Response(TDB_FILES[pathname] ?? PS3_TITLES);
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
@@ -1205,4 +1210,30 @@ test("a long game name is still searched", async () => {
   await setup({ settings: { showDescription: "false" } });
   const { html } = await run("The Chronicles of Narnia: The Lion, the Witch and the Wardrobe");
   assert.match(html, /GNAE4Q/);
+});
+
+/* ------------------------------ review findings ------------------------------ */
+
+test("a mixed-case DuckStation serial starts its own entry", () => {
+  const db = _internals.parseDuckStationDb(`SCES-03876:\n  name: "First"\nSCEs-03880:\n  name: "Second"\n`);
+  assert.equal(db.get("SCES-03876").name, "First");
+  assert.equal(db.get("SCES-03880").name, "Second");
+});
+
+test("a PS1 card reached by a PS2-shaped serial asks Wikidata for a PS1 game", async () => {
+  const fetcher = await setup();
+  await run("SLUS-00594");
+  const searches = fetcher.urls.filter((u) => /wikidata/.test(u) && /P400/.test(decodeURIComponent(u)));
+  assert.ok(searches.length && searches.every((u) => decodeURIComponent(u).includes("P400=Q10677")), searches.join("\n"));
+});
+
+test("a stalled console list does not cost the PC result", async () => {
+  await setup({ stalled: ["www.gametdb.com"] });
+  const { html } = await run("hollow knight");
+  assert.match(html, /store\.steampowered\.com\/app\/367520/);
+});
+
+test("a stalled GOG does not cost the console fallback", async () => {
+  await setup({ steamApps: {}, stalled: ["catalog.gog.com"] });
+  assert.equal(nameOf((await run("persona 3")).html), "Persona 3");
 });
