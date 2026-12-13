@@ -96,13 +96,23 @@ const renderHintedResults = async (platform: Console, rows: Row[], { title, key 
   const demo = /\b(?:demo|trial)\b/i;
   const listed = rows.filter((row) => spaced(row.name).includes(typed) && (demo.test(title) || !demo.test(row.name)));
   for (const row of listed) groups.set(productKey(row), [...(groups.get(productKey(row)) ?? []), row]);
-  // Two product codes can still be one game (a later reprint): one tab per name.
-  const byName = new Map<string, Row[]>();
+  // Two product codes can still be one game (a reprint): groups sharing any name join, in rank order.
+  const nameOf = (row: Row) => normalizeName(editionless(row.name));
+  const merged: { names: Set<string>; rows: Row[] }[] = [];
   for (const group of groups.values()) {
-    const name = normalizeName(editionless(bestRow(group).name));
-    byName.set(name, [...(byName.get(name) ?? []), ...group]);
+    const names = new Set(group.map(nameOf));
+    const joined = merged.filter((other) => [...names].some((name) => other.names.has(name)));
+    const target = joined[0] ?? { names: new Set<string>(), rows: [] };
+    if (!joined.length) merged.push(target);
+    for (const other of joined.slice(1)) {
+      other.names.forEach((name) => target.names.add(name));
+      target.rows.push(...other.rows);
+      merged.splice(merged.indexOf(other), 1);
+    }
+    names.forEach((name) => target.names.add(name));
+    target.rows.push(...group);
   }
-  const all = [...byName.values()];
+  const all = merged.map((cluster) => cluster.rows);
   const exact = all.find((group) => group.some((row) => normalizeName(editionless(row.name)) === key));
   // Asian-only releases are often the same game under its local name ("Persona 4: The Ultimate in
   // Mayonaka Arena"); they are shown only when nothing was released elsewhere.

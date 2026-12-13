@@ -76,7 +76,7 @@ const TDB_FILES = {
   "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
   "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
-  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\n"),
+  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\nBAANC = Mario + Rabbids Kingdom Battle Gold Edition\nBAANA = Mario + Rabbids: Kingdom Battle\nAC2GA = Mario + Rabbids: Kingdom Battle\nADKMA = Mario + Rabbids Sparks of Hope\n"),
 };
 const AZAHAR_LIST = [
   { compatibility: 0, directory: "mario-kart-7", releases: [{ id: "0004000000030800" }], title: "Mario Kart 7" },
@@ -1300,4 +1300,10 @@ test("a name with a console that matches one game exactly shows only that game",
   const { html } = await run("persona 3 ps3");
   assert.equal(nameOf(html), "Persona 3");
   assert.deepEqual(tabLabels(html), [], "one card, no tab bar");
+});
+
+test("region copies that share any name are one game", async () => {
+  // BAANC/BAANA share a product code; BAANA and AC2GA share a name.
+  await setup({ settings: { showDescription: "false" } });
+  assert.equal(tabLabels((await run("mario rabbids nintendo switch")).html).length, 2, "Kingdom Battle and Sparks of Hope");
 });
