@@ -11,7 +11,7 @@ const locales = Object.fromEntries(
 const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
 // Key parity across locales is checked offline in books.test.mjs.
 const render = (html, lang) =>
-  html.replace(/\{\{\s*t:([^}]+?)\s*\}\}/g, (_, key) => {
+  html.replace(/\{\{\s*t:([^\s}]+)\s*\}\}/g, (_, key) => {
     const text = key.split(".").reduce((n, k) => n?.[k], locales[lang]);
     assert.equal(typeof text, "string", `missing ${lang} key ${key}`);
     return text;

@@ -106,8 +106,13 @@ const PC_OVERLAP_REVIEW_FACTOR = 8;
  */
 const CONSOLE_PLAIN_PLATFORMS = Object.freeze(["ps2", "ps3", "ps4"]);
 const CONSOLE_PLAIN_MIN_KEY = 8;
-const NON_GAME_PATTERN =
-  /^(how\s|what\s(is|are|does|do)\s(a|an|the)?\s?(best\s)?(way|method|difference|meaning|purpose|reason)|why\s|where\s(can|do|is)|when\s(did|does|is|was)|can\si|should\si|how\sto|define\s|weather|recipe|price\sof|buy\s|download\s|install\s|code\s|error\s|fix\s|debug\s|www\.|https?:)/i;
+// Questions and tasks, not game names. Several small patterns instead of one huge alternation.
+const NON_GAME_PATTERNS = [
+  /^what\s(?:is|are|does|do)\s(?:a|an|the)?\s?(?:best\s)?(?:way|method|difference|meaning|purpose|reason)/i,
+  /^(?:how|why|define|buy|download|install|code|error|fix|debug)\s/i,
+  /^(?:where\s(?:can|do|is)|when\s(?:did|does|is|was)|(?:can|should)\si|price\sof)/i,
+  /^(?:weather|recipe|www\.|https?:)/i,
+];
 const GAME_QUERY_SUFFIX = /\s+(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
 
 const PLATFORM_KEYWORD = /\b(?:ps|playstation)\s?([234])\b/gi;
@@ -603,7 +608,7 @@ const _analyzeQuery = (query) => {
   const { hint, words } = _splitQuery(text);
   const targets = text.length >= 6 && text.length <= 100 ? _idTargets(words) : null;
   if (targets) return { kind: "ids", targets };
-  if (!settings.pcPlainSearch || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERN.test(text)) return null;
+  if (!settings.pcPlainSearch || text.length > PC_QUERY_MAX_LENGTH || NON_GAME_PATTERNS.some((re) => re.test(text))) return null;
   if (hint) {
     // "god of war ps2": the platform says it is a game search, like `!game god of war ps2`.
     const title = _nameWords(words).join(" ").replace(GAME_QUERY_SUFFIX, "").trim();
@@ -706,7 +711,7 @@ const _parseLookup = (id, xml) => {
   const latest = _parsePackages(xml).at(-1);
   if (!latest?.version || !latest.size) return null;
   // Sony names some patches "TOKYO JUNGLE(Patch Ver.1.02)"; the card wants the game's name.
-  const name = (latest.title || _parseXmlTitle(xml)).replace(/\s*\(Patch Ver[^)]*\)\s*$/i, "");
+  const name = (latest.title || _parseXmlTitle(xml)).replace(/\(Patch Ver[^)]*\)\s*$/i, "").trimEnd();
   return { id, name: name || id, version: latest.version };
 };
 
@@ -781,8 +786,9 @@ const _lookupPs2 = async (id, fetcher) => (await ps2Db.load(fetcher)).get(id) ??
 const _parsePs3Titles = (text) => {
   const db = new Map();
   for (const line of String(text ?? "").split(/\r?\n/)) {
-    const match = /^([A-Z]{4}\d{5})\s*=\s*(.+?)\s*$/.exec(line);
-    if (match && _identify(match[1])?.platform === "ps3") db.set(match[1], match[2]);
+    const match = /^([A-Z]{4}\d{5})\s*=(.*)$/.exec(line);
+    const name = match?.[2].trim();
+    if (name && _identify(match[1])?.platform === "ps3") db.set(match[1], name);
   }
   return db;
 };
@@ -860,11 +866,22 @@ const _fetchRpcs3Compatibility = (id, fetcher) =>
   );
 
 const STEAM_API_URL = "https://api.steampowered.com";
-const PC_EDITION_SUFFIX =
-  /[\s:–-]+(?:(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold|PC)\s+Edition|Remastered|Remaster|Redux|(?:The\s+)?Final\s+Cut|Director'?s\s+Cut|GOTY)\b.*$/i;
+const PC_EDITIONS = [
+  /^(?:Game of the Year|GOTY|Definitive|Enhanced|Complete|Deluxe|Ultimate|Anniversary|Special|Gold|PC)\s+Edition\b/i,
+  /^(?:Remastered|Remaster|Redux|(?:The\s+)?Final\s+Cut|Director'?s\s+Cut|GOTY)\b/i,
+];
+
+/** "Skyrim - Special Edition" → "Skyrim": cuts from the separator before an edition word to the end. */
+const _stripEdition = (name) => {
+  for (const sep of name.matchAll(/[\s:–-]+/g)) {
+    const rest = name.slice(sep.index + sep[0].length);
+    if (PC_EDITIONS.some((re) => re.test(rest))) return name.slice(0, sep.index);
+  }
+  return name;
+};
 
 const _pcMatchKey = (name) =>
-  _normalizeName(String(name ?? "").replace(/[™®©]/g, "").replace(PC_EDITION_SUFFIX, ""));
+  _normalizeName(_stripEdition(String(name ?? "").replace(/[™®©]/g, "")));
 
 const _steamGet = (path, input, fetcher) =>
   _getJson(`${STEAM_API_URL}/${path}?input_json=${encodeURIComponent(JSON.stringify(input))}`, { fetcher });
@@ -968,9 +985,7 @@ const _steamItems = async (appids, fetcher, language = "english") => {
 };
 
 const _pcWords = (name) =>
-  String(name ?? "")
-    .replace(/[™®©]/g, "")
-    .replace(PC_EDITION_SUFFIX, "")
+  _stripEdition(String(name ?? "").replace(/[™®©]/g, ""))
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
@@ -1029,7 +1044,7 @@ const _gogUrl = (name, fetcher) =>
     _pcMatchKey(name),
     async () => {
       const data = await _getJson(
-        `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent(`like:${name}`)}&productType=in:game`,
+        `https://catalog.gog.com/v1/catalog?limit=20&query=${encodeURIComponent("like:" + name)}&productType=in:game`,
         { fetcher },
       );
       const wanted = _pcMatchKey(name);
@@ -1372,7 +1387,10 @@ const _findEmulatorWikiPage = (platform, name, fetcher) => {
 const nameIndex = new WeakMap();
 const _indexed = (db, build) => {
   let rows = nameIndex.get(db);
-  if (!rows) nameIndex.set(db, (rows = build(db)));
+  if (!rows) {
+    rows = build(db);
+    nameIndex.set(db, rows);
+  }
   return rows;
 };
 
@@ -1527,7 +1545,7 @@ const _renderTemplate = (values) =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? "");
 
 const _detailRow = (labelKey, valueHtml) =>
-  `<div class="ps3-detail"><dt class="ps3-label">${_t(`labels.${labelKey}`)}</dt>` +
+  `<div class="ps3-detail"><dt class="ps3-label">${_t("labels." + labelKey)}</dt>` +
   `<dd class="ps3-value">${valueHtml}</dd></div>`;
 
 const _compatBadge = ({ tone, url }) => {
@@ -1542,7 +1560,7 @@ const _renderCompat = ({ labelKey, tone, url }) => _detailRow(labelKey, _compatB
 
 const _renderRegion = (region) =>
   settings.showRegion && region
-    ? `<span class="degoog-badge ps3-region ps3-region--${region}">${_t(`region.${region}`)}</span>`
+    ? `<span class="degoog-badge ps3-region ps3-region--${region}">${_t("region." + region)}</span>`
     : "";
 
 const _compatEnabled = (platform) =>
@@ -1591,7 +1609,7 @@ const _renderPsResult = async (platform, rows, fetcher, context) => {
 
 const _renderNameResults = (platform, rows) =>
   `<div class="ps3-card ps3-results">` +
-  `<div class="ps3-kicker"><span class="ps3-platform">${_t(`platform.${platform}`)}</span>` +
+  `<div class="ps3-kicker"><span class="ps3-platform">${_t("platform." + platform)}</span>` +
   `<span>${_t("nameSearch.heading")}</span></div>` +
   `<ul class="ps3-list">${rows.map(_renderTitleRow).join("")}</ul>` +
   `<p class="ps3-hint">${_t("nameSearch.hint")}</p></div>`;
@@ -1649,7 +1667,7 @@ const _renderDeckStatus = (deck) => {
   return (
     `<span class="ps3-deck" tabindex="0">` +
     `<svg class="ps3-deck-icon ps3-deck-icon--${status}" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">` +
-    `${DECK_ICON_SHAPES[status]}</svg><span class="ps3-deck-label">${_t(`deck.${status}`)}</span></span>`
+    `${DECK_ICON_SHAPES[status]}</svg><span class="ps3-deck-label">${_t("deck." + status)}</span></span>`
   );
 };
 
@@ -1726,7 +1744,7 @@ const _pcTabs = async (games, fetcher, context) => {
     ),
   );
   return games
-    .map((game, i) => ({ label: `${game.name} (PC${game.year ? `, ${game.year}` : ""})`, panel: panels[i] }))
+    .map((game, i) => ({ label: game.year ? `${game.name} (PC, ${game.year})` : `${game.name} (PC)`, panel: panels[i] }))
     .filter((tab) => tab.panel);
 };
 
@@ -1843,7 +1861,7 @@ const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, pl
 
 const _runBang = async (args, context = {}) => {
   const text = String(args ?? "").trim();
-  let title = `Games${text ? `: ${text}` : ""}`;
+  let title = text ? `Games: ${text}` : "Games";
   let html;
   try {
     const parsed = _parseBangArgs(text);
