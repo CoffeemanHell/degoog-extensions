@@ -66,7 +66,10 @@ export const tmdb: Source = {
   configure(settings: Settings) {
     const raw = settings?.apiKey;
     state.apiKey = typeof raw === "string" ? raw.trim() : "";
-    for (const key of Object.keys(state.opts) as (keyof Opts)[]) state.opts[key] = String(settings?.[key] ?? "true") === "true";
+    for (const key of Object.keys(state.opts) as (keyof Opts)[]) {
+      const value = settings?.[key];
+      state.opts[key] = value == null || value === true || value === "true";
+    }
     const votes = Number.parseInt(String(settings?.minVotes), 10);
     state.minVotes = votes >= 0 ? votes : DEFAULT_MIN_VOTES;
     state.settingsKey = JSON.stringify([state.opts, state.minVotes]);

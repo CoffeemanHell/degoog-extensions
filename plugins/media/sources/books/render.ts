@@ -21,7 +21,7 @@ const TEMPLATE = `<div class="ol-card">
 export const t = (key: string) => `{{ t:plugin-media.${key} }}`;
 
 const list = (arr: unknown, n: number) => (Array.isArray(arr) ? arr.slice(0, n).join(", ") : "");
-const row = (labelKey: string, value: unknown) =>
+const row = (labelKey: string, value: string | number | undefined) =>
   value ? `<div class="ol-detail"><dt>${t("labels." + labelKey)}</dt><dd>${esc(value)}</dd></div>` : "";
 
 export const bookLabel = (doc: Doc) =>

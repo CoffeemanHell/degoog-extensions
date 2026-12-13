@@ -132,7 +132,7 @@ export const slot = {
     const wanting = SOURCES.filter((s) => s.wants(q));
     let tabs = await collect(wanting.filter((s) => !s.fallback), q, ctx, this.t);
     if (!tabs.length) tabs = await collect(wanting.filter((s) => s.fallback), q, ctx, this.t);
-    tabs = (await extend(tabs.sort((a, b) => b.score - a.score), ctx)).slice(0, MAX_TABS);
+    tabs = (await extend(tabs.toSorted((a, b) => b.score - a.score), ctx)).slice(0, MAX_TABS);
     return tabs.length ? { title: "", html: fill(template, { content: renderTabs(tabs) }) } : EMPTY;
   },
 };

@@ -83,7 +83,7 @@ export const mediaMatches = async (results: any[], term: string, mediaIntent: bo
   const isExact = (r: any) => titlesOf(r).some((title) => similarity(term, title, TMDB_WEIGHTS) >= 1);
   const seen = new Set<string>();
   return matches
-    .sort((a, b) => Number(isExact(b)) - Number(isExact(a)) || (b.popularity || 0) - (a.popularity || 0))
+    .toSorted((a, b) => Number(isExact(b)) - Number(isExact(a)) || (b.popularity || 0) - (a.popularity || 0))
     .slice(0, MAX_TABS)
     .filter((m) => {
       const key = `${m.media_type}-${m.id}`;

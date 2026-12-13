@@ -13,9 +13,9 @@ export const NO_FACTS: Facts = Object.freeze({ genres: [], year: "" });
 const wd = (params: Record<string, string>, fetcher?: Fetch) =>
   get(`${WIKIDATA}?${new URLSearchParams({ ...params, format: "json" })}`, fetcher);
 
-const fold = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+const fold = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 /** fold() that also evens out transliterations: Glukhovsky/Gluhovski, Dostoyevsky/Dostojevski. */
-export const spell = (s: unknown) => fold(s).replaceAll("kh", "h").replace(/[yj]/g, "i");
+export const spell = (s: string) => fold(s).replaceAll("kh", "h").replace(/[yj]/g, "i");
 
 /** "tr-TR" → "tr"; "en" when the locale is missing or invalid. */
 export function wikiLanguage(locale?: string): string {
@@ -23,7 +23,7 @@ export function wikiLanguage(locale?: string): string {
   return m?.[1].toLowerCase() ?? "en";
 }
 
-const qids = (values: unknown[]) => values.filter((id): id is string => /^Q\d+$/.test(String(id ?? "")));
+const qids = (values: unknown[]) => values.filter((id): id is string => typeof id === "string" && /^Q\d+$/.test(id));
 const claimIds = (claims: any[] | undefined) => qids((claims ?? []).map((c) => c?.mainsnak?.datavalue?.value?.id));
 
 /** Earliest publication year (P577) of a Wikidata work: "+1972-00-00T00:00:00Z" → "1972". */
@@ -134,7 +134,7 @@ export async function sourceBook(mediaType: string, tmdbId: string, fetcher?: Fe
 /** Open Library doc of a Wikidata work: by its Open Library id (P648), else an exact English-title search. */
 async function openLibraryDocOf(entity: any, fetcher?: Fetch): Promise<Doc | null> {
   const first = async (params: Record<string, string>) => (await search({ ...params, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
-  const olid = (entity.claims.P648 ?? []).map((c: any) => c?.mainsnak?.datavalue?.value).find((v: unknown) => /^OL\d+[MW]$/.test(String(v ?? "")));
+  const olid = (entity.claims.P648 ?? []).map((c: any) => c?.mainsnak?.datavalue?.value).find((v: unknown) => typeof v === "string" && /^OL\d+[MW]$/.test(v));
   const byId = olid ? await first({ q: olid.endsWith("W") ? `key:/works/${olid}` : `edition_key:${olid}` }) : null;
   if (byId) return byId;
   const label = entity.labels?.en?.value;

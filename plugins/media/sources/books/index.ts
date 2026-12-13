@@ -93,8 +93,8 @@ export default {
   supportsNojs: true,
   respectRateLimiting: true,
   init: setupEnv,
-  async execute(args: unknown, ctx: Ctx) {
-    const query = String(args ?? "").trim();
+  async execute(args: string | undefined, ctx: Ctx) {
+    const query = (args ?? "").trim();
     if (!query) return { title: "Open Library", html: `<p>${t("usage")} <code>!book 1984</code></p>` };
     const found = await lookup(query, ctx, false);
     return {

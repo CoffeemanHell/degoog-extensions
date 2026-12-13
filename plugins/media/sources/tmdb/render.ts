@@ -91,9 +91,10 @@ const seasons = (details: any, tmdbId: number) => {
       const eps = s.episode_count || 0;
       const meta = [String(s.air_date || "").slice(0, 4), `${eps} episode${eps !== 1 ? "s" : ""}`].filter(Boolean).join(" · ");
       const poster = imgUrl(s.poster_path, "w92");
+      const posterImg = poster ? `<img src="${esc(poster)}" alt="" loading="lazy" class="tmdb-season-poster">` : "";
+      const overview = s.overview ? `<p class="tmdb-season-overview">${esc(s.overview)}</p>` : "";
       const body =
-        `<div class="tmdb-season-detail">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" class="tmdb-season-poster">` : ""}` +
-        `<div class="tmdb-season-info">${s.overview ? `<p class="tmdb-season-overview">${esc(s.overview)}</p>` : ""}` +
+        `<div class="tmdb-season-detail">${posterImg}<div class="tmdb-season-info">${overview}` +
         `<a href="https://www.themoviedb.org/tv/${tmdbId}/season/${s.season_number}" target="_blank" rel="noopener" class="tmdb-season-link">View episodes</a></div></div>`;
       return accordion(esc(s.name || `Season ${s.season_number}`), esc(meta), body);
     })
@@ -140,7 +141,8 @@ const collectionLink = (details: any, collection: any, itemId: number) => {
   const name = collection?.name || ref.name || "";
   const parts = [...(collection?.parts || [])].sort((a, b) => (a.release_date || "9999").localeCompare(b.release_date || "9999"));
   const n = parts.findIndex((p) => p.id === itemId) + 1;
-  return `<a href="https://www.themoviedb.org/collection/${esc(ref.id)}" target="_blank" rel="noopener" class="tmdb-collection">${esc(n ? `${name} (${n}/${parts.length})` : name)}</a>`;
+  const text = n ? `${name} (${n}/${parts.length})` : name;
+  return `<a href="https://www.themoviedb.org/collection/${esc(ref.id)}" target="_blank" rel="noopener" class="tmdb-collection">${esc(text)}</a>`;
 };
 
 /** "Movie · 1991 · R · 1h 58m · Crime, Thriller": type and year, plus details when that setting is on. */
@@ -181,9 +183,10 @@ export const itemPanel = (item: any, details: any, mediaType: string, collection
 /** "X cast": a compact card for the first movie or show, with its cast. */
 export const castPanel = (item: any, mediaType: string, cast: any[]) => {
   const meta = [typeName(mediaType), year(item)].filter(Boolean).join(" · ");
+  const title = titleLink(`https://www.themoviedb.org/${mediaType}/${item.id}`, item.title || item.name || "");
   return (
     `<div class="imdb-hero imdb-hero--compact">${posterHtml(imgUrl(item.poster_path, POSTER_SIZE))}<div class="imdb-hero-text">` +
-    `<div class="imdb-meta">${esc(meta)}</div>${titleLink(`https://www.themoviedb.org/${mediaType}/${item.id}`, item.title || item.name || "")}</div></div>` +
+    `<div class="imdb-meta">${esc(meta)}</div>${title}</div></div>` +
     (cast.length ? `<h4 class="imdb-cast-heading">${castHeading(mediaType)}</h4>${castBlock(cast)}` : "")
   );
 };
@@ -215,9 +218,10 @@ export const personPanel = (info: any, person: any, name: string, { locale, date
     info?.birthday && `<span class="tmdb-crew-label">${t("born")}</span> ${esc([formatDate(info.birthday, dateLocale), info.place_of_birth].filter(Boolean).join(", "))}`,
     info?.deathday && `<span class="tmdb-crew-label">${t("died")}</span> ${esc(formatDate(info.deathday, dateLocale))}`,
   ].filter(Boolean);
+  const lifeHtml = life.length ? `<div class="tmdb-crew">${life.join(" · ")}</div>` : "";
   return (
     `<div class="imdb-hero">${posterHtml(imgUrl(info?.profile_path || person.profile_path, PROFILE_SIZE))}<div class="imdb-hero-text">` +
-    `<div class="imdb-meta">${esc(dept)}</div>${titleHtml}${life.length ? `<div class="tmdb-crew">${life.join(" · ")}</div>` : ""}</div></div>` +
+    `<div class="imdb-meta">${esc(dept)}</div>${titleHtml}${lifeHtml}</div></div>` +
     (bio ? `<p class="imdb-plot tmdb-bio">${esc(bio)}</p>` : "") +
     strip
   );

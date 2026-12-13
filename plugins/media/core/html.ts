@@ -1,4 +1,4 @@
-export const esc = (value: unknown): string =>
+export const esc = (value: string | number | null | undefined): string =>
   value == null
     ? ""
     : String(value)

@@ -27,8 +27,8 @@ export type Doc = {
   edition_count?: number;
 };
 
-export function parseIsbn(query: unknown): string | null {
-  const raw = String(query ?? "").trim().replace(/^isbn(?:-1[03])?[:\s]*/i, "");
+export function parseIsbn(query: string): string | null {
+  const raw = query.trim().replace(/^isbn(?:-1[03])?[:\s]*/i, "");
   if (!/^[\d\s-]+[\dXx]$/.test(raw)) return null;
   const isbn = raw.replace(/[\s-]/g, "").toUpperCase();
   if (/^\d{9}[\dX]$/.test(isbn)) {
@@ -46,8 +46,8 @@ const KEYWORD = "(?:kitap|kitabı|kitabi|book)";
 const KEYWORD_RE = new RegExp(String.raw`^${KEYWORD}\s+(.+)$|^(.+?)\s+${KEYWORD}$`, "u");
 
 /** "kitap sefiller", "sefiller kitabı", "1984 book" → the title part, else null. */
-export function parseKeywordTitle(query: unknown): string | null {
-  const m = KEYWORD_RE.exec(String(query ?? "").trim().toLocaleLowerCase("tr"));
+export function parseKeywordTitle(query: string): string | null {
+  const m = KEYWORD_RE.exec(query.trim().toLocaleLowerCase("tr"));
   const title = (m?.[1] ?? m?.[2] ?? "").trim();
   // Open Library answers 422 to queries under 3 characters ("it book").
   return title.length >= 3 && !title.startsWith("!") ? title : null;

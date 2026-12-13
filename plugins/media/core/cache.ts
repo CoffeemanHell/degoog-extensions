@@ -12,7 +12,9 @@ const memoryStore = (): Store => {
       const e = map.get(k);
       return e && e.exp > Date.now() ? e.v : null;
     },
-    set: async (k, v, ttl = 0) => void map.set(k, { v, exp: Date.now() + ttl }),
+    set: async (k, v, ttl = 0) => {
+      map.set(k, { v, exp: Date.now() + ttl });
+    },
   };
 };
 
