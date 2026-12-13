@@ -1,0 +1,38 @@
+export type Ref = { type: string; id: string };
+
+export type Tab = { label: string; html: string; score: number; ref?: Ref };
+
+export type Query = { raw: string; isbn: string | null; bookTitle: string | null };
+
+export type Fetch = typeof fetch;
+
+export type Store = {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown, ttlMs?: number): Promise<unknown>;
+};
+
+export type UseCache = (ns: string, ttlMs: number) => Store;
+
+export type InitCtx = {
+  fetch?: Fetch;
+  useCache?: UseCache;
+  signProxyUrl?: (url: string) => string;
+  template?: string;
+};
+
+export type Ctx = {
+  fetch?: Fetch;
+  locale?: string;
+  signProxyUrl?: (url: string) => string;
+};
+
+export type Settings = Record<string, unknown>;
+
+export interface Source {
+  id: string;
+  init?(ctx: InitCtx): void;
+  configure?(settings: Settings): void;
+  wants(query: Query): boolean;
+  tabs(query: Query, ctx: Ctx, t?: unknown): Promise<Tab[]>;
+  extend?(top: Tab, ctx: Ctx): Promise<Tab | null>;
+}
