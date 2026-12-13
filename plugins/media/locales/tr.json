@@ -90,10 +90,6 @@
       "seriesCast": "Dizi Oyuncuları"
     }
   },
-  "media-command": {
-    "name": "Media",
-    "description": "Film, dizi, kitap ve oyunları tek aramada bulur; düz aramalardaki popülerlik eşiklerini uygulamaz."
-  },
   "plugin-media": {
     "labels": {
       "author": "Yazar",
@@ -105,8 +101,6 @@
       "subjects": "Konular"
     },
     "more": "Diğer sonuçlar",
-    "noResults": "Sonuç yok:",
-    "usage": "Film, kitap veya oyun adı ya da ISBN yaz, örneğin",
     "games": {
       "platform": {
         "ps2": "PlayStation 2",

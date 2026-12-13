@@ -11,7 +11,7 @@ const manifest = JSON.parse(await read(new URL("package.json", root)));
 const template = await read(new URL("template.html", pluginUrl));
 const locale = JSON.parse(await read(new URL("locales/en.json", pluginUrl)));
 const mod = await import(new URL("index.ts", pluginUrl).href);
-const { slot, default: command } = mod;
+const { slot } = mod;
 const at = (path) => import(new URL(path, gamesUrl).href);
 const _internals = {
   ...(await at("query.ts")),
@@ -980,16 +980,4 @@ test("a failing Steam keeps the movie tab", async () => {
 test("game settings reach the game source through media", async () => {
   await setup({ settings: { pcMinReviews: "100000000" } });
   assert.doesNotMatch(await pcHtml("hollow knight"), /store\.steampowered\.com/);
-});
-
-test("!media shows games under the review threshold, even with plain search off", async () => {
-  await setup({ settings: { pcPlainSearch: "false" } });
-  const labels = tabLabels((await command.execute("hollow knight", context)).html);
-  assert.ok(labels.includes("Hollow Knight Demo (PC)"), labels.join(" | "));
-});
-
-test("!media asks for games even when the words look like a question", () => {
-  slot.configure({});
-  assert.equal(_internals.analyzeQuery("how to survive"), null, "a plain search skips it");
-  assert.equal(_internals.analyzeQuery("how to survive", true)?.kind, "pc");
 });

@@ -2,8 +2,7 @@ export type Ref = { type: string; id: string };
 
 export type Tab = { label: string; html: string; score: number; ref?: Ref };
 
-/** explicit: typed as !media, so popularity thresholds are skipped and every source is asked. */
-export type Query = { raw: string; isbn: string | null; bookTitle: string | null; explicit?: boolean };
+export type Query = { raw: string; isbn: string | null; bookTitle: string | null };
 
 export type Fetch = typeof fetch;
 

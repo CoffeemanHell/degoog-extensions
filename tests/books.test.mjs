@@ -1,7 +1,6 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import book from "../plugins/media/index.ts";
 import { isBookQuery, parseIsbn, parseKeywordTitle, confidentMatch, earliestYear, spell, books } from "../plugins/media/sources/books/index.ts";
 import { similarity as titleSimilarity } from "../plugins/media/core/match.ts";
 import { slot } from "../plugins/media/index.ts";
@@ -94,7 +93,6 @@ test("books: parsing, title match, locales, caching", async () => {
     slot.init({ template, useCache: memoryCache });
     const h = fakeFetch("How to Write a Movie in 21 Days", 11);
     assert.equal((await slot.execute("how to write a book", { fetch: h.fetch })).html, "", "keyword guess too weak");
-    assert.match((await book.execute("how to write a", { fetch: h.fetch })).html, /How to Write a Movie/, "!media still shows it");
   }
 });
 

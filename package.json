@@ -14,8 +14,8 @@
     {
       "path": "plugins/media",
       "name": "Media",
-      "description": "Movie, TV, book and game cards in one slot. TMDB (API key needed) with the source novel as a tab; books for an ISBN or \"1984 book\"; PC games from Steam and PS2/PS3/PS4 title IDs with emulator compatibility. Adds the !media command.",
-      "version": "1.1.0",
+      "description": "Movie, TV, book and game cards in one slot. TMDB (API key needed) with the source novel as a tab; books for an ISBN or \"1984 book\"; PC games from Steam and PS2/PS3/PS4 title IDs with emulator compatibility.",
+      "version": "1.2.0",
       "type": "slot"
     }
   ],
