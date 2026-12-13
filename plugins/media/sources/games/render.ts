@@ -180,7 +180,8 @@ const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
     meta: [t(`platform.${game.platform}`), region ? renderRegion(game.region) : "", `<span class="media-game-id">${esc(game.id)}</span>`],
     title: game.name,
     href: links.page,
-    lines: state.settings.showDetails && game.compat ? [line(game.compat.labelKey, compatBadge(game.compat))] : [],
+    // An unknown rating is no data: no line, same as a console with no emulator list.
+    lines: state.settings.showDetails && game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: links.more
       ? `<a class="media-game-more" href="${esc(links.more)}" target="_blank" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`

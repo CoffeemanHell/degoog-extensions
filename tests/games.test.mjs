@@ -40,6 +40,9 @@ SLUS-21782:
   name: "Persona 4"
   region: "NTSC-U"
   compat: 6
+SLUS-29999:
+  name: "Unrated Test Game"
+  region: "NTSC-U"
 SLUS-21385:
   name: "Cars"
   region: "NTSC-U"
@@ -54,7 +57,7 @@ NOTANID = ignored
 `;
 const tdb = (type, rows) => `TITLES = https://www.gametdb.com (type: ${type} language: EN version: 1)\n${rows}`;
 const TDB_FILES = {
-  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\n"),
+  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\nGNAE4Q = The Chronicles of Narnia: The Lion, the Witch and the Wardrobe\n"),
   "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
   "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
@@ -348,7 +351,7 @@ test("with plain search on, names trigger the slot too", () => {
   for (const query of ["hollow knight", "skate 3", "BLUS30464", "god of war ps2", "bloodborne ps4"]) {
     assert.equal(slot.trigger(query), true, query);
   }
-  for (const query of ["", "a", "ps2", "x".repeat(61)]) {
+  for (const query of ["", "a", "ps2", "x".repeat(101)]) {
     assert.equal(slot.trigger(query), false, String(query));
   }
 });
@@ -1164,4 +1167,19 @@ test("a lone GOG match is one card from one catalog request", async () => {
   const fetcher = await setup({ settings: { showDescription: "false" } });
   await run("fallout 2");
   assert.ok(fetcher.to("catalog.gog.com") >= 1);
+});
+
+/* ----------------------------- names from users ----------------------------- */
+
+test("an unknown PCSX2 rating shows no compatibility line", async () => {
+  await setup();
+  const { html } = await run("SLUS-29999");
+  assert.match(html, /Unrated Test Game/);
+  assert.deepEqual(compatLines(html), []);
+});
+
+test("a long game name is still searched", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  const { html } = await run("The Chronicles of Narnia: The Lion, the Witch and the Wardrobe");
+  assert.match(html, /GNAE4Q/);
 });

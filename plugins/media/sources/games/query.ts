@@ -34,7 +34,7 @@ const MAX_TARGETS = 4;
 
 const NAME_MIN_LENGTH = 2;
 
-const PC_QUERY_MAX_LENGTH = 60;
+const PC_QUERY_MAX_LENGTH = 100;
 
 /**
  * Plain searches with no PC match look up PS2/PS4 by exact name in the local databases (no
