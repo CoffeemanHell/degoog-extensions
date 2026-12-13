@@ -32,6 +32,7 @@ export const toTone = (raw: unknown) => {
 
 export const regionOf = (platform: Console, id: string, rawRegion = ""): Region | null => {
   if (platform === "ps3") return PS3_REGION_BY_LETTER[String(id)[2]] ?? null;
+  if (platform === "ps1") return PS2_REGION_BY_PREFIX[String(id).slice(0, 4).toUpperCase()] ?? null;
   if (platform === "ps2") {
     const region = String(rawRegion).trim().toUpperCase();
     // "NTSC-U-UNK" style regions are unknown: fall back to the serial prefix.

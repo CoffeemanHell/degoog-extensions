@@ -32,7 +32,7 @@ const PC_QUERY_MAX_LENGTH = 60;
  * request per search). A one-word name shorter than this needs "game"/"oyunu" too, so "cars"
  * or "up" do not open a game card; names of two or more words ("skate 3") do not.
  */
-export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps2", "ps3", "ps4"]);
+export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps1", "ps2", "ps3", "ps4"]);
 
 export const CONSOLE_PLAIN_MIN_KEY = 8;
 
@@ -46,13 +46,19 @@ const NON_GAME_PATTERNS = [
 
 const GAME_QUERY_SUFFIX = /(?<=\s)(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
 
-const PLATFORM_KEYWORD = /\b(?:ps|playstation)\s?([234])\b/gi;
+/** Words that name a console; bare "switch", "ds" and "gc" are too common to count. */
+const HINTS: readonly [RegExp, Console][] = [
+  [/\b(?:ps|playstation)\s?1\b|\bpsx\b/gi, "ps1"],
+  [/\b(?:ps|playstation)\s?2\b/gi, "ps2"],
+  [/\b(?:ps|playstation)\s?3\b/gi, "ps3"],
+  [/\b(?:ps|playstation)\s?4\b/gi, "ps4"],
+];
 
 const QUERY_NOISE_WORDS = new Set([
   "patch", "patches", "update", "updates", "id", "ids", "serial", "title", "compat", "compatibility",
 ]);
 
-export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps2", "ps3", "ps4"]);
+export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps1", "ps2", "ps3", "ps4"]);
 
 export type Name = { title: string; key: string; intent: boolean };
 
@@ -76,10 +82,13 @@ export const identify = (query: unknown): Target | null => {
 
 const splitQuery = (text: string) => {
   let hint: Console | null = null;
-  const stripped = text.replace(PLATFORM_KEYWORD, (_, digit: string) => {
-    hint ??= `ps${digit}` as Console;
-    return " ";
-  });
+  let stripped = text;
+  for (const [pattern, platform] of HINTS) {
+    stripped = stripped.replace(pattern, () => {
+      hint ??= platform;
+      return " ";
+    });
+  }
   return { hint, words: stripped.split(/[\s,;]+/).filter(Boolean) };
 };
 

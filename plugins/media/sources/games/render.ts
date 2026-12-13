@@ -26,6 +26,9 @@ export const t = (key: string) => {
 
 export type GameTab = { label: string; panel: string };
 
+/** Tab labels: "Mario Kart Wii (Wii)". */
+const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({ ps1: "PS1", ps2: "PS2", ps3: "PS3", ps4: "PS4" });
+
 const line = (labelKey: string, valueHtml: string) =>
   `<div class="media-line">${labelled(t("labels." + labelKey), valueHtml)}</div>`;
 
@@ -187,7 +190,7 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return { label: `${game.name} (${key.toUpperCase()})`, panel: renderCard(game, { wiki, emuWiki, coverUrl, region }) };
+    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, emuWiki, coverUrl, region }) };
   } catch (error) {
     debug(`could not render ${id}:`, error);
     return null;
@@ -228,7 +231,7 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
             .then((rows) => (!plain.hinted ? rows.filter((row) => pcMatchKey(row.name) === exact) : rows))
             .then(async (rows): Promise<GameTab[]> => {
               const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context) : "";
-              return panel ? [{ label: `${rows[0].name} (${platform.toUpperCase()})`, panel }] : [];
+              return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
             })
             .catch(failed(platform)),
         ),

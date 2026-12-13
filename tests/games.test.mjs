@@ -52,6 +52,23 @@ BLUS30464 = Skate 3
 BLUS31000 = Persona 3
 NOTANID = ignored
 `;
+const DUCK_DB = `SLUS-00594:
+  name: "Metal Gear Solid (Disc 1)"
+  saveName: "Metal Gear Solid (USA) (Disc 1)"
+  compatibility:
+    rating: NoIssues
+    versionTested: "0.1"
+  metadata:
+    genre: "Action"
+SLUS-00067:
+  name: "Castlevania: Symphony of the Night"
+  metadata:
+    releaseDate: "1997-10-02"
+SLUS-21621:
+  name: "Not Persona 3"
+  compatibility:
+    rating: NoIssues
+`;
 const SHAD_DB = {
   CUSA00900: {
     linux: { name: "Bloodborne", status: "status-ingame", issue_number: "7", last_tested: "2026-01-01" },
@@ -175,7 +192,7 @@ function fakeFetch({
     if (hostname === "rpcs3.net") {
       return json({ results: { BLUS30464: { title: rpcs3Title, status: "Playable" } } });
     }
-    if (hostname === "raw.githubusercontent.com") return new Response(GAME_INDEX);
+    if (hostname === "raw.githubusercontent.com") return new Response(pathname.includes("/duckstation/") ? DUCK_DB : GAME_INDEX);
     if (hostname === "github.com") return json(SHAD_DB);
     if (hostname === "www.steamgriddb.com") {
       const steamId = /\/grids\/steam\/(\d+)$/.exec(pathname)?.[1];
@@ -980,4 +997,41 @@ test("a failing Steam keeps the movie tab", async () => {
 test("game settings reach the game source through media", async () => {
   await setup({ settings: { pcMinReviews: "100000000" } });
   assert.doesNotMatch(await pcHtml("hollow knight"), /store\.steampowered\.com/);
+});
+
+/* ---------------------------------- PS1 ---------------------------------- */
+
+const compatLines = (html) => [...html.matchAll(/media-game-compat--(\w+)/g)].map((m) => m[1]);
+
+test("PS1 serial opens a PS1 card with DuckStation compatibility", async () => {
+  await setup();
+  const { html } = await run("SLUS-00594");
+  assert.match(html, /Metal Gear Solid/);
+  assert.match(html, /platform\.ps1|PlayStation<|>PlayStation/);
+  assert.match(html, /compatibilityDuckstation|DuckStation compatibility/);
+  assert.deepEqual(compatLines(html), ["perfect"]);
+  assert.match(html, /media-game-region--us/);
+  assertTranslatable(html);
+});
+
+test("unrated PS1 game shows no compatibility line", async () => {
+  await setup();
+  const { html } = await run("SLUS-00067");
+  assert.match(html, /Castlevania/);
+  assert.deepEqual(compatLines(html), []);
+});
+
+test("a serial in both lists stays PS2", async () => {
+  await setup();
+  const { html } = await run("SLUS-21621");
+  assert.equal(nameOf(html), "Persona 3");
+});
+
+test("a PS1 hint finds PS1 games by name", async () => {
+  await setup();
+  const { html } = await run("castlevania symphony of the night ps1");
+  assert.equal(nameOf(html), "Castlevania: Symphony of the Night");
+  assert.equal(nameOf((await run("castlevania symphony of the night")).html), "Castlevania: Symphony of the Night", "plain search too");
+  const tabs = await run("metal gear solid psx");
+  assert.match(tabs.html, /Metal Gear Solid/);
 });

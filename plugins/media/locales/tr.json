@@ -54,8 +54,8 @@
         "description": "Ayrıntı satırlarını (uyumluluk, tür, platformlar) oyun adının altında listeler."
       },
       "showCompatibility": {
-        "label": "RPCS3 / ShadPS4 uyumluluğunu göster",
-        "description": "PS3 oyunlarını RPCS3 veritabanında, PS4 oyunlarını ShadPS4 veritabanında arar."
+        "label": "Emülatör uyumluluğunu göster (RPCS3, ShadPS4, DuckStation, Azahar, Cemu)",
+        "description": "PS1, PS3, PS4, 3DS ve Wii U oyunları için emülatör uyumluluğunu gösterir. Verisi olmayan oyunlarda satır görünmez."
       },
       "showCompat": {
         "label": "PCSX2 uyumluluğunu göster",
@@ -103,6 +103,7 @@
     "more": "Diğer sonuçlar",
     "games": {
       "platform": {
+        "ps1": "PlayStation",
         "ps2": "PlayStation 2",
         "ps3": "PlayStation 3",
         "ps4": "PlayStation 4",
@@ -115,7 +116,8 @@
         "compatibilityShadps4": "ShadPS4 uyumluluğu",
         "genre": "Tür",
         "platforms": "Platformlar",
-        "steamDeck": "Steam Deck"
+        "steamDeck": "Steam Deck",
+        "compatibilityDuckstation": "DuckStation uyumluluğu"
       },
       "compat": {
         "unknown": "Bilinmiyor",
