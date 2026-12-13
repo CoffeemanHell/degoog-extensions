@@ -57,6 +57,21 @@ const STEAM_APPS = {
   998: { name: "Hollow Knight Demo", reviews: 20, deck: 0, tagids: [],
     platforms: { windows: true, mac: false, steamos_linux: false } },
 };
+/** Popular and indie games, as Steam names them, for plain-search tests. */
+const pcApp = (name, reviews, year, extra = {}) => ({
+  name, reviews, year, deck: 3, tagids: [], platforms: { windows: true, mac: false, steamos_linux: false }, ...extra,
+});
+const POPULAR_APPS = {
+  292030: pcApp("The Witcher 3: Wild Hunt", 780000, 2015),
+  1245620: pcApp("ELDEN RING", 760000, 2022),
+  1091500: pcApp("Cyberpunk 2077", 800000, 2020),
+  413150: pcApp("Stardew Valley", 600000, 2016, { platforms: { windows: true, mac: true, steamos_linux: true } }),
+  632470: pcApp("Disco Elysium - The Final Cut", 110000, 2019),
+  1145360: pcApp("Hades", 270000, 2020),
+  1145350: pcApp("Hades II", 90000, 2025),
+  504230: pcApp("Celeste", 85000, 2018),
+  2379780: pcApp("Balatro", 140000, 2024),
+};
 const STEAM_TAGS = [
   { tagid: 1628, name: "Metroidvania" },
   { tagid: 1625, name: "Platformer" },
@@ -67,6 +82,7 @@ const GOG_PRODUCTS = [
   { title: "Hollow Knight & Soundtracks", slug: "hollow_knight_soundtracks", productType: "pack" },
   { title: "The Witcher 3: Wild Hunt — Songs of the Past", slug: "the_witcher_3_wild_hunt_songs_of_the_past", productType: "pack" },
   { title: "The Witcher 3: Wild Hunt — Remastered", slug: "the_witcher_3_wild_hunt_game_of_the_year_edition", productType: "pack" },
+  { title: "Stardew Valley", slug: "stardew_valley", productType: "game" },
 ];
 const STEAM_HOSTS = new Set(["store.steampowered.com", "api.steampowered.com"]);
 
@@ -878,4 +894,29 @@ test("pcLooseMatches off keeps plain search to the exact name", async () => {
   assert.deepEqual(await plainNames("hollow knight"), ["Hollow Knight"]);
   await setup({ settings, steamApps: { 10: app("Dark Souls", 2000, 2011), 11: app("Dark Souls III", 50000, 2016) } });
   assert.deepEqual(await plainNames("dark souls"), ["Dark Souls"]);
+});
+
+/* ------------------------- popular and indie games ------------------------ */
+
+const firstTab = async (query) => {
+  const html = (await run(query)).html;
+  return tabLabels(html)[0] ?? nameOf(html);
+};
+
+test("popular and indie games open from a plain search", async () => {
+  await setup({ steamApps: POPULAR_APPS, settings: { showDescription: "false" } });
+  assert.match(await firstTab("the witcher 3"), /^The Witcher 3: Wild Hunt/);
+  assert.match(await firstTab("elden ring"), /^ELDEN RING/);
+  assert.match(await firstTab("cyberpunk 2077"), /^Cyberpunk 2077/);
+  assert.match(await firstTab("stardew valley"), /^Stardew Valley/);
+  assert.match(await firstTab("disco elysium"), /^Disco Elysium/);
+  assert.match(await firstTab("hades"), /^Hades(?! II)/); assert.deepEqual(tabLabels((await run("hades")).html), ["Hades (PC, 2020)", "Hades II (PC, 2025)"]);
+  assert.match(await firstTab("celeste"), /^Celeste/);
+  assert.match(await firstTab("balatro"), /^Balatro/);
+});
+
+test("The Witcher 3 links the GOG GOTY pack; Stardew Valley the GOG game", async () => {
+  await setup({ steamApps: POPULAR_APPS, settings: { showDescription: "false" } });
+  assert.match((await run("the witcher 3")).html, /gog\.com\/en\/game\/the_witcher_3_wild_hunt_game_of_the_year_edition/);
+  assert.match((await run("stardew valley")).html, /gog\.com\/en\/game\/stardew_valley/);
 });
