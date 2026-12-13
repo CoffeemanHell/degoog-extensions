@@ -84,18 +84,31 @@ test("a film based on a novel gets the book as a second tab", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
   slot.configure({ apiKey: "test-key" });
   const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch() });
-  const film = html.indexOf(">The Silence of the Lambs (Movie)</button>");
-  const book = html.indexOf(">The Silence of the Lambs (Book, 1988)</button>");
+  const film = html.indexOf(">The Silence of the Lambs (Movie)</label>");
+  const book = html.indexOf(">The Silence of the Lambs (Book, 1988)</label>");
   assert.ok(film >= 0 && book > film, "film tab first, book tab next");
   assert.match(html, /Thomas Harris/);
+  assertNoInlineScript(html);
+  // Tabs work without JavaScript: one radio per tab, first checked, each label points at its radio.
+  const radios = [...html.matchAll(/<input type="radio" class="tmdb-tab-input" name="([^"]+)" id="([^"]+)"( checked)?>/g)];
+  assert.equal(radios.length, 2);
+  assert.equal(radios[0][1], radios[1][1], "one radio group");
+  assert.deepEqual(radios.map((r) => Boolean(r[3])), [true, false]);
+  for (const [, , id] of radios) assert.match(html, new RegExp(`<label class="tmdb-tab-label" for="${id}">`));
 });
+
+/** No inline event handlers or inline display toggles: they break under a strict CSP and without JS. */
+function assertNoInlineScript(html) {
+  assert.doesNotMatch(html, /\son[a-z]+=/i);
+  assert.doesNotMatch(html, /style="[^"]*display\s*:\s*none/);
+}
 
 test("no 'based on' link means no book tab", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
   slot.configure({ apiKey: "test-key" });
   const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch({ basedOn: false }) });
   assert.match(html, /imdb-title/);
-  assert.doesNotMatch(html, /tmdb-tab-btn|ol-card/);
+  assert.doesNotMatch(html, /tmdb-tab-label|ol-card/);
 });
 
 test("book queries work without a TMDB key", async () => {
@@ -191,13 +204,16 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
     const p = new URL(url).pathname;
     if (p.endsWith("/search/multi")) return json({ results: [person, movie] });
     if (p.includes("/person/")) return json({ biography: "Actor.", movie_credits: { cast: [{ id: 13, title: "Forrest Gump", release_date: "1994-06-23" }] } });
-    return json({ cast: [{ id: 31, name: "Tom Hanks", character: "Forrest" }] });
+    return json({ cast: [{ id: 31, name: "Tom Hanks", character: "Forrest", profile_path: "/hanks.jpg" }] });
   };
   const personCard = (await slot.execute("tom hanks", { fetch })).html;
   assert.match(personCard, /imdb-filmography-title">Tom Hanks/);
   assert.match(personCard, /imdb-movie-title">Forrest Gump/);
   assert.match(personCard, /tmdb-bio">Actor\./);
+  slot.init({ template: "{{content}}", useCache: memoryCache, signProxyUrl: (url) => url });
   const castCard = (await slot.execute("forrest gump cast", { fetch })).html;
   assert.match(castCard, /imdb-title">Forrest Gump/);
   assert.match(castCard, /imdb-cast-character">Forrest/);
+  assert.match(castCard, /class="imdb-cast-photo"/);
+  assertNoInlineScript(castCard);
 });

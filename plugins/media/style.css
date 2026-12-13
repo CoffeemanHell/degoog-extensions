@@ -91,39 +91,9 @@ a.imdb-cast-card:hover .imdb-cast-name {
   color: var(--text-primary);
 }
 
-.imdb-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.75rem 1.5rem;
-  margin-bottom: 1.5rem;
-}
-
-.imdb-grid-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.8125rem;
-}
-
-.imdb-grid-label {
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  font-size: 0.7rem;
-  color: var(--text-secondary);
-}
-
-.imdb-grid-value {
-  color: var(--text-primary);
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .imdb-cast-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
   padding: 0.25rem 0;
   scrollbar-width: none;
 }
@@ -167,6 +137,21 @@ a.imdb-cast-card:hover .imdb-cast-name {
   height: 100%;
   object-fit: cover;
   display: block;
+  position: relative;
+}
+
+/* Browsers draw ::after on an <img> only when it fails to load: show the initial instead, no script needed. */
+.imdb-cast-photo::after {
+  content: attr(data-initial);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-light);
 }
 
 .imdb-cast-initial {
@@ -245,7 +230,6 @@ a.imdb-cast-card:hover .imdb-cast-name {
 .imdb-filmography-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
   padding: 0.25rem 0;
   margin: 0 0 1rem;
 }
@@ -336,18 +320,6 @@ a.imdb-cast-card:hover .imdb-cast-name {
   margin-top: 0.15rem;
 }
 
-@media (min-width: 480px) {
-  .imdb-meta-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (min-width: 640px) {
-  .imdb-meta-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
 .tmdb-tabs {
   position: relative;
 }
@@ -357,7 +329,6 @@ a.imdb-cast-card:hover .imdb-cast-name {
   gap: 0.25rem;
   margin-bottom: 1rem;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding-bottom: 1px;
 }
@@ -366,8 +337,17 @@ a.imdb-cast-card:hover .imdb-cast-name {
   display: none;
 }
 
-.tmdb-tab-btn {
-  all: unset;
+/* Tabs without JavaScript (hidden radios + :checked, see _wrapTabs). Up to 6: MAX_TABS (5) + the book tab. */
+.tmdb-tab-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tmdb-tab-label {
   cursor: pointer;
   flex: 0 0 auto;
   padding: 0.5rem 0.85rem;
@@ -380,13 +360,41 @@ a.imdb-cast-card:hover .imdb-cast-name {
   margin-bottom: -1px;
 }
 
-.tmdb-tab-btn:hover {
+.tmdb-tab-label:hover {
   color: var(--text-primary);
 }
 
-.tmdb-tab-btn--active {
+.tmdb-tab-panel {
+  display: none;
+}
+
+.tmdb-tab-input:nth-of-type(1):checked ~ .tmdb-tab-panels > .tmdb-tab-panel:nth-child(1),
+.tmdb-tab-input:nth-of-type(2):checked ~ .tmdb-tab-panels > .tmdb-tab-panel:nth-child(2),
+.tmdb-tab-input:nth-of-type(3):checked ~ .tmdb-tab-panels > .tmdb-tab-panel:nth-child(3),
+.tmdb-tab-input:nth-of-type(4):checked ~ .tmdb-tab-panels > .tmdb-tab-panel:nth-child(4),
+.tmdb-tab-input:nth-of-type(5):checked ~ .tmdb-tab-panels > .tmdb-tab-panel:nth-child(5),
+.tmdb-tab-input:nth-of-type(6):checked ~ .tmdb-tab-panels > .tmdb-tab-panel:nth-child(6) {
+  display: block;
+}
+
+.tmdb-tab-input:nth-of-type(1):checked ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(1),
+.tmdb-tab-input:nth-of-type(2):checked ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(2),
+.tmdb-tab-input:nth-of-type(3):checked ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(3),
+.tmdb-tab-input:nth-of-type(4):checked ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(4),
+.tmdb-tab-input:nth-of-type(5):checked ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(5),
+.tmdb-tab-input:nth-of-type(6):checked ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(6) {
   color: var(--text-primary);
   border-bottom-color: var(--primary, #1a73e8);
+}
+
+.tmdb-tab-input:nth-of-type(1):focus-visible ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(1),
+.tmdb-tab-input:nth-of-type(2):focus-visible ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(2),
+.tmdb-tab-input:nth-of-type(3):focus-visible ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(3),
+.tmdb-tab-input:nth-of-type(4):focus-visible ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(4),
+.tmdb-tab-input:nth-of-type(5):focus-visible ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(5),
+.tmdb-tab-input:nth-of-type(6):focus-visible ~ .tmdb-tab-bar > .tmdb-tab-label:nth-child(6) {
+  outline: 2px solid var(--primary, #1a73e8);
+  outline-offset: -2px;
 }
 
 .tmdb-accordion {
