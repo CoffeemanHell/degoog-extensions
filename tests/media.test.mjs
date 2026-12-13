@@ -96,7 +96,7 @@ test("a film based on a novel gets the book as a second tab", async () => {
   assert.equal(radios.length, 2);
   assert.equal(radios[0][1], radios[1][1], "one radio group");
   assert.deepEqual(radios.map((r) => Boolean(r[3])), [true, false]);
-  for (const [, , id] of radios) assert.match(html, new RegExp(`<label class="media-tab-label" for="${id}">`));
+  for (const [, , id] of radios) assert.ok(html.includes(`<label class="media-tab-label" for="${id}">`), id);
 });
 
 /** No inline event handlers or inline display toggles: they break under a strict CSP and without JS. */

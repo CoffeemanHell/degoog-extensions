@@ -1,11 +1,10 @@
-import { esc } from "../../core/html.ts";
 import { similarity } from "../../core/match.ts";
 import type { Ctx, InitCtx, Query, Source, Tab } from "../../core/types.ts";
 import { debug, setupEnv } from "./env.ts";
 import {
   BOOK_WEIGHTS, COVER, confidentMatch, fetchDescription, fetchInventaireCover, parseIsbn, parseKeywordTitle, search, type Doc,
 } from "./openlibrary.ts";
-import { bookLabel, renderCard, renderMore, t } from "./render.ts";
+import { bookLabel, renderCard, renderMore } from "./render.ts";
 import { sourceBook, wikiLanguage, wikipediaSummary, workFacts, workSummary, type Work } from "./wikidata.ts";
 
 export { confidentMatch, parseIsbn, parseKeywordTitle } from "./openlibrary.ts";
