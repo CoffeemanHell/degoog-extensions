@@ -25,7 +25,7 @@ test("books: parsing, title match, locales, caching", async () => {
   assert.deepEqual(shared("tr"), shared("en"));
   assert.deepEqual(shared("it"), shared("en"));
   const render = (html, lang) =>
-    html.replace(/\{\{\s*t:([^}]+?)\s*\}\}/g, (_, key) => {
+    html.replace(/\{\{\s*t:([^\s}]+)\s*\}\}/g, (_, key) => {
       const text = key.split(".").reduce((n, k) => n?.[k], locales[lang]);
       assert.equal(typeof text, "string", `missing ${lang} key ${key}`);
       return text;

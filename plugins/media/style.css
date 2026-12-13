@@ -125,6 +125,7 @@ a.imdb-cast-card:hover .imdb-cast-name {
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   padding: 0.25rem 0;
+  scrollbar-width: none;
 }
 
 .imdb-cast-strip {
@@ -132,10 +133,6 @@ a.imdb-cast-card:hover .imdb-cast-name {
   gap: 0.5rem;
   width: max-content;
   padding: 0 0.25rem 0 0;
-}
-
-.imdb-cast-scroll {
-  scrollbar-width: none;
 }
 
 .imdb-cast-scroll::-webkit-scrollbar {
@@ -256,6 +253,7 @@ a.imdb-cast-card:hover .imdb-cast-name {
 
 .imdb-filmography-scroll::-webkit-scrollbar {
   display: none;
+  height: 6px;
 }
 
 .imdb-filmography-strip {
@@ -263,10 +261,6 @@ a.imdb-cast-card:hover .imdb-cast-name {
   gap: 0.75rem;
   width: max-content;
   padding: 0 0.25rem 0 0;
-}
-
-.imdb-filmography-scroll::-webkit-scrollbar {
-  height: 6px;
 }
 
 .imdb-filmography-scroll::-webkit-scrollbar-thumb {
@@ -286,6 +280,10 @@ a.imdb-cast-card:hover .imdb-cast-name {
   border-radius: 8px;
   overflow: hidden;
   transition: transform 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .imdb-movie-card { transition: none; }
 }
 
 .imdb-movie-card:hover {
@@ -531,7 +529,7 @@ a.imdb-cast-card:hover .imdb-cast-name {
 }
 
 /* Open Library card. Colours from degoog CSS variables so themes just work. */
-.ol-card { display: flex; flex-direction: column; gap: 0.85rem; color: var(--text-primary); }
+.ol-card { display: flex; flex-direction: column; gap: 0.85rem; color: var(--text-primary); container-type: inline-size; }
 .ol-head { display: flex; align-items: flex-start; gap: 1rem; min-width: 0; }
 .ol-cover {
   flex: none; width: 120px; height: 180px; object-fit: cover;
@@ -561,7 +559,6 @@ a.imdb-cast-card:hover .imdb-cast-name {
 /* Narrow card (sidebar slot or phone): a floated small cover; title and detail rows flow beside
    it, then use the full width once the cover ends, so no empty space is left under the title.
    A container query, because the sidebar is narrow even on a wide screen. */
-.ol-card { container-type: inline-size; }
 @container (max-width: 440px) {
   .ol-head { display: flow-root; }
   .ol-main { display: block; }

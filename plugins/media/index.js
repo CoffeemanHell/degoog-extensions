@@ -16,13 +16,19 @@ const DEFAULT_MIN_VOTES = 50;
 let minVotes = DEFAULT_MIN_VOTES;
 const T_PREFIX = "media-slot.template";
 
-const MEDIA_KEYWORDS =
-  /(?<![\p{L}\p{N}])(movie|film|show|series|cast|actor|actress|director|season|episode|trailer|anime|manga|tv|imdb|tmdb|netflix|hulu|streaming|watch|rating|review|screenplay|box\s?office|filmography|remake|sequel|prequel|dubbed|subbed|ost|soundtrack)(?![\p{L}\p{N}])/iu;
+/** "x cast" → "x", else null. */
+const _castTerm = (query) => {
+  const q = query.trim();
+  return /\scast$/i.test(q) ? q.slice(0, -"cast".length).trim() : null;
+};
 
-const CAST_PATTERN = /^(.+?)\s+cast\s*$/i;
-
-const NON_MEDIA_PATTERN =
-  /^(how\s|what\s(is|are|does|do)\s(a|an|the)?\s?(best\s)?(way|method|difference|meaning|purpose|reason)|why\s|where\s(can|do|is)|when\s(did|does|is|was)|can\si|should\si|how\sto|define\s|weather|recipe|price\sof|buy\s|download\s|install\s|code\s|error\s|fix\s|debug\s|www\.|https?:)/i;
+// Questions and tasks, not titles. Several small patterns instead of one huge alternation.
+const NON_MEDIA_PATTERNS = [
+  /^what\s(?:is|are|does|do)\s(?:a|an|the)?\s?(?:best\s)?(?:way|method|difference|meaning|purpose|reason)/i,
+  /^(?:how|why|define|buy|download|install|code|error|fix|debug)\s/i,
+  /^(?:where\s(?:can|do|is)|when\s(?:did|does|is|was)|(?:can|should)\si|price\sof)/i,
+  /^(?:weather|recipe|www\.|https?:)/i,
+];
 
 const LOCALE_NS = "media-slot";
 
@@ -38,6 +44,11 @@ const _keywordPattern = (list) => {
   return new RegExp(`(?<![\\p{L}\\p{N}])(${words.join("|")})(?![\\p{L}\\p{N}])`, "iu");
 };
 
+const MEDIA_KEYWORDS = _keywordPattern(
+  "movie,film,show,series,cast,actor,actress,director,season,episode,trailer,anime,manga,tv,imdb,tmdb,netflix,hulu," +
+    "streaming,watch,rating,review,screenplay,box office,boxoffice,filmography,remake,sequel,prequel,dubbed,subbed,ost,soundtrack",
+);
+
 const _keywordPatterns = (t) => {
   const lists = Object.values(t?.translations || {}).map((bank) => bank?.[LOCALE_NS]?.keywords);
   return [_keywordPattern(lists.filter(Boolean).join(",")), MEDIA_KEYWORDS].filter(Boolean);
@@ -45,7 +56,7 @@ const _keywordPatterns = (t) => {
 
 const _hasMediaIntent = (query, patterns) => {
   if (patterns.some((p) => p.test(query))) return true;
-  if (CAST_PATTERN.test(query)) return true;
+  if (_castTerm(query)) return true;
 
   return false;
 };
@@ -176,14 +187,8 @@ const _formatDate = (iso, locale) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso));
 
 const _parseQuery = (query) => {
-  const q = query.trim();
-  const castMatch = q.match(CAST_PATTERN);
-
-  if (castMatch) {
-    return { intent: "cast", term: castMatch[1].trim() };
-  }
-
-  return { intent: "search", term: q };
+  const castTerm = _castTerm(query);
+  return castTerm ? { intent: "cast", term: castTerm } : { intent: "search", term: query.trim() };
 };
 
 const _buildCastStrip = (cast) => {
@@ -200,7 +205,8 @@ const _buildCastStrip = (cast) => {
       const initial = (c.name || "").trim().charAt(0).toUpperCase();
       const fallback = `<span class="imdb-cast-initial" style="${img ? "display:none" : ""}">${_esc(initial)}</span>`;
       const href = c.id ? `https://www.themoviedb.org/person/${c.id}` : "";
-      const inner = `<div class="imdb-cast-photo-wrap">${img}${fallback}</div><span class="imdb-cast-name">${name}</span>${character ? `<span class="imdb-cast-character">${character}</span>` : ""}`;
+      const characterHtml = character ? `<span class="imdb-cast-character">${character}</span>` : "";
+      const inner = `<div class="imdb-cast-photo-wrap">${img}${fallback}</div><span class="imdb-cast-name">${name}</span>${characterHtml}`;
       return href
         ? `<a href="${_esc(href)}" target="_blank" rel="noopener" class="imdb-cast-card">${inner}</a>`
         : `<div class="imdb-cast-card">${inner}</div>`;
@@ -246,8 +252,9 @@ const _buildSeasonAccordion = (season, tmdbId) => {
     .filter(Boolean)
     .join(" · ");
   const link = `https://www.themoviedb.org/tv/${tmdbId}/season/${season.season_number}`;
+  const overviewHtml = overview ? `<p class="tmdb-season-overview">${overview}</p>` : "";
 
-  return `<details class="tmdb-accordion"><summary class="tmdb-accordion-summary">${name}<span class="tmdb-accordion-meta">${_esc(meta)}</span></summary><div class="tmdb-accordion-body"><div class="tmdb-season-detail">${posterHtml}<div class="tmdb-season-info">${overview ? `<p class="tmdb-season-overview">${overview}</p>` : ""}<a href="${_esc(link)}" target="_blank" rel="noopener" class="tmdb-season-link">View episodes</a></div></div></div></details>`;
+  return `<details class="tmdb-accordion"><summary class="tmdb-accordion-summary">${name}<span class="tmdb-accordion-meta">${_esc(meta)}</span></summary><div class="tmdb-accordion-body"><div class="tmdb-season-detail">${posterHtml}<div class="tmdb-season-info">${overviewHtml}<a href="${_esc(link)}" target="_blank" rel="noopener" class="tmdb-season-link">View episodes</a></div></div></div></details>`;
 };
 
 const _buildSeasonsSection = (details, tmdbId) => {
@@ -276,7 +283,7 @@ const _certification = (details, mediaType, region) => {
   );
 };
 
-const _plural = (n, word) => `${n} ${_t(n !== 1 ? `${word}s` : word)}`;
+const _plural = (n, word) => `${n} ${_t(n === 1 ? word : word + "s")}`;
 
 const _lengthInfo = (details, mediaType) => {
   if (mediaType === "tv") {
@@ -689,7 +696,7 @@ export const slot = {
     const q = query.trim();
     if (isBookQuery(q)) return true;
     if (q.length < 2 || q.length > 80) return false;
-    if (NON_MEDIA_PATTERN.test(q)) return false;
+    if (NON_MEDIA_PATTERNS.some((re) => re.test(q))) return false;
     return true;
   },
 

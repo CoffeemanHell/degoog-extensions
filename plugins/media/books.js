@@ -164,8 +164,9 @@ async function fetchDescription(workKey, fetcher) {
     const text = typeof work?.description === "string" ? work.description : work?.description?.value;
     const clean = String(text ?? "")
       .split(/\r?\n-{3,}/)[0]
-      .replace(/\[([^\]]+)\]\[\d+\]/g, "$1")
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      // [^\][] and [^()]: a stray "[" cannot make the search restart over the rest of the text.
+      .replace(/\[([^\][]+)\]\[\d+\]/g, "$1")
+      .replace(/\[([^\][]+)\]\([^()]+\)/g, "$1")
       .replace(/\s+/g, " ")
       .trim();
     return shorten(clean);
@@ -175,7 +176,12 @@ async function fetchDescription(workKey, fetcher) {
 const debug = (...args) => {
   if (String(globalThis.process?.env?.LOG_LEVEL).toLowerCase() === "debug") console.debug(`[${PLUGIN_ID}]`, ...args);
 };
-const shorten = (text) => (text.length > 600 ? `${text.slice(0, 600).replace(/\s+\S*$/, "")}…` : text);
+/** At most 600 characters, cut at a word boundary. */
+const shorten = (text) => {
+  if (text.length <= 600) return text;
+  const words = text.slice(0, 600).split(/\s+/);
+  return `${words.length > 1 ? words.slice(0, -1).join(" ") : words[0]}…`;
+};
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 /** fold() that also evens out transliterations: Glukhovsky/Gluhovski, Dostoyevsky/Dostojevski. */
 export const spell = (s) => fold(s).replace(/kh/g, "h").replace(/[yj]/g, "i");
@@ -294,7 +300,7 @@ const list = (arr, n) => (Array.isArray(arr) ? arr.slice(0, n).join(", ") : "");
 /** degoog replaces this tag with locales/<visitor language>.json text (en.json as fallback). */
 const t = (key) => `{{ t:plugin-${PLUGIN_ID}.${key} }}`;
 const row = (labelKey, value) =>
-  value ? `<div class="ol-detail"><dt>${t(`labels.${labelKey}`)}</dt><dd>${escapeHtml(value)}</dd></div>` : "";
+  value ? `<div class="ol-detail"><dt>${t("labels." + labelKey)}</dt><dd>${escapeHtml(value)}</dd></div>` : "";
 
 function renderCard(doc, description, coverUrl, context, isbn, more = "", { genres, year } = NO_FACTS) {
   const cover =
@@ -327,7 +333,7 @@ function renderMore(docs) {
   const items = docs
     .map((d) => {
       const meta = [list(d.author_name, 2), d.first_publish_year].filter(Boolean).join(" · ");
-      return `<li><a href="${escapeHtml(`${API}${d.key}`)}" rel="noopener noreferrer">${escapeHtml(d.title)}</a>` +
+      return `<li><a href="${escapeHtml(API + d.key)}" rel="noopener noreferrer">${escapeHtml(d.title)}</a>` +
         (meta ? ` <span class="ol-meta">${escapeHtml(meta)}</span>` : "") + "</li>";
     })
     .join("");
