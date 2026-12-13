@@ -19,7 +19,6 @@ In degoog open Settings, then Store, then Add, and paste this repository's clone
 ```bash
 bun run test         # all plugins, fake fetch, no network
 bun run test:live    # books, calls the real APIs
-bun run deploy -- media   # copy to the server and restart degoog
 ```
 
 No dependencies.

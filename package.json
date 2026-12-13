@@ -7,8 +7,7 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests/",
-    "test:live": "bun tests/books.selftest.mjs",
-    "deploy": "./scripts/deploy.sh"
+    "test:live": "bun tests/books.selftest.mjs"
   },
   "plugins": [
     {
