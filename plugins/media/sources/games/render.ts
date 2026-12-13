@@ -1,19 +1,19 @@
 import { resolveArtwork, resolveSteamArtwork } from "./artwork.ts";
 import { PLATFORMS, searchTitles } from "./consoles/index.ts";
-import { escapeHtml, normalizeName } from "./core/html.ts";
-import { withTimeout } from "./core/http.ts";
+import { escapeHtml, normalizeName } from "./util/html.ts";
+import { withTimeout } from "./util/http.ts";
 import { gogUrl } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
-import locale from "./locales/en.json" with { type: "json" };
+import locale from "../../locales/en.json" with { type: "json" };
 import type { Compat, Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage, wikiLanguage } from "./wiki.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
 
-const ENGLISH: unknown = locale[I18N_NAMESPACE];
+const ENGLISH: unknown = locale["plugin-media"].games;
 
 export const t = (key: string) => {
   const english = state.settings.browserLanguage
@@ -22,10 +22,15 @@ export const t = (key: string) => {
   return typeof english === "string" ? escapeHtml(english) : `{{ t:${I18N_NAMESPACE}.${key} }}`;
 };
 
-type Tab = { label: string; panel: string };
+export type GameTab = { label: string; panel: string };
+
+const CARD_TEMPLATE =
+  '<div class="ps3-card"><div class="ps3-head">{{cover}}<div class="ps3-main"><div class="ps3-kicker">' +
+  '<span class="ps3-platform">{{platform}}</span>{{region}}<span class="ps3-id{{idClass}}">{{id}}</span></div>' +
+  '<a class="ps3-name" href="{{url}}" rel="noopener noreferrer">{{name}}</a>{{details}}</div></div>{{description}}{{linkBlock}}</div>';
 
 const renderTemplate = (values: Record<string, string>) =>
-  state.template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? "");
+  CARD_TEMPLATE.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? "");
 
 const detailRow = (labelKey: string, valueHtml: string) =>
   `<div class="ps3-detail"><dt class="ps3-label">${t("labels." + labelKey)}</dt>` +
@@ -61,10 +66,9 @@ export const bestRow = (rows: Row[]) => {
 const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context?: Ctx) => {
   const topName = normalizeName(rows[0].name);
   const best = bestRow(rows.filter((row) => normalizeName(row.name) === topName));
-  return withTimeout(renderTarget({ platform, id: best.id }, fetcher, context), CARD_TIMEOUT_MS).catch(() => "");
+  const tab = await withTimeout(renderTarget({ platform, id: best.id }, fetcher, context), CARD_TIMEOUT_MS).catch(() => null);
+  return tab?.panel ?? "";
 };
-
-const stack = (blocks: string[]) => (blocks.length === 1 ? blocks[0] : `<div class="ps3-stack">${blocks.join("")}</div>`);
 
 const coverImg = (url: string) =>
   url
@@ -156,23 +160,7 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context?: Ctx) 
   });
 };
 
-let tabGroupSeq = 0;
-
-const renderTabs = (tabs: Tab[]) => {
-  if (tabs.length === 1) return tabs[0].panel;
-  const group = `ps3-tabs-${++tabGroupSeq}`;
-  const id = (i: number) => `${group}-${i}`;
-  const inputs = tabs
-    .map((_, i) => `<input type="radio" class="ps3-tab-input" name="${group}" id="${id(i)}"${i === 0 ? " checked" : ""}>`)
-    .join("");
-  const labels = tabs
-    .map((tab, i) => `<label class="ps3-tab-label" for="${id(i)}">${escapeHtml(tab.label)}</label>`)
-    .join("");
-  const panels = tabs.map((tab) => `<div class="ps3-tab-panel">${tab.panel}</div>`).join("");
-  return `<div class="ps3-tabs">${inputs}<div class="ps3-tab-bar">${labels}</div><div class="ps3-tab-panels">${panels}</div></div>`;
-};
-
-const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context?: Ctx): Promise<Tab[]> => {
+const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context?: Ctx): Promise<GameTab[]> => {
   const panels = await Promise.all(
     games.map((game) =>
       withTimeout(renderPcCard(game, fetcher, context), CARD_TIMEOUT_MS).catch((error) => {
@@ -214,11 +202,11 @@ const renderCard = (card: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
   });
 };
 
-const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null, context?: Ctx, { region = false } = {}) => {
+const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null, context?: Ctx, { region = false } = {}): Promise<GameTab | null> => {
   const platform = PLATFORMS[key];
   try {
     const card = await platform.resolve(id, fetcher);
-    if (!card) return "";
+    if (!card) return null;
 
     const wantsCover = state.settings.showCover && Boolean(state.settings.steamGridDbApiKey);
     const artworkTask = wantsCover ? resolveArtwork(card.name, fetcher) : Promise.resolve(null);
@@ -237,27 +225,25 @@ const renderTarget = async ({ platform: key, id }: Target, fetcher: Fetch | null
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return renderCard(card, { wiki, emuWiki, coverUrl, region });
+    return { label: `${card.name} (${key.toUpperCase()})`, panel: renderCard(card, { wiki, emuWiki, coverUrl, region }) };
   } catch (error) {
     debug(`could not render ${id}:`, error);
-    return "";
+    return null;
   }
 };
 
-export const renderTargets = async (targets: Target[], fetcher: Fetch | null, context?: Ctx) => {
-  const cards = (
+export const renderTargets = async (targets: Target[], fetcher: Fetch | null, context?: Ctx): Promise<GameTab[]> =>
+  (
     await Promise.all(
       targets.map((target) =>
-        withTimeout(renderTarget(target, fetcher, context, { region: true }), CARD_TIMEOUT_MS).catch(() => ""),
+        withTimeout(renderTarget(target, fetcher, context, { region: true }), CARD_TIMEOUT_MS).catch(() => null),
       ),
     )
-  ).filter(Boolean);
-  return cards.length ? stack(cards) : "";
-};
+  ).filter((tab): tab is GameTab => tab !== null);
 
 type NameSearch = { platforms: readonly Platform[]; title: string; key: string };
 
-export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fetcher: Fetch | null, context: Ctx | undefined, plain: Plain) => {
+export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fetcher: Fetch | null, context: Ctx | undefined, plain: Plain): Promise<GameTab[]> => {
   const failed = (platform: Platform) => (error: unknown): never[] => {
     debug(`${platform} name search failed for "${title}":`, error);
     return [];
@@ -269,7 +255,7 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
   // A plain PC search shows nothing without a PC hit; console-only plain searches skip this.
-  if (platforms.includes("pc") && !(await pcSearch).length) return "";
+  if (platforms.includes("pc") && !(await pcSearch).length) return [];
   const exact = pcMatchKey(title);
   const psTabs = (
     await Promise.all(
@@ -278,7 +264,7 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
         .map((platform) =>
           searchTitles(platform, key, fetcher)
             .then((rows) => (!plain.hinted ? rows.filter((row) => pcMatchKey(row.name) === exact) : rows))
-            .then(async (rows): Promise<Tab[]> => {
+            .then(async (rows): Promise<GameTab[]> => {
               const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context) : "";
               return panel ? [{ label: `${rows[0].name} (${platform.toUpperCase()})`, panel }] : [];
             })
@@ -288,6 +274,5 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
   ).flat();
   const pcRoom = MAX_TABS - psTabs.length;
   const pc = pcRoom > 0 ? await pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context) : [];
-  const tabs = [...pc, ...psTabs].slice(0, MAX_TABS);
-  return tabs.length ? renderTabs(tabs) : "";
+  return [...pc, ...psTabs].slice(0, MAX_TABS);
 };

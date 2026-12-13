@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["plugins/media/**/*.ts", "plugins/emu-compat/**/*.ts"]
+  "include": ["plugins/media/**/*.ts"]
 }

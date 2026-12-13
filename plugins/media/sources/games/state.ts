@@ -1,11 +1,11 @@
 import type { Fetch, UseCache } from "./types.ts";
 
-export const PLUGIN_ID = "emu-compat";
+export const PLUGIN_ID = "media/games";
 
-export const I18N_NAMESPACE = `plugin-${PLUGIN_ID}`;
+export const I18N_NAMESPACE = "plugin-media.games";
 
 // Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
-export const USER_AGENT = "degoog-emu-compat/2.0 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+export const USER_AGENT = "degoog-media/1.1 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const MINUTE_MS = 60 * 1000;
 
@@ -156,8 +156,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze(
   toSettings((field) => (field.type === "toggle" ? field.default === "true" : field.default)),
 );
 
-export const state: { template: string; fetch: Fetch | null; cacheFactory: UseCache | null; settings: Settings } = {
-  template: "",
+export const state: { fetch: Fetch | null; cacheFactory: UseCache | null; settings: Settings } = {
   fetch: null,
   cacheFactory: null,
   settings: { ...DEFAULT_SETTINGS },

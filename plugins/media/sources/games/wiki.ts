@@ -1,6 +1,6 @@
-import { cached } from "./core/cache.ts";
-import { safeUrl } from "./core/html.ts";
-import { getJson, httpGet } from "./core/http.ts";
+import { cached } from "./util/cache.ts";
+import { safeUrl } from "./util/html.ts";
+import { getJson, httpGet } from "./util/http.ts";
 import { TTL, debug } from "./state.ts";
 import type { Console, Fetch, Wiki } from "./types.ts";
 

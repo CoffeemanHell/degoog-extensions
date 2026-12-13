@@ -10,7 +10,6 @@ export type UseCache = (namespace: string, ttlMs: number) => Store;
 
 export type Ctx = { fetch?: Fetch; locale?: string; signProxyUrl?: (url: string) => string };
 
-export type InitCtx = { template?: string; fetch?: Fetch; useCache?: UseCache };
 
 export type Policy = { hit: number; miss: number; error: number };
 

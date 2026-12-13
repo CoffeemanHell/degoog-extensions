@@ -12,17 +12,10 @@
   },
   "plugins": [
     {
-      "path": "plugins/emu-compat",
-      "name": "EmuCompat",
-      "description": "PS2, PS3 and PS4 title IDs and PC games on plain searches: emulator compatibility, Steam and ProtonDB details, GOG links and cover art.",
-      "version": "2.0.0",
-      "type": "slot"
-    },
-    {
       "path": "plugins/media",
       "name": "Media",
-      "description": "Movie and TV cards from TMDB (API key needed) with the source novel as a tab, linked through Wikidata. Book cards for an ISBN or a query like \"1984 book\". Adds the !book command. Replaces Open Library.",
-      "version": "1.0.0",
+      "description": "Movie, TV, book and game cards in one slot. TMDB (API key needed) with the source novel as a tab; books for an ISBN or \"1984 book\"; PC games from Steam and PS2/PS3/PS4 title IDs with emulator compatibility. Adds the !book command.",
+      "version": "1.1.0",
       "type": "slot"
     }
   ],

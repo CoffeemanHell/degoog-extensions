@@ -1,0 +1,81 @@
+/**
+ * Games source: PlayStation title IDs and PC games (formerly the EmuCompat plugin).
+ * Substantially inspired by https://github.com/EthanC/degoog-extensions (AGPL-3.0).
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+import type { Ctx as MediaCtx, InitCtx as MediaInitCtx, Query, Settings as MediaSettings, Source, Tab } from "../../core/types.ts";
+import { ALL_PLATFORMS, CONSOLE_PLAIN_MIN_KEY, CONSOLE_PLAIN_PLATFORMS, analyzeQuery, pcMinReviews } from "./query.ts";
+import { renderNameSearch, renderTargets, type GameTab } from "./render.ts";
+import { caches, getCache } from "./util/cache.ts";
+import { withTimeout } from "./util/http.ts";
+import { CARD_TIMEOUT_MS, DEFAULT_SETTINGS, SETTINGS_SCHEMA, debug, parseToggle, safely, state, toSettings } from "./state.ts";
+import type { Ctx } from "./types.ts";
+
+/** The media schema already has `browserLanguage`; games read the same key. */
+export const GAME_SETTINGS = SETTINGS_SCHEMA.filter((field) => field.key !== "browserLanguage");
+
+const findTabs = async (query: string, context: Ctx): Promise<GameTab[]> => {
+  const analysis = analyzeQuery(query);
+  if (!analysis) return [];
+  const fetcher = context.fetch ?? state.fetch;
+  if (analysis.kind === "ids") return renderTargets(analysis.targets, fetcher, context);
+  const minReviews = pcMinReviews();
+  if (analysis.kind === "console") {
+    return renderNameSearch(analysis, fetcher, context, { minReviews, intent: true, hinted: true });
+  }
+  for (const name of analysis.names) {
+    const plain = { minReviews, intent: name.intent };
+    const tabs = await renderNameSearch({ ...name, platforms: ALL_PLATFORMS }, fetcher, context, plain);
+    if (tabs.length) return tabs;
+  }
+  // No PC game: console-only games by exact name, from the local databases.
+  for (const name of analysis.names) {
+    // A lone short word ("cars", "up") needs a game word; "skate 3" is specific enough.
+    const oneWord = !/\s/.test(name.title.trim());
+    if (!name.intent && oneWord && name.key.length < CONSOLE_PLAIN_MIN_KEY) continue;
+    const plain = { minReviews, intent: name.intent };
+    const tabs = await renderNameSearch({ ...name, platforms: CONSOLE_PLAIN_PLATFORMS }, fetcher, context, plain);
+    if (tabs.length) return tabs;
+  }
+  return [];
+};
+
+export const games: Source = {
+  id: "games",
+
+  init(ctx: MediaInitCtx) {
+    state.fetch = typeof ctx?.fetch === "function" ? ctx.fetch : null;
+    state.cacheFactory = typeof ctx?.useCache === "function" ? ctx.useCache : null;
+    caches.clear();
+  },
+
+  configure(next: MediaSettings) {
+    const previousKey = state.settings.steamGridDbApiKey;
+    const values = next ?? {};
+    const fallback = DEFAULT_SETTINGS as Record<string, boolean | string>;
+    state.settings = toSettings((field) =>
+      field.type === "toggle"
+        ? parseToggle(values[field.key], fallback[field.key] as boolean)
+        : String(values[field.key] ?? fallback[field.key]).trim(),
+    );
+    if (previousKey && state.settings.steamGridDbApiKey !== previousKey) {
+      void safely(async () => getCache("artwork").clear?.());
+    }
+  },
+
+  wants: (q: Query) => analyzeQuery(q.raw) !== null,
+
+  exclusive: (q: Query) => analyzeQuery(q.raw)?.kind === "ids",
+
+  async tabs(q: Query, context: MediaCtx): Promise<Tab[]> {
+    try {
+      const found = await withTimeout(findTabs(q.raw, (context ?? {}) as Ctx), CARD_TIMEOUT_MS);
+      const ids = analyzeQuery(q.raw)?.kind === "ids";
+      // Ids rank first; name tabs keep their own order just under an exact movie match.
+      return found.map((tab, rank) => ({ label: tab.label, html: tab.panel, score: ids ? 1 : 0.99 - rank / 100 }));
+    } catch (error) {
+      debug(`game search failed for "${q.raw}":`, error);
+      return [];
+    }
+  },
+};

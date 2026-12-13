@@ -42,7 +42,8 @@ test("TMDB answers are cached and every request has a timeout", async () => {
 
 test("an empty answer is not cached (it may be a TMDB failure)", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
-  slot.configure({ apiKey: "test-key" });
+  // PC game search off: only TMDB is asked.
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
   let calls = 0;
   const fetch = async () => (calls++, new Response("rate limited", { status: 429 }));
   assert.equal((await slot.execute("dune", { fetch })).html, "");
@@ -232,9 +233,9 @@ test("a failing source does not hide the others", async () => {
   assert.match((await slot.execute("dune book", { fetch })).html, /openlibrary\.org\/works/);
 });
 
-test("without a TMDB key a plain query asks nothing", async () => {
+test("without a TMDB key and PC game search a plain query asks nothing", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
-  slot.configure({});
+  slot.configure({ pcPlainSearch: "false" });
   let calls = 0;
   const fetch = async () => (calls++, new Response("{}"));
   assert.equal(slot.trigger("dune"), false);

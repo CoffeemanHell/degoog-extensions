@@ -33,6 +33,8 @@ export interface Source {
   init?(ctx: InitCtx): void;
   configure?(settings: Settings): void;
   wants(query: Query): boolean;
+  /** True when only this source should answer (a game title ID is no movie search). */
+  exclusive?(query: Query): boolean;
   tabs(query: Query, ctx: Ctx, t?: unknown): Promise<Tab[]>;
   extend?(top: Tab, ctx: Ctx): Promise<Tab | null>;
   fallback?: boolean;
