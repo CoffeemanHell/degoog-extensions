@@ -65,7 +65,11 @@ export const games: Source = {
 
   wants: (q: Query) => analyzeQuery(q.raw) !== null,
 
-  exclusive: (q: Query) => analyzeQuery(q.raw)?.kind === "ids",
+  // Nintendo disc IDs look like words now and then ("BAKE01"): other sources still answer.
+  exclusive: (q: Query) => {
+    const analysis = analyzeQuery(q.raw);
+    return analysis?.kind === "ids" && analysis.targets.every(({ platform }) => platform.startsWith("ps"));
+  },
 
   async tabs(q: Query, context: MediaCtx): Promise<Tab[]> {
     try {

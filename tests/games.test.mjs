@@ -52,6 +52,14 @@ BLUS30464 = Skate 3
 BLUS31000 = Persona 3
 NOTANID = ignored
 `;
+const tdb = (type, rows) => `TITLES = https://www.gametdb.com (type: ${type} language: EN version: 1)\n${rows}`;
+const TDB_FILES = {
+  "/wiitdb.txt": tdb("Wii", "RMCP01 = Mario Kart Wii\nRMCE01 = Mario Kart Wii\nGALE01 = Super Smash Bros. Melee\n"),
+  "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
+  "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
+  "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
+  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\n"),
+};
 const DUCK_DB = `SLUS-00594:
   name: "Metal Gear Solid (Disc 1)"
   saveName: "Metal Gear Solid (USA) (Disc 1)"
@@ -185,7 +193,7 @@ function fakeFetch({
     calls.push(`${init.method ?? "GET"} ${hostname}`);
     urls.push(url);
     if (hang) return new Promise(() => {});
-    if (hostname === "www.gametdb.com") return new Response(PS3_TITLES);
+    if (hostname === "www.gametdb.com") return new Response(TDB_FILES[pathname] ?? PS3_TITLES);
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
     if (pc) return pc;
@@ -1034,4 +1042,47 @@ test("a PS1 hint finds PS1 games by name", async () => {
   assert.equal(nameOf((await run("castlevania symphony of the night")).html), "Castlevania: Symphony of the Night", "plain search too");
   const tabs = await run("metal gear solid psx");
   assert.match(tabs.html, /Metal Gear Solid/);
+});
+
+/* ------------------------------ GameTDB consoles ------------------------------ */
+
+test("mario kart wii opens a Wii card without compatibility", async () => {
+  await setup();
+  const { html } = await run("mario kart wii");
+  assert.equal(nameOf(html), "Mario Kart Wii");
+  assert.match(html, /<span class="media-game-id">RMCE01<\/span>/, "US release first");
+  assert.match(html, /wiki\.dolphin-emu\.org\/index\.php\?title=RMCE01/);
+  assert.deepEqual(compatLines(html), []);
+  assertTranslatable(html);
+});
+
+test("GALE01 opens a GameCube card and TMDB is still asked", async () => {
+  const fetcher = await setupWithTmdb("Melee");
+  const { html } = await slot.execute("GALE01", { ...context, fetch: fetcher });
+  assert.match(html, /Super Smash Bros\. Melee/);
+  assert.match(html, /\(GameCube\)|platform\.gc|GameCube/);
+  assert.ok(fetcher.urls.some((u) => /themoviedb/.test(u)), "Nintendo IDs are not exclusive");
+});
+
+test("an ID-shaped word that misses GameTDB leaves TMDB alone", async () => {
+  const fetcher = await setupWithTmdb("Bake01");
+  const { html } = await slot.execute("BAKE01", { ...context, fetch: fetcher });
+  assert.match(html, /Bake01/);
+  assert.doesNotMatch(html, /media-game-id/);
+});
+
+test("region variants collapse to one US tab, DS by hint", async () => {
+  await setup();
+  const { html } = await run("new super mario bros. nds");
+  assert.match(html, /<span class="media-game-id">A2DE<\/span>/);
+  assert.match((await run("mario kart 7")).html, /<span class="media-game-id">AMKE<\/span>/, "3DS by exact name");
+});
+
+test("one name on Wii U and Switch gives a tab for each", async () => {
+  await setup({ settings: { showDescription: "false" } }); // no Wikipedia page: links fall back to GameTDB
+  const { html } = await run("the legend of zelda breath of the wild");
+  assert.deepEqual(tabLabels(html), ["The Legend of Zelda: Breath of the Wild (Wii U)", "The Legend of Zelda: Breath of the Wild (Switch)"]);
+  assert.match(html, /gametdb\.com\/Switch\/AAAAA/);
+  assert.equal(tabLabels((await run("breath of the wild nintendo switch")).html).length, 0, "single card has no tab bar");
+  assert.match((await run("breath of the wild nintendo switch")).html, /AAAAA/);
 });

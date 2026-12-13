@@ -107,7 +107,13 @@
         "ps2": "PlayStation 2",
         "ps3": "PlayStation 3",
         "ps4": "PlayStation 4",
-        "pc": "PC"
+        "pc": "PC",
+        "gc": "GameCube",
+        "wii": "Wii",
+        "wiiu": "Wii U",
+        "ds": "Nintendo DS",
+        "3ds": "Nintendo 3DS",
+        "switch": "Nintendo Switch"
       },
       "viewPage": "Read more",
       "labels": {

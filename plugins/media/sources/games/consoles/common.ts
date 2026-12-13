@@ -20,6 +20,11 @@ const PS2_REGION_BY_PREFIX: Readonly<Record<string, Region>> = Object.freeze({
   SLKA: "kr", SCKA: "kr",
 });
 
+/** GameTDB IDs carry the region in their fourth character. */
+const TDB_REGION_BY_LETTER: Readonly<Record<string, Region>> = Object.freeze({
+  E: "us", P: "eu", D: "eu", F: "eu", S: "eu", I: "eu", X: "eu", Y: "eu", Z: "eu", U: "eu", J: "jp", K: "kr", W: "asia",
+});
+
 const PS3_REGION_BY_LETTER: Readonly<Record<string, Region>> = Object.freeze({ U: "us", E: "eu", J: "jp", A: "asia", H: "asia", K: "kr" });
 
 export const toTone = (raw: unknown) => {
@@ -32,6 +37,8 @@ export const toTone = (raw: unknown) => {
 
 export const regionOf = (platform: Console, id: string, rawRegion = ""): Region | null => {
   if (platform === "ps3") return PS3_REGION_BY_LETTER[String(id)[2]] ?? null;
+  if (platform === "switch") return null;
+  if (!platform.startsWith("ps")) return TDB_REGION_BY_LETTER[String(id)[3]] ?? null;
   if (platform === "ps1") return PS2_REGION_BY_PREFIX[String(id).slice(0, 4).toUpperCase()] ?? null;
   if (platform === "ps2") {
     const region = String(rawRegion).trim().toUpperCase();

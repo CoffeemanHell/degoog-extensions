@@ -13,7 +13,7 @@ export type Ctx = { fetch?: Fetch; locale?: string; signProxyUrl?: (url: string)
 
 export type Policy = { hit: number; miss: number; error: number };
 
-export type Console = "ps1" | "ps2" | "ps3" | "ps4";
+export type Console = "ps1" | "ps2" | "ps3" | "ps4" | "gc" | "wii" | "wiiu" | "ds" | "3ds" | "switch";
 
 export type Platform = "pc" | Console;
 

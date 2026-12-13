@@ -27,7 +27,9 @@ export const t = (key: string) => {
 export type GameTab = { label: string; panel: string };
 
 /** Tab labels: "Mario Kart Wii (Wii)". */
-const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({ ps1: "PS1", ps2: "PS2", ps3: "PS3", ps4: "PS4" });
+const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
+  ps1: "PS1", ps2: "PS2", ps3: "PS3", ps4: "PS4", gc: "GameCube", wii: "Wii", wiiu: "Wii U", ds: "DS", "3ds": "3DS", switch: "Switch",
+});
 
 const line = (labelKey: string, valueHtml: string) =>
   `<div class="media-line">${labelled(t("labels." + labelKey), valueHtml)}</div>`;

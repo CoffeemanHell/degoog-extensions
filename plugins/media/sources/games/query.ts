@@ -15,6 +15,15 @@ const PS2_PREFIXES = new Set([
 
 const PS4_PREFIXES = new Set(["CUSA"]);
 
+/** First letter of a 6-character Nintendo disc ID: G/D GameCube, R/S Wii, A/B Wii U. */
+const NINTENDO_SYSTEMS: Readonly<Record<string, Console>> = Object.freeze({ G: "gc", D: "gc", R: "wii", S: "wii", A: "wiiu", B: "wiiu" });
+
+/** "RMCE01": system, game code, region letter, then a maker code with a digit in it. */
+const identifyNintendo = (text: string): Target | null => {
+  const match = /^([ABDGRS])[A-Z0-9]{2}[A-Z]([A-Z0-9]{2})$/.exec(text);
+  return match && /\d/.test(match[2]) ? { platform: NINTENDO_SYSTEMS[match[1]], id: text } : null;
+};
+
 const ID_RULES: { platform: Console; prefixes: Set<string>; pattern: RegExp; join(p: string, n: string): string }[] = [
   { platform: "ps2", prefixes: PS2_PREFIXES, pattern: /^([A-Z]{3,4})-?(\d{4,5})$/, join: (p: string, n: string) => `${p}-${n}` },
   { platform: "ps4", prefixes: PS4_PREFIXES, pattern: /^([A-Z]{4})-?(\d{5})$/, join: (p: string, n: string) => `${p}${n}` },
@@ -32,7 +41,7 @@ const PC_QUERY_MAX_LENGTH = 60;
  * request per search). A one-word name shorter than this needs "game"/"oyunu" too, so "cars"
  * or "up" do not open a game card; names of two or more words ("skate 3") do not.
  */
-export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps1", "ps2", "ps3", "ps4"]);
+export const CONSOLE_PLAIN_PLATFORMS: readonly Platform[] = Object.freeze(["ps1", "ps2", "ps3", "ps4", "gc", "wii", "wiiu", "ds", "3ds", "switch"]);
 
 export const CONSOLE_PLAIN_MIN_KEY = 8;
 
@@ -52,13 +61,19 @@ const HINTS: readonly [RegExp, Console][] = [
   [/\b(?:ps|playstation)\s?2\b/gi, "ps2"],
   [/\b(?:ps|playstation)\s?3\b/gi, "ps3"],
   [/\b(?:ps|playstation)\s?4\b/gi, "ps4"],
+  [/\b(?:nintendo\s)?gamecube\b/gi, "gc"],
+  [/\b(?:nintendo\s)?wii\s?u\b/gi, "wiiu"],
+  [/\b(?:nintendo\s)?wii\b/gi, "wii"],
+  [/\b(?:nintendo\s)?3ds\b/gi, "3ds"],
+  [/\bnds\b|\bnintendo\sds\b/gi, "ds"],
+  [/\bnintendo\sswitch\b/gi, "switch"],
 ];
 
 const QUERY_NOISE_WORDS = new Set([
   "patch", "patches", "update", "updates", "id", "ids", "serial", "title", "compat", "compatibility",
 ]);
 
-export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps1", "ps2", "ps3", "ps4"]);
+export const ALL_PLATFORMS: readonly Platform[] = Object.freeze(["pc", "ps1", "ps2", "ps3", "ps4", "gc", "wii", "wiiu", "ds", "3ds", "switch"]);
 
 export type Name = { title: string; key: string; intent: boolean };
 
@@ -77,7 +92,7 @@ export const identify = (query: unknown): Target | null => {
       return { platform: rule.platform, id: rule.join(match[1], match[2]) };
     }
   }
-  return null;
+  return identifyNintendo(text);
 };
 
 const splitQuery = (text: string) => {

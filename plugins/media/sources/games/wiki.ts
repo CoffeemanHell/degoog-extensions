@@ -76,7 +76,9 @@ const wikiTranslationTitle = async (title: string, language: string, fetcher: Fe
 const WIKIDATA_URL = "https://www.wikidata.org";
 
 /** Wikidata items of the platforms (P400) behind each wiki hint. */
-const WIKIDATA_PLATFORMS: Readonly<Record<string, string>> = Object.freeze({ PS1: "Q10677", PS2: "Q10680", PS3: "Q10683", PS4: "Q5014725" });
+const WIKIDATA_PLATFORMS: Readonly<Record<string, string>> = Object.freeze({ PS1: "Q10677", PS2: "Q10680", PS3: "Q10683", PS4: "Q5014725",
+  GC: "Q182172", Wii: "Q8079", WiiU: "Q56942", DS: "Q170323", "3DS": "Q203597", Switch: "Q19610114",
+});
 
 /**
  * Language-independent lookup: Wikidata items that are video games (P31=Q7889) on the card's
