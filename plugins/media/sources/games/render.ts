@@ -62,6 +62,59 @@ export const bestRow = (rows: Row[]) => {
   }, rows[0]);
 };
 
+/** "Persona 5 [PlayStation3 the Best]" is "Persona 5": a trailing edition note is not another game. */
+const editionless = (name: string) => name.replace(/\s*\[[^\]]*\]$/, "");
+
+/** Rows a "name + console" search reads; region copies fill many of them. */
+const HINTED_ROWS = 60;
+const HINTED_MAX_TABS = 6;
+
+/**
+ * The same game across regions. GameTDB ids share everything but the region letter (RMCE01/RMCP01,
+ * AMKE/AMKJ, A42UA/A42UC), so they also join a Japanese and an English name; PlayStation serials do
+ * not, so those join by name.
+ */
+const productKey = (row: Row) => {
+  if (row.platform.startsWith("ps")) return normalizeName(editionless(row.name));
+  const { id } = row;
+  if (id.length === 6) return id.slice(0, 3) + id.slice(4);
+  return id.length === 5 ? id.slice(0, 4) : id.slice(0, 3);
+};
+
+const ASIAN_REGIONS: ReadonlySet<string | null> = new Set(["jp", "asia", "kr"]);
+
+/** One full card per distinct game, in rank order; a game named exactly as typed is shown alone. */
+const renderHintedResults = async (platform: Console, rows: Row[], { title, key }: { title: string; key: string }, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
+  // "persona" lists Persona games, not "UFC Personal Trainer": the typed words must be whole words.
+  const spaced = (value: string) => ` ${value.toLowerCase().replaceAll(/[^a-z0-9]+/g, " ").trim()} `;
+  const typed = spaced(title);
+  const groups = new Map<string, Row[]>();
+  // Demos and trial discs are not games of their own, unless asked for.
+  const demo = /\b(?:demo|trial)\b/i;
+  const listed = rows.filter((row) => spaced(row.name).includes(typed) && (demo.test(title) || !demo.test(row.name)));
+  for (const row of listed) groups.set(productKey(row), [...(groups.get(productKey(row)) ?? []), row]);
+  // Two product codes can still be one game (a later reprint): one tab per name.
+  const byName = new Map<string, Row[]>();
+  for (const group of groups.values()) {
+    const name = normalizeName(editionless(bestRow(group).name));
+    byName.set(name, [...(byName.get(name) ?? []), ...group]);
+  }
+  const all = [...byName.values()];
+  const exact = all.find((group) => group.some((row) => normalizeName(editionless(row.name)) === key));
+  // Asian-only releases are often the same game under its local name ("Persona 4: The Ultimate in
+  // Mayonaka Arena"); they are shown only when nothing was released elsewhere.
+  const western = all.filter((group) => group.some((row) => !ASIAN_REGIONS.has(row.region)));
+  const picked = exact ? [exact] : (western.length ? western : all).slice(0, HINTED_MAX_TABS);
+  const tabs = await Promise.all(
+    picked.map(async (group): Promise<GameTab | null> => {
+      const best = bestRow(group);
+      const tab = await withTimeout(renderTarget({ platform, id: best.id }, fetcher, context, { until }), CARD_TIMEOUT_MS).catch(() => null);
+      return tab?.panel ? { label: `${editionless(best.name)} (${SHORT_NAMES[platform]})`, panel: tab.panel } : null;
+    }),
+  );
+  return tabs.filter((tab): tab is GameTab => tab !== null);
+};
+
 const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const topName = normalizeName(rows[0].name);
   const best = bestRow(rows.filter((row) => normalizeName(row.name) === topName));
@@ -264,7 +317,7 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
   const consoleRows = platforms
     .filter((platform): platform is Console => platform !== "pc")
     .map((platform) =>
-      withTimeout(searchTitles(platform, key, fetcher), CONSOLE_LIST_WAIT_MS)
+      withTimeout(searchTitles(platform, key, fetcher, plain.hinted ? HINTED_ROWS : undefined), CONSOLE_LIST_WAIT_MS)
         .then((rows) => ({ platform, rows: plain.hinted ? rows : rows.filter((row) => pcMatchKey(row.name) === exact) }))
         .catch((error: unknown) => ({ platform, rows: failed(platform)(error) as Row[] })),
     );
@@ -277,11 +330,14 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
     Promise.all(
       consoleRows.map(async (search): Promise<GameTab[]> => {
         const { platform, rows } = await search;
+        if (plain.hinted && rows.length) return renderHintedResults(platform, rows, { title, key }, fetcher, context, until);
         const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context, until).catch(() => "") : "";
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
     gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
   ]);
-  return [...pcAll.slice(0, MAX_TABS - psTabs.length), ...psTabs].slice(0, MAX_TABS);
+  // A hinted search has no PC tabs; it may fill the media slot's six.
+  const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;
+  return [...pcAll.slice(0, Math.max(0, max - psTabs.length)), ...psTabs].slice(0, max);
 };

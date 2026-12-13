@@ -60,7 +60,7 @@ const rankRows = (rows: Row[], key: string) => {
     .map(({ row }) => row);
 };
 
-export const searchTitles = async (platform: Console, key: string, fetcher: Fetch | null) => {
+export const searchTitles = async (platform: Console, key: string, fetcher: Fetch | null, limit = MAX_NAME_RESULTS) => {
   const rows = await NAME_SEARCHERS[platform](key, fetcher);
-  return rankRows(rows, key).slice(0, MAX_NAME_RESULTS);
+  return rankRows(rows, key).slice(0, limit);
 };
