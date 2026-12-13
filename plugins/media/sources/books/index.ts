@@ -9,6 +9,7 @@ import { bookLabel, renderCard, renderMore, t } from "./render.ts";
 import { sourceBook, wikiLanguage, wikipediaSummary, workFacts, workSummary, type Work } from "./wikidata.ts";
 
 export { confidentMatch, parseIsbn, parseKeywordTitle } from "./openlibrary.ts";
+export { t } from "./render.ts";
 export { earliestYear, spell, wikiLanguage } from "./wikidata.ts";
 
 export const isBookQuery = (query: string) => parseIsbn(query) !== null || parseKeywordTitle(query) !== null;
@@ -72,34 +73,15 @@ export const books: Source = {
   id: "books",
   init: (ctx: InitCtx) => setupEnv(ctx),
   fallback: true,
-  wants: (q: Query) => q.isbn !== null || q.bookTitle !== null,
+  wants: (q: Query) => q.explicit === true || q.isbn !== null || q.bookTitle !== null,
   async tabs(q: Query, ctx: Ctx) {
-    const found = await lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null);
+    const found = await lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null && !q.explicit);
     if (!found) return [];
-    return [toTab(found, q.isbn ? 1 : similarity(q.bookTitle ?? "", found.doc.title, BOOK_WEIGHTS))];
+    return [toTab(found, q.isbn ? 1 : similarity(q.bookTitle ?? q.raw, found.doc.title, BOOK_WEIGHTS))];
   },
   async extend(top: Tab, ctx: Ctx) {
     if (top.ref?.type !== "movie" && top.ref?.type !== "tv") return null;
     const found = await novelOf(top.ref.type, top.ref.id, ctx);
     return found ? toTab(found, top.score) : null;
-  },
-};
-
-export default {
-  name: "Open Library",
-  description: "Search books on Open Library by title, author or ISBN.",
-  trigger: "book",
-  aliases: ["kitap", "ol"],
-  supportsNojs: true,
-  respectRateLimiting: true,
-  init: setupEnv,
-  async execute(args: string | undefined, ctx: Ctx) {
-    const query = (args ?? "").trim();
-    if (!query) return { title: "Open Library", html: `<p>${t("usage")} <code>!book 1984</code></p>` };
-    const found = await lookup(query, ctx, false);
-    return {
-      title: "Open Library",
-      html: found?.html || `<p>${t("noResults")} <strong>${esc(query)}</strong></p>`,
-    };
   },
 };

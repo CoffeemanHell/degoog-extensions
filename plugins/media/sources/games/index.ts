@@ -14,17 +14,17 @@ import type { Ctx } from "./types.ts";
 /** The media schema already has `browserLanguage`; games read the same key. */
 export const GAME_SETTINGS = SETTINGS_SCHEMA.filter((field) => field.key !== "browserLanguage");
 
-const findTabs = async (query: string, context: Ctx): Promise<GameTab[]> => {
-  const analysis = analyzeQuery(query);
+const findTabs = async (query: string, context: Ctx, explicit: boolean): Promise<GameTab[]> => {
+  const analysis = analyzeQuery(query, explicit);
   if (!analysis) return [];
   const fetcher = context.fetch ?? state.fetch;
   if (analysis.kind === "ids") return renderTargets(analysis.targets, fetcher, context);
-  const minReviews = pcMinReviews();
+  const minReviews = explicit ? 0 : pcMinReviews();
   if (analysis.kind === "console") {
     return renderNameSearch(analysis, fetcher, context, { minReviews, intent: true, hinted: true });
   }
   for (const name of analysis.names) {
-    const plain = { minReviews, intent: name.intent };
+    const plain = { minReviews, intent: explicit || name.intent };
     const tabs = await renderNameSearch({ ...name, platforms: ALL_PLATFORMS }, fetcher, context, plain);
     if (tabs.length) return tabs;
   }
@@ -32,8 +32,8 @@ const findTabs = async (query: string, context: Ctx): Promise<GameTab[]> => {
   for (const name of analysis.names) {
     // A lone short word ("cars", "up") needs a game word; "skate 3" is specific enough.
     const oneWord = !/\s/.test(name.title.trim());
-    if (!name.intent && oneWord && name.key.length < CONSOLE_PLAIN_MIN_KEY) continue;
-    const plain = { minReviews, intent: name.intent };
+    if (!explicit && !name.intent && oneWord && name.key.length < CONSOLE_PLAIN_MIN_KEY) continue;
+    const plain = { minReviews, intent: explicit || name.intent };
     const tabs = await renderNameSearch({ ...name, platforms: CONSOLE_PLAIN_PLATFORMS }, fetcher, context, plain);
     if (tabs.length) return tabs;
   }
@@ -63,13 +63,13 @@ export const games: Source = {
     }
   },
 
-  wants: (q: Query) => analyzeQuery(q.raw) !== null,
+  wants: (q: Query) => analyzeQuery(q.raw, q.explicit) !== null,
 
   exclusive: (q: Query) => analyzeQuery(q.raw)?.kind === "ids",
 
   async tabs(q: Query, context: MediaCtx): Promise<Tab[]> {
     try {
-      const found = await withTimeout(findTabs(q.raw, (context ?? {}) as Ctx), CARD_TIMEOUT_MS);
+      const found = await withTimeout(findTabs(q.raw, (context ?? {}) as Ctx, q.explicit === true), CARD_TIMEOUT_MS);
       const ids = analyzeQuery(q.raw)?.kind === "ids";
       // Ids rank first; name tabs keep their own order just under an exact movie match.
       return found.map((tab, rank) => ({ label: tab.label, html: tab.panel, score: ids ? 1 : 0.99 - rank / 100 }));

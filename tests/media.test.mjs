@@ -1,7 +1,7 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { slot } from "../plugins/media/index.ts";
+import command, { slot } from "../plugins/media/index.ts";
 
 const memoryCache = () => {
   const m = new Map();
@@ -241,4 +241,46 @@ test("without a TMDB key and PC game search a plain query asks nothing", async (
   assert.equal(slot.trigger("dune"), false);
   assert.equal((await slot.execute("dune", { fetch })).html, "");
   assert.equal(calls, 0);
+});
+
+/* -------------------------------- !media --------------------------------- */
+
+const jsonResponse = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+
+test("!media is the command, with ind and pop", () => {
+  assert.equal(command.trigger, "media");
+  assert.deepEqual(command.aliases, ["ind", "pop"]);
+  assert.equal(command.supportsNojs, true);
+});
+
+test("!media with no argument shows the usage hint", async () => {
+  command.init({ template: "{{content}}", useCache: memoryCache });
+  const { html } = await command.execute("", {});
+  assert.match(html, /plugin-media\.usage/);
+  assert.match(html, /!media/);
+});
+
+test("!media with nothing found says so", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key" });
+  const fetch = async () => jsonResponse({ results: [], docs: [], items: [] });
+  const { html } = await command.execute("zzqx <b>", { fetch });
+  assert.match(html, /plugin-media\.noResults/);
+  assert.match(html, /zzqx &lt;b&gt;/);
+});
+
+test("!media skips TMDB's vote threshold and runs the book search too", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  const film = { id: 5, media_type: "movie", title: "Obscura", release_date: "2001-01-01", popularity: 1, vote_count: 3 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") return jsonResponse(u.pathname.endsWith("/search/multi") ? { results: [film] } : { ...film, credits: { cast: [] } });
+    if (u.pathname === "/search.json") return jsonResponse({ docs: [{ key: "/works/OL9W", title: "Obscura", author_name: ["A. Writer"] }] });
+    return jsonResponse({});
+  };
+  assert.equal((await slot.execute("obscura", { fetch })).html, "", "a plain search hides a 3-vote film");
+  const { html } = await command.execute("obscura", { fetch });
+  assert.match(html, /Obscura \(Movie, 2001\)/);
+  assert.match(html, /openlibrary\.org\/works\/OL9W/);
 });

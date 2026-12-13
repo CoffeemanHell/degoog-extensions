@@ -1,8 +1,8 @@
 // Run: bun run test:live  (hits the real Open Library, Wikidata and Wikipedia APIs)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import book, { wikiLanguage } from "../plugins/media/sources/books/index.ts";
-import { slot } from "../plugins/media/index.ts";
+import { wikiLanguage } from "../plugins/media/sources/books/index.ts";
+import book, { slot } from "../plugins/media/index.ts";
 
 // Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
 const locales = Object.fromEntries(

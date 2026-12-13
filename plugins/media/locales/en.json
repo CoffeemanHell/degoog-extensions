@@ -1,7 +1,7 @@
 {
   "media-slot": {
     "name": "Media",
-    "description": "Movie, TV and book cards: TMDB details with the source novel as a tab, and book cards for ISBNs or \"book 1984\".",
+    "description": "Movie, TV, book and game cards: TMDB details with the source novel as a tab, book cards for ISBNs or \"book 1984\", PC games from Steam and PlayStation title IDs with emulator compatibility.",
     "settings": {
       "apiKey": {
         "label": "API Key",
@@ -90,8 +90,8 @@
     }
   },
   "media-command": {
-    "name": "Open Library",
-    "description": "Search books on Open Library by title, author or ISBN."
+    "name": "Media",
+    "description": "Movies, TV, books and games in one search, without the popularity thresholds of plain searches."
   },
   "plugin-media": {
     "labels": {
@@ -105,7 +105,7 @@
     },
     "more": "More results",
     "noResults": "No results for",
-    "usage": "Type a book title or an ISBN, for example",
+    "usage": "Type a movie, book or game title, or an ISBN, for example",
     "games": {
       "platform": {
         "ps2": "PlayStation 2",

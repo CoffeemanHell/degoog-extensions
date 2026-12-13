@@ -1,7 +1,7 @@
 {
   "media-slot": {
     "name": "Medya",
-    "description": "Film, dizi ve kitap kartları: TMDB ayrıntıları, uyarlandığı roman ayrı sekmede; ISBN veya \"kitap sefiller\" için kitap kartı.",
+    "description": "Film, dizi, kitap ve oyun kartları: TMDB ayrıntıları, uyarlandığı roman ayrı sekmede; ISBN veya \"kitap sefiller\" için kitap kartı; Steam'deki PC oyunları ve emülatör uyumluluğuyla PlayStation oyun kimlikleri.",
     "keywords": "dizi, dizisi, filmi, oyuncu, oyuncular, oyuncuları, yönetmen, yönetmeni, sezon, bölüm, fragman, fragmanı, izle, belgesel, çizgi film, devam filmi, dublaj, altyazı, altyazılı, film müziği",
     "settings": {
       "apiKey": {
@@ -91,8 +91,8 @@
     }
   },
   "media-command": {
-    "name": "Open Library",
-    "description": "Open Library'de kitap adı, yazar veya ISBN ile arar."
+    "name": "Media",
+    "description": "Film, dizi, kitap ve oyunları tek aramada bulur; düz aramalardaki popülerlik eşiklerini uygulamaz."
   },
   "plugin-media": {
     "labels": {
@@ -106,7 +106,7 @@
     },
     "more": "Diğer sonuçlar",
     "noResults": "Sonuç yok:",
-    "usage": "Kitap adı veya ISBN yaz, örneğin",
+    "usage": "Film, kitap veya oyun adı ya da ISBN yaz, örneğin",
     "games": {
       "platform": {
         "ps2": "PlayStation 2",
