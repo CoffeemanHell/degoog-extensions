@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import book, { isBookQuery, parseIsbn, parseKeywordTitle, confidentMatch, earliestYear, spell, books } from "../plugins/media/sources/books/index.ts";
 import { similarity as titleSimilarity } from "../plugins/media/core/match.ts";
-import { slot } from "../plugins/media/index.js";
+import { slot } from "../plugins/media/index.ts";
 import test from "node:test";
 
 test("books: parsing, title match, locales, caching", async () => {
@@ -21,7 +21,7 @@ test("books: parsing, title match, locales, caching", async () => {
     ["en", "tr", "it"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
   );
   const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
-  // media-slot.keywords: extra media words per language; English ones are built into index.js.
+  // media-slot.keywords: extra media words per language; English ones are built into sources/tmdb.
   const shared = (l) => keys(locales[l]).filter((k) => k !== "media-slot.keywords").sort();
   assert.deepEqual(shared("tr"), shared("en"));
   assert.deepEqual(shared("it"), shared("en"));
