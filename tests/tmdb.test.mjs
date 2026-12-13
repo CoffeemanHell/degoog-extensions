@@ -97,3 +97,12 @@ test("a TMDB id cannot break out of the season link", async () => {
   assert.match(tab.html, /tmdb-season-link/);
   assert.doesNotMatch(tab.html, /" onmouseover="/);
 });
+
+test("keyword patterns are built once per translator and again when a locale loads", async () => {
+  const { keywordPatterns } = await import("../plugins/media/sources/tmdb/match.ts");
+  const t = { translations: { tr: { "media-slot": { keywords: "dizi" } } } };
+  const first = keywordPatterns(t);
+  assert.equal(keywordPatterns(t), first, "same translator, same patterns");
+  t.translations.it = { "media-slot": { keywords: "serie" } };
+  assert.ok(keywordPatterns(t)[0].test("una serie"), "a new locale's words count");
+});
