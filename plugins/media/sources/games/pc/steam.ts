@@ -1,6 +1,6 @@
 import { cached } from "../util/cache.ts";
-import { normalizeName } from "../util/url.ts";
-import { getJson } from "../util/http.ts";
+import { nameWords, normalizeName } from "../util/url.ts";
+import { getJson } from "../../../core/http.ts";
 import { MAX_TABS, TTL, state } from "../state.ts";
 import type { Fetch, PcGame, Plain } from "../types.ts";
 
@@ -73,7 +73,8 @@ const steamTagNames = (fetcher: Fetch | null) =>
 const steamSearch = (title: string, fetcher: Fetch | null) =>
   cached<SteamApp[]>(
     "steam-search",
-    normalizeName(title),
+    // The term Steam receives, not the folded match key: Steam may answer "Pokémon" and "Pokemon" differently.
+    title.trim().toLowerCase(),
     async () => {
       const data = await getJson(
         `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&cc=us&l=en`,
@@ -156,11 +157,7 @@ const steamItems = async (appids: number[], fetcher: Fetch | null, language = "e
     });
 };
 
-const pcWords = (name: string) =>
-  stripEdition(String(name ?? "").replace(/[™®©]/g, ""))
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+const pcWords = (name: string) => nameWords(stripEdition(String(name ?? "").replace(/[™®©]/g, "")));
 
 const pcSimilarity = (query: string, name: string) => {
   if (pcMatchKey(query) && pcMatchKey(query) === pcMatchKey(name)) return 1;

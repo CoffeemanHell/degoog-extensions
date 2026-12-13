@@ -1,6 +1,8 @@
 // TMDB card based on the official degoog TMDB extension by fccview:
 // https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot
 import { fill } from "./core/html.ts";
+import { withTimeout } from "./core/http.ts";
+import { setBrowserLanguage } from "./core/locale.ts";
 import { renderTabs } from "./core/tabs.ts";
 import type { Ctx, InitCtx, Query, Settings, Source, Tab } from "./core/types.ts";
 import { books, parseIsbn, parseKeywordTitle } from "./sources/books/index.ts";
@@ -24,15 +26,12 @@ const toQuery = (raw: string): Query => {
   return { raw, isbn, bookTitle: isbn ? null : parseKeywordTitle(raw) };
 };
 
-const withTimeout = <T>(task: Promise<T>, ms: number, fallback: T): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<T>((resolve) => (timer = setTimeout(resolve, ms, fallback)));
-  return Promise.race([task.catch(() => fallback), late]).finally(() => clearTimeout(timer));
-};
+/** The task's answer, or `fallback` when it fails or is not done in `ms`. */
+const within = <T>(task: Promise<T>, ms: number, fallback: T): Promise<T> => withTimeout(task, ms).catch(() => fallback);
 
 // A source still working at the deadline is dropped, so it cannot take the other sources' tabs with it.
 const collect = async (sources: Source[], q: Query, ctx: Ctx, t: unknown, deadline: number): Promise<Tab[]> =>
-  (await Promise.all(sources.map((s) => withTimeout(s.tabs(q, ctx, t), Math.max(0, deadline - Date.now()), [])))).flat();
+  (await Promise.all(sources.map((s) => within(s.tabs(q, ctx, t), Math.max(0, deadline - Date.now()), [])))).flat();
 
 /** Sorted tabs from every source that wants the query; fallback sources run only when the others found nothing. */
 const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
@@ -53,7 +52,7 @@ const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
 const extend = async (tabs: Tab[], ctx: Ctx): Promise<Tab[]> => {
   const extenders = SOURCES.filter((s) => s.extend);
   if (!tabs.length || !extenders.length) return tabs;
-  const extra = await withTimeout(Promise.all(extenders.map((s) => s.extend!(tabs[0], ctx))), EXTEND_WAIT_MS, []);
+  const extra = await within(Promise.all(extenders.map((s) => s.extend!(tabs[0], ctx))), EXTEND_WAIT_MS, []);
   return [tabs[0], ...extra.filter((tab): tab is Tab => tab !== null), ...tabs.slice(1)];
 };
 
@@ -139,6 +138,7 @@ export const slot = {
   },
 
   configure(settings: Settings) {
+    setBrowserLanguage(settings?.browserLanguage);
     for (const source of SOURCES) source.configure?.(settings);
   },
 

@@ -1,3 +1,4 @@
+import { translator } from "../../core/locale.ts";
 import { accordion, card, labelled, titleLink } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { state } from "./state.ts";
@@ -10,7 +11,7 @@ export const DEFAULT_REGION = "US";
 export type Locale = { lang: string | null; region: string };
 export type View = { locale: Locale; dateLocale: string };
 
-const t = (key: string) => `{{ t:media-slot.template.${key} }}`;
+const t = translator("media-slot.template");
 
 export const localeInfo = (locale?: string): Locale => {
   const m = /^([a-z]{2})(?:[-_]([a-z]{2}))?$/i.exec(String(locale || ""));

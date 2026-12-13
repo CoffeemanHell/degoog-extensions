@@ -1,3 +1,4 @@
+import { language } from "../../core/locale.ts";
 import { createCache } from "../../core/cache.ts";
 import type { Ctx, Fetch, InitCtx, Query, Settings, Source, Tab } from "../../core/types.ts";
 import { api, apiOrNull } from "./api.ts";
@@ -46,7 +47,7 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
   if (!term) return NOTHING;
   const searchTerm = stripKeywords(term, patterns) || term;
   const view: View = {
-    locale: localeInfo(state.opts.browserLanguage ? ctx?.locale : undefined),
+    locale: localeInfo(language.browser ? ctx?.locale : undefined),
     dateLocale: /^[a-z]{2}(-[a-z]{2})?$/i.test(ctx?.locale ?? "") ? (ctx.locale as string) : DEFAULT_LANG,
   };
   // api() throws on a TMDB failure, so the empty answer is not cached.

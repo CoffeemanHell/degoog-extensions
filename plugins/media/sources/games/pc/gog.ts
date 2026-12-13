@@ -1,5 +1,5 @@
 import { cached } from "../util/cache.ts";
-import { getJson } from "../util/http.ts";
+import { getJson } from "../../../core/http.ts";
 import { pcMatchKey } from "./steam.ts";
 import { TTL } from "../state.ts";
 import type { Fetch } from "../types.ts";

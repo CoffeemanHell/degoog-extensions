@@ -2,27 +2,20 @@ import { resolveArtwork, resolveSteamArtwork } from "./artwork.ts";
 import { PLATFORMS, searchTitles } from "./consoles/index.ts";
 import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
-import { normalizeName } from "./util/url.ts";
-import { optional, withTimeout } from "./util/http.ts";
+import { contentLanguage, language, translator } from "../../core/locale.ts";
+import { nameWords, normalizeName } from "./util/url.ts";
+import { optional, withTimeout } from "../../core/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
-import locale from "../../locales/en.json" with { type: "json" };
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
-import { fetchWikiSummary, findEmulatorWikiPage, wikiLanguage } from "./wiki.ts";
+import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
 
-const ENGLISH: unknown = locale["plugin-media"].games;
-
-export const t = (key: string) => {
-  const english = state.settings.browserLanguage
-    ? null
-    : key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], ENGLISH);
-  return typeof english === "string" ? esc(english) : `{{ t:${I18N_NAMESPACE}.${key} }}`;
-};
+export const t = translator(I18N_NAMESPACE);
 
 export type GameTab = { label: string; panel: string };
 
@@ -89,7 +82,7 @@ const ASIAN_REGIONS: ReadonlySet<string | null> = new Set(["jp", "asia", "kr"]);
 /** One full card per distinct game, in rank order; a game named exactly as typed is shown alone. */
 const renderHintedResults = async (platform: Console, rows: Row[], { title, key }: { title: string; key: string }, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   // "persona" lists Persona games, not "UFC Personal Trainer": the typed words must be whole words.
-  const spaced = (value: string) => ` ${value.toLowerCase().replaceAll(/[^a-z0-9]+/g, " ").trim()} `;
+  const spaced = (value: string) => ` ${nameWords(value).join(" ")} `;
   const typed = spaced(title);
   const groups = new Map<string, Row[]>();
   // Demos and trial discs are not games of their own, unless asked for.
@@ -278,7 +271,7 @@ const renderTarget = async (
       const artwork = await artworkTask;
       if (artwork?.title) game.name = artwork.title;
     }
-    const language = state.settings.browserLanguage ? wikiLanguage(context?.locale) : "en";
+    const language = contentLanguage(context?.locale);
     const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
       state.settings.showDescription ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
@@ -326,7 +319,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
   const pcSearch = platforms.includes("pc")
     ? searchPc(title, fetcher, {
         plain,
-        language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
+        language: language.browser ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
   // Console lists load alongside Steam; a list still downloading is waited for only briefly (longer for a hinted search).

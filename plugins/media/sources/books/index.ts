@@ -5,10 +5,12 @@ import {
   BOOK_WEIGHTS, COVER, confidentMatch, fetchDescription, fetchInventaireCover, parseIsbn, parseKeywordTitle, search, type Doc,
 } from "./openlibrary.ts";
 import { bookLabel, renderCard, renderMore } from "./render.ts";
-import { sourceBook, wikiLanguage, wikipediaSummary, workFacts, workSummary, type Work } from "./wikidata.ts";
+import { sourceBook, wikipediaSummary, workFacts, workSummary, type Work } from "./wikidata.ts";
+import { contentLanguage } from "../../core/locale.ts";
 
 export { confidentMatch, parseIsbn, parseKeywordTitle } from "./openlibrary.ts";
-export { earliestYear, spell, wikiLanguage } from "./wikidata.ts";
+export { earliestYear, spell } from "./wikidata.ts";
+export { wikiLanguage } from "../../core/locale.ts";
 
 export const isBookQuery = (query: string) => parseIsbn(query) !== null || parseKeywordTitle(query) !== null;
 
@@ -18,7 +20,7 @@ type Found = { doc: Doc; html: string };
 
 /** Summary, Open Library text and edition cover, fetched together; a known work (qid) skips the title search. */
 function extras(doc: Doc, ctx: Ctx, { isbn = null, typed = null, qid = null }: { isbn?: string | null; typed?: string | null; qid?: string | null }) {
-  const lang = wikiLanguage(ctx?.locale);
+  const lang = contentLanguage(ctx?.locale);
   // Inventaire first for an ISBN (edition cover), else only when Open Library has none.
   const coverIsbn = isbn ?? (doc.cover_i ? null : doc.isbn?.[0]);
   const summary = qid ? workSummary(qid, doc, lang, ctx?.fetch) : wikipediaSummary(doc, lang, ctx?.fetch, typed);
@@ -26,7 +28,7 @@ function extras(doc: Doc, ctx: Ctx, { isbn = null, typed = null, qid = null }: {
 }
 
 async function render(doc: Doc, work: Work, olDescription: string, editionCover: string, ctx: Ctx, isbn: string | null, more = "") {
-  const lang = wikiLanguage(ctx?.locale);
+  const lang = contentLanguage(ctx?.locale);
   const facts = await workFacts(work.qid, lang, ctx?.fetch);
   // Open Library text is English: prefer it for English visitors, Wikipedia for everyone else.
   const description = lang === "en" ? olDescription || work.text : work.text || olDescription;

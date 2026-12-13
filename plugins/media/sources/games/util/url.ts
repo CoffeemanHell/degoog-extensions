@@ -13,4 +13,8 @@ export const safeUrl = (value: unknown, domain?: string) => {
   }
 };
 
-export const normalizeName = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
+/** "Pokémon Sword" → ["pokemon", "sword"]: accents go first, so "pokemon" still matches. The one rule for game names. */
+export const nameWords = (value: unknown) =>
+  text(value).normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+export const normalizeName = (value: unknown) => nameWords(value).join("");
