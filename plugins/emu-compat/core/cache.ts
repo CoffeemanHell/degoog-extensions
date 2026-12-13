@@ -71,12 +71,8 @@ export const cached = async <T>(name: string, key: string, load: () => Promise<T
   return task;
 };
 
-/** Loaded databases register here, so tests and a reload start from nothing. */
-export const resets = new Set<() => void>();
-
-export async function clearCaches() {
+export async function clearStores() {
   await Promise.all([...caches.values()].map((cache) => safely(async () => cache.clear?.())));
   caches.clear();
   inflight.clear();
-  for (const reset of resets) reset();
 }

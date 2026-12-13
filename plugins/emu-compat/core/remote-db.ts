@@ -1,4 +1,4 @@
-import { getCache, isEntry, resets } from "./cache.ts";
+import { clearStores, getCache, isEntry } from "./cache.ts";
 import { httpGet } from "./http.ts";
 import { DAY_MS, ERROR_TTL_MS, debug, safely } from "../state.ts";
 import type { Fetch } from "../types.ts";
@@ -8,6 +8,14 @@ const DB_TIMEOUT_MS = 30 * 1000;
 const MAX_DB_BYTES = 64 * 1024 * 1024;
 
 const DB_TTL_MS = DAY_MS;
+
+const databases = new Set<{ reset(): void }>();
+
+/** Every cache and loaded database, so tests start from nothing. */
+export async function clearCaches() {
+  await clearStores();
+  for (const db of databases) db.reset();
+}
 
 type DbOptions<T> = { name: string; urls: string[]; parse(text: string): T; empty(): T; shared?: boolean };
 
@@ -71,6 +79,6 @@ export const createRemoteDb = <T>({ name, urls, parse, empty, shared = false }: 
       pending = null;
     },
   };
-  resets.add(db.reset);
+  databases.add(db);
   return db;
 };

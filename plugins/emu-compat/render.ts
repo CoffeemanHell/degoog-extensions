@@ -52,10 +52,10 @@ const REGION_RANK = ["jp", "eu", "us"];
 
 export const bestRow = (rows: Row[]) => {
   const score = (row: Row) => [TONE_RANK.indexOf(row.tone), REGION_RANK.indexOf(row.region ?? "")];
-  return rows.reduce((best, row) => {
+  return rows.slice(1).reduce((best, row) => {
     const [a, b] = [score(row), score(best)];
     return a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]) ? row : best;
-  });
+  }, rows[0]);
 };
 
 const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | null, context?: Ctx) => {

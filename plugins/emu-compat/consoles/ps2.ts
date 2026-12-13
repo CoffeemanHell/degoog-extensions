@@ -17,7 +17,7 @@ const parseYamlScalar = (raw: string) => {
   const text = raw.trim();
   const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(text);
   if (quoted) return quoted[1].replace(/\\(["\\])/g, "$1");
-  return text.replace(/\s+#.*$/, "").trim();
+  return text.replace(/\s#.*/, "").trim();
 };
 
 export const parseGameIndex = (text: unknown) => {
@@ -33,7 +33,7 @@ export const parseGameIndex = (text: unknown) => {
       continue;
     }
     if (!entry) continue;
-    const field = /^ {2}([\w-]+):\s*(.*?)\s*$/.exec(line);
+    const field = /^ {2}([\w-]+):(.*)$/.exec(line);
     if (!field) continue;
     const value = parseYamlScalar(field[2]);
     switch (field[1]) {

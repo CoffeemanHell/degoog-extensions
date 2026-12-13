@@ -44,7 +44,7 @@ const NON_GAME_PATTERNS = [
   /^(?:weather|recipe|www\.|https?:)/i,
 ];
 
-const GAME_QUERY_SUFFIX = /\s+(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
+const GAME_QUERY_SUFFIX = /(?<=\s)(?:video\s?games?|games?|(?:video\s)?oyun(?:u|lar[ıi])?)$/i;
 
 const PLATFORM_KEYWORD = /\b(?:ps|playstation)\s?([234])\b/gi;
 

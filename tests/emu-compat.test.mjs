@@ -17,7 +17,7 @@ const _internals = {
   ...(await at("consoles/ps2.ts")),
   ...(await at("consoles/ps4.ts")),
   ...(await at("consoles/common.ts")),
-  ...(await at("core/cache.ts")),
+  ...(await at("core/remote-db.ts")),
   ...(await at("pc/steam.ts")),
   ...(await at("pc/proton.ts")),
   ...(await at("pc/gog.ts")),

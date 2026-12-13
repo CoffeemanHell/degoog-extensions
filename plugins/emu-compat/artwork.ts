@@ -15,7 +15,7 @@ const SGDB_DOMAIN = "steamgriddb.com";
 const SGDB_GRID_DIMENSIONS = "600x900,342x482,460x215,920x430,660x930,512x512,1024x1024";
 
 const ARTWORK_EDITION_SUFFIX =
-  /\s+\b(?:DLC|Update|Patch|Complete Edition|Remastered|Remaster|Deluxe|GOTY|TS)\b.*$/i;
+  /\s(?:DLC|Update|Patch|Complete Edition|Remastered|Remaster|Deluxe|GOTY|TS)\b.*/i;
 
 const ARTWORK_ABBREVIATIONS: Readonly<Record<string, string>> = Object.freeze({
   doa: "dead or alive",

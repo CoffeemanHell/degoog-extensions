@@ -13,6 +13,12 @@ const WIKI_URL = "https://en.wikipedia.org";
 
 export const wikiSlug = (title: string) => encodeURIComponent(title).replaceAll("%20", "_");
 
+/** "God of War (2005 video game)" → "God of War". */
+const withoutQualifier = (title: string) => {
+  const open = title.indexOf("(");
+  return (open >= 0 && title.endsWith(")") ? title.slice(0, open) : title).trim();
+};
+
 const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch | null): Promise<string[]> => {
   const query = new URLSearchParams({
     action: "query",
@@ -26,7 +32,7 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
     const titles: string[] = ((data?.query?.search ?? []) as { title?: string }[]).flatMap((item) => item.title ?? []);
     const needle = title.toLowerCase();
     const exact = titles.filter(
-      (candidate) => candidate.toLowerCase().replace(/\s*\(.*\)$/, "").trim() === needle,
+      (candidate) => withoutQualifier(candidate.toLowerCase()) === needle,
     );
     return exact.length ? exact : titles.slice(0, 3);
   } catch (error) {

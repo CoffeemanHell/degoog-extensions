@@ -22,14 +22,15 @@ export const bestShadEntry = (record: unknown): ShadEntry | null => {
   const entries: ShadEntry[] = Object.entries(record)
     .filter(([, value]) => value && typeof value === "object")
     .map(([os, value]) => ({ os, ...value }));
-  if (!entries.length) return null;
-  return entries.reduce((best, current) => {
+  const [first, ...rest] = entries;
+  if (!first) return null;
+  return rest.reduce((best, current) => {
     const rankDiff = shadStatusRank(current.status) - shadStatusRank(best.status);
     if (rankDiff !== 0) return rankDiff > 0 ? current : best;
     const currentTime = Date.parse(current.last_tested || "") || 0;
     const bestTime = Date.parse(best.last_tested || "") || 0;
     return currentTime > bestTime ? current : best;
-  });
+  }, first);
 };
 
 const parseShadDb = (text: string): ShadDb => {
