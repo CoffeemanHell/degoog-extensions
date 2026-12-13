@@ -1,5 +1,5 @@
 import { clearStores, getCache, isEntry } from "./cache.ts";
-import { httpGet } from "./http.ts";
+import { httpGet } from "../../../core/http.ts";
 import { DAY_MS, ERROR_TTL_MS, debug, safely } from "../state.ts";
 import type { Fetch } from "../types.ts";
 

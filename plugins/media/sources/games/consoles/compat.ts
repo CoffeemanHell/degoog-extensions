@@ -1,5 +1,5 @@
 import { cached } from "../util/cache.ts";
-import { getJson } from "../util/http.ts";
+import { getJson } from "../../../core/http.ts";
 import { createRemoteDb } from "../util/remote-db.ts";
 import { normalizeName } from "../util/url.ts";
 import { wikiSlug } from "../wiki.ts";

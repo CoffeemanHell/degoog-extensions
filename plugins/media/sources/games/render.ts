@@ -4,7 +4,7 @@ import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { contentLanguage, translator } from "../../core/locale.ts";
 import { nameWords, normalizeName } from "./util/url.ts";
-import { optional, withTimeout } from "./util/http.ts";
+import { optional, withTimeout } from "../../core/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";

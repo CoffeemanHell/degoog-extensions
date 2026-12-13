@@ -7,7 +7,7 @@ import type { Ctx as MediaCtx, InitCtx as MediaInitCtx, Query, Settings as Media
 import { ALL_PLATFORMS, CONSOLE_PLAIN_MIN_KEY, CONSOLE_PLAIN_PLATFORMS, analyzeQuery, pcMinReviews } from "./query.ts";
 import { renderNameSearch, renderTargets, searchDeadline, type GameTab } from "./render.ts";
 import { caches, getCache } from "./util/cache.ts";
-import { withTimeout } from "./util/http.ts";
+import { withTimeout } from "../../core/http.ts";
 import { CARD_TIMEOUT_MS, DEFAULT_SETTINGS, SETTINGS_SCHEMA, debug, parseToggle, safely, state, toSettings } from "./state.ts";
 import type { Ctx } from "./types.ts";
 

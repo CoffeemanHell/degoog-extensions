@@ -1,6 +1,6 @@
 import { cached } from "./util/cache.ts";
 import { normalizeName, safeUrl } from "./util/url.ts";
-import { getJson } from "./util/http.ts";
+import { getJson } from "../../core/http.ts";
 import { TTL, state } from "./state.ts";
 import type { Fetch } from "./types.ts";
 

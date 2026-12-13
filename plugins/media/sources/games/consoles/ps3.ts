@@ -1,7 +1,7 @@
 import { indexed, regionOf, toTone } from "./common.ts";
 import { cached } from "../util/cache.ts";
 import { normalizeName } from "../util/url.ts";
-import { getJson, optional } from "../util/http.ts";
+import { getJson, optional } from "../../../core/http.ts";
 import { createRemoteDb } from "../util/remote-db.ts";
 import { identify } from "../query.ts";
 import { CARD_TIMEOUT_MS, TTL, state } from "../state.ts";

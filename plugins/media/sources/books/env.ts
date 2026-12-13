@@ -4,8 +4,6 @@ import type { Fetch, InitCtx } from "../../core/types.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TTL = { hit: DAY_MS, miss: 6 * 60 * 60 * 1000, error: 5 * 60 * 1000 };
-// Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
-const USER_AGENT = "degoog-media/1.0 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 export const env = { cached: createCache(undefined, "", TTL).cached, fetch: undefined as Fetch | undefined };
 
@@ -15,7 +13,7 @@ export const setupEnv = (ctx?: InitCtx) => {
 };
 
 export const get = (url: string, fetcher?: Fetch) =>
-  getJson(url, { fetch: fetcher ?? env.fetch ?? fetch, timeoutMs: 8000, headers: { "User-Agent": USER_AGENT } });
+  getJson(url, { fetcher: fetcher ?? env.fetch, timeoutMs: 8000 });
 
 export const debug = (...args: unknown[]) => {
   if (String((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LOG_LEVEL).toLowerCase() === "debug") console.debug("[media]", ...args);

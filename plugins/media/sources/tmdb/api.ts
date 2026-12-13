@@ -9,7 +9,7 @@ export const api = async (path: string, fetch?: Fetch): Promise<any> => {
   if (!TMDB_PATH.test(path)) return null;
   const sep = path.includes("?") ? "&" : "?";
   const url = `https://api.themoviedb.org/3/${path}${sep}api_key=${encodeURIComponent(state.apiKey)}&language=en-US`;
-  return getJson(url, { fetch, timeoutMs: 5000 });
+  return getJson(url, { fetcher: fetch, timeoutMs: 5000 });
 };
 
 /** Like api(), for optional extras (collection, translated titles): a failure only drops that part. */

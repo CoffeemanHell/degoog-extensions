@@ -1,6 +1,6 @@
 import { cached } from "../util/cache.ts";
 import { nameWords, normalizeName } from "../util/url.ts";
-import { getJson } from "../util/http.ts";
+import { getJson } from "../../../core/http.ts";
 import { MAX_TABS, TTL, state } from "../state.ts";
 import type { Fetch, PcGame, Plain } from "../types.ts";
 

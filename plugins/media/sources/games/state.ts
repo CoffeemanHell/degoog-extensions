@@ -5,7 +5,6 @@ export const PLUGIN_ID = "media/games";
 export const I18N_NAMESPACE = "plugin-media.games";
 
 // Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
-export const USER_AGENT = "degoog-media/1.1 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const MINUTE_MS = 60 * 1000;
 

@@ -72,13 +72,16 @@ test("cached skips the write when the error ttl is 0", async () => {
   assert.equal(s.writes.length, 0);
 });
 
-test("getJson rejects bad status and oversized bodies", async () => {
-  const fetch404 = async () => new Response("no", { status: 404 });
-  await assert.rejects(getJson("https://x.test/a", { fetch: fetch404, timeoutMs: 100 }));
+test("getJson: 404 is nothing found, other bad statuses and oversized bodies reject", async () => {
+  const status = (code) => async () => new Response("no", { status: code });
+  assert.equal(await getJson("https://x.test/a", { fetcher: status(404), timeoutMs: 100 }), null);
+  await assert.rejects(getJson("https://x.test/a", { fetcher: status(500), timeoutMs: 100 }));
   const big = async () => new Response("x".repeat(20));
-  await assert.rejects(getJson("https://x.test/a", { fetch: big, timeoutMs: 100, maxBytes: 10 }));
+  await assert.rejects(getJson("https://x.test/a", { fetcher: big, timeoutMs: 100, maxBytes: 10 }));
   const ok = async () => new Response('{"a":1}');
-  assert.deepEqual(await getJson("https://x.test/a", { fetch: ok, timeoutMs: 100 }), { a: 1 });
+  assert.deepEqual(await getJson("https://x.test/a", { fetcher: ok, timeoutMs: 100 }), { a: 1 });
+  const hang = () => new Promise(() => {});
+  await assert.rejects(getJson("https://x.test/a", { fetcher: hang, timeoutMs: 50 }), "a fetch that ignores its signal still times out");
 });
 
 test("books weights split on apostrophes like the old book matcher", async () => {
