@@ -270,3 +270,23 @@ test("a slow source and a slow extend stay inside the slot budget together", asy
   assert.ok(result, "answered within 9.5 s");
   assert.match(result.html, /The Silence of the Lambs/);
 });
+
+test("a slow TMDB chain is cut at the slot budget, not at degoog's timeout", async (t) => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  const film = adaptationFetch();
+  // Search and details each take 4.9 s: together past the 9 s budget.
+  const fetch = (url) =>
+    new URL(url).hostname === "api.themoviedb.org"
+      ? new Promise((resolve) => setTimeout(() => resolve(film(url)), 4900))
+      : film(url);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let result = null;
+  slot.execute("the silence of the lambs", { fetch }).then((r) => (result = r));
+  for (let ms = 0; ms < 9500 && !result; ms += 100) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(100);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(result, "answered within 9.5 s");
+});

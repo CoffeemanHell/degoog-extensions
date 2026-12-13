@@ -36,10 +36,18 @@ const MEDIA_KEYWORDS = keywordPattern(
     "streaming,watch,rating,review,screenplay,box office,boxoffice,filmography,remake,sequel,prequel,dubbed,subbed,ost,soundtrack",
 );
 
-/** English keywords plus the media-slot.keywords of every locale degoog loaded. */
+// Locales can load later, so a cached build counts the languages it saw.
+const patternsByTranslator = new WeakMap<object, { languages: number; patterns: RegExp[] }>();
+
+/** English keywords plus the media-slot.keywords of every locale degoog loaded; rebuilt only when that set grows. */
 export const keywordPatterns = (t: any): RegExp[] => {
-  const lists = Object.values(t?.translations || {}).map((bank: any) => bank?.["media-slot"]?.keywords).filter(Boolean);
-  return [keywordPattern(lists.join(",")), MEDIA_KEYWORDS].filter((p): p is RegExp => p !== null);
+  const banks = Object.values(t?.translations || {});
+  const known = t && typeof t === "object" ? patternsByTranslator.get(t) : undefined;
+  if (known?.languages === banks.length) return known.patterns;
+  const lists = banks.map((bank: any) => bank?.["media-slot"]?.keywords).filter(Boolean);
+  const patterns = [keywordPattern(lists.join(",")), MEDIA_KEYWORDS].filter((p): p is RegExp => p !== null);
+  if (t && typeof t === "object") patternsByTranslator.set(t, { languages: banks.length, patterns });
+  return patterns;
 };
 
 export const hasMediaIntent = (query: string, patterns: RegExp[]) => patterns.some((p) => p.test(query)) || castTerm(query) !== null;

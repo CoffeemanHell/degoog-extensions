@@ -310,12 +310,15 @@ export const renderTargets = async (targets: Target[], fetcher: Fetch | null, co
 
 /** How long a name search waits for a console list still downloading, and for GOG after a Steam miss. */
 const CONSOLE_LIST_WAIT_MS = 3000;
+// A hinted search has only the console list to show, so it waits longer for a list still downloading.
+const HINTED_LIST_WAIT_MS = 5000;
 
 const GOG_WAIT_MS = 2500;
 
-type NameSearch = { platforms: readonly Platform[]; title: string; key: string };
+/** `whole`: a hinted search's full text ("mario kart wii"), tried first as one exact game name. */
+type NameSearch = { platforms: readonly Platform[]; title: string; key: string; whole?: string };
 
-export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fetcher: Fetch | null, context: Ctx | undefined, plain: Plain): Promise<GameTab[]> => {
+export const renderNameSearch = async ({ platforms, title, key, whole }: NameSearch, fetcher: Fetch | null, context: Ctx | undefined, plain: Plain): Promise<GameTab[]> => {
   const failed = (platform: Platform) => (error: unknown): never[] => {
     debug(`${platform} name search failed for "${title}":`, error);
     return [];
@@ -326,14 +329,25 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
         language: state.settings.browserLanguage ? steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve<PcGame[]>([]);
-  // Console lists load alongside Steam; a list still downloading is skipped, not waited for.
+  // Console lists load alongside Steam; a list still downloading is waited for only briefly (longer for a hinted search).
   const exact = pcMatchKey(title);
+  const wholeKey = whole ? pcMatchKey(whole) : "";
+  // Both searches of a hinted query share one wait: a list still downloading is waited for once.
+  const findRows = async (platform: Console) => {
+    if (!plain.hinted) return { rows: (await searchTitles(platform, key, fetcher)).filter((row) => pcMatchKey(row.name) === exact), list: false };
+    const [rows, wholeRows] = await Promise.all([
+      searchTitles(platform, key, fetcher, HINTED_ROWS),
+      wholeKey ? searchTitles(platform, normalizeName(whole), fetcher) : [],
+    ]);
+    const named = wholeRows.filter((row) => pcMatchKey(row.name) === wholeKey);
+    return named.length ? { rows: named, list: false } : { rows, list: true };
+  };
   const consoleRows = platforms
     .filter((platform): platform is Console => platform !== "pc")
     .map((platform) =>
-      withTimeout(searchTitles(platform, key, fetcher, plain.hinted ? HINTED_ROWS : undefined), CONSOLE_LIST_WAIT_MS)
-        .then((rows) => ({ platform, rows: plain.hinted ? rows : rows.filter((row) => pcMatchKey(row.name) === exact) }))
-        .catch((error: unknown) => ({ platform, rows: failed(platform)(error) as Row[] })),
+      withTimeout(findRows(platform), plain.hinted ? HINTED_LIST_WAIT_MS : CONSOLE_LIST_WAIT_MS)
+        .then(({ rows, list }) => ({ platform, rows, list }))
+        .catch((error: unknown) => ({ platform, rows: failed(platform)(error) as Row[], list: false })),
     );
   // A plain PC search shows nothing without a PC hit (Steam, else GOG); console-only plain searches skip this.
   const steamMissed = platforms.includes("pc") && !(await pcSearch).length;
@@ -343,8 +357,8 @@ export const renderNameSearch = async ({ platforms, title, key }: NameSearch, fe
   const [psTabs, pcAll] = await Promise.all([
     Promise.all(
       consoleRows.map(async (search): Promise<GameTab[]> => {
-        const { platform, rows } = await search;
-        if (plain.hinted && rows.length) return renderHintedResults(platform, rows, { title, key }, fetcher, context, until);
+        const { platform, rows, list } = await search;
+        if (list && rows.length) return renderHintedResults(platform, rows, { title, key }, fetcher, context, until);
         const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context, until).catch(() => "") : "";
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),

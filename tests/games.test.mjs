@@ -1307,3 +1307,8 @@ test("region copies that share any name are one game", async () => {
   await setup({ settings: { showDescription: "false" } });
   assert.equal(tabLabels((await run("mario rabbids nintendo switch")).html).length, 2, "Kingdom Battle and Sparks of Hope");
 });
+
+test("a hinted search waits once, and longer, for a console list still downloading", { timeout: 15000 }, async () => {
+  await setup({ delays: { "www.gametdb.com": 4000 }, settings: { showDescription: "false" } });
+  assert.match((await run("mario kart wii")).html, /<span class="media-game-id">RMCE01<\/span>/);
+});

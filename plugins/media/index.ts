@@ -24,24 +24,26 @@ const toQuery = (raw: string): Query => {
   return { raw, isbn, bookTitle: isbn ? null : parseKeywordTitle(raw) };
 };
 
-const collect = async (sources: Source[], q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> =>
-  (await Promise.all(sources.map((s) => s.tabs(q, ctx, t).catch(() => [])))).flat();
-
 const withTimeout = <T>(task: Promise<T>, ms: number, fallback: T): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<T>((resolve) => (timer = setTimeout(resolve, ms, fallback)));
   return Promise.race([task.catch(() => fallback), late]).finally(() => clearTimeout(timer));
 };
 
+// A source still working at the deadline is dropped, so it cannot take the other sources' tabs with it.
+const collect = async (sources: Source[], q: Query, ctx: Ctx, t: unknown, deadline: number): Promise<Tab[]> =>
+  (await Promise.all(sources.map((s) => withTimeout(s.tabs(q, ctx, t), Math.max(0, deadline - Date.now()), [])))).flat();
+
 /** Sorted tabs from every source that wants the query; fallback sources run only when the others found nothing. */
 const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
+  const deadline = Date.now() + BUDGET_MS;
   let budgetTimer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<null>((resolve) => (budgetTimer = setTimeout(resolve, BUDGET_MS, null)));
   const wanted = SOURCES.filter((s) => s.wants(q));
   const only = wanted.find((s) => s.exclusive?.(q));
   const wanting = only ? [only] : wanted;
-  let tabs = await collect(wanting.filter((s) => !s.fallback), q, ctx, t);
-  if (!tabs.length) tabs = await collect(wanting.filter((s) => s.fallback), q, ctx, t);
+  let tabs = await collect(wanting.filter((s) => !s.fallback), q, ctx, t, deadline);
+  if (!tabs.length) tabs = await collect(wanting.filter((s) => s.fallback), q, ctx, t, deadline);
   const sorted = tabs.toSorted((a, b) => b.score - a.score);
   // Whatever extend has not finished when the budget runs out is dropped.
   const extended = await Promise.race([extend(sorted, ctx), budget]).finally(() => clearTimeout(budgetTimer));
@@ -62,7 +64,7 @@ export const slot = {
   position: "above-results",
   slotPositions: ["above-results", "at-a-glance", "above-sidebar", "below-sidebar"],
   description:
-    "Movie, TV, book and game cards: TMDB details with the source novel as a tab, book cards for ISBNs or \"kitap X\", PC games from Steam and PlayStation title IDs with emulator compatibility.",
+    "Movie, TV, book and game cards: TMDB details with the source novel as a tab, book cards for ISBNs or \"X book\", PC games from Steam or GOG and console games (PS1-PS4, GameCube, Wii, Wii U, DS, 3DS, Switch) with emulator compatibility where it is known.",
 
   settingsSchema: [
     {

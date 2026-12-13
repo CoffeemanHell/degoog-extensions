@@ -30,7 +30,7 @@ const context = { signProxyUrl: (u) => `/api/proxy/image?url=${encodeURIComponen
 
 const byIsbn = await slot.execute("9780451524935", context);
 assert.match(byIsbn.html, /1984|Nineteen/i);
-assert.match(byIsbn.html, /ol-cover/);
+assert.match(byIsbn.html, /media-poster/);
 
 // Inventaire has an edition cover for this ISBN
 const inv = await slot.execute("9780141036144", context);
@@ -38,8 +38,8 @@ assert.match(inv.html, /inventaire\.io%2Fimg%2Fentities/);
 
 const byTitle = await slot.execute("sefiller kitabı", context);
 assert.match(byTitle.html, /Victor Hugo/);
-assert.match(render(byTitle.html, "tr"), /Diğer sonuçlar \(5\)/);
-assert.match(render(byTitle.html, "en"), /More results \(5\)/);
+assert.match(render(byTitle.html, "tr"), /Diğer sonuçlar<span class="media-accordion-meta">5</);
+assert.match(render(byTitle.html, "en"), /More results<span class="media-accordion-meta">5</);
 assert.doesNotMatch(render(byTitle.html, "en"), /\{\{/);
 
 const glance = await slot.execute("sefiller kitabı", context);
@@ -51,28 +51,27 @@ assert.equal(wikiLanguage("../x"), "en");
 assert.equal(wikiLanguage(undefined), "en");
 // Turkish Wikipedia summary; author is Cyrillic on Open Library
 const tr = await slot.execute("suç ve ceza kitabı", { ...context, locale: "tr-TR" });
-assert.match(tr.html, /ol-description">[^<]*Dostoyevski/);
+assert.match(tr.html, /media-plot">[^<]*Dostoyevski/);
 
 // Open Library's Latin spelling here is "Dostotvsky"
 const notes = await slot.execute("yeraltından notlar kitabı", { ...context, locale: "tr-TR" });
-assert.match(notes.html, /ol-description">[^<]*Dostoyevski/);
+assert.match(notes.html, /media-plot">[^<]*Dostoyevski/);
 
 // Open Library title is "Savas ve baris" (no diacritics)
 const war = await slot.execute("kitap savaş ve barış", { ...context, locale: "tr-TR" });
-assert.match(war.html, /ol-description">[^<]*Tolstoy/);
+assert.match(war.html, /media-plot">[^<]*Tolstoy/);
 
 // English browser, Turkish title: Open Library has no description, must reach enwiki via Wikidata
 const en = await slot.execute("suç ve ceza kitabı", { ...context, locale: "en-US" });
-assert.match(en.html, /ol-description">[^<]*Crime and Punishment/);
-// Genre from Wikidata P136, label in the visitor's language; subjects row hidden then
-assert.match(render(en.html, "en"), /<dt>Genre<\/dt><dd>[^<]*crime fiction/);
-assert.match(render(tr.html, "tr"), /<dt>Tür<\/dt><dd>[^<]*polisiye/);
-assert.doesNotMatch(render(tr.html, "tr"), /<dt>Konular<\/dt>/);
+assert.match(en.html, /media-plot">[^<]*Crime and Punishment/);
+// Genre from Wikidata P136 in the meta line, label in the visitor's language
+assert.match(en.html, /media-meta">[^<]*crime fiction/);
+assert.match(tr.html, /media-meta">[^<]*polisiye/);
 
 // tr Wikipedia only has the film page: must not use it
 const lambs = await slot.execute("9780312915445", { ...context, locale: "tr-TR" });
 assert.doesNotMatch(lambs.html, /filmdir|Jonathan Demme/);
-assert.match(lambs.html, /ol-title[^>]*>The Silence of the Lambs/);
+assert.match(lambs.html, /media-title[^>]*>The Silence of the Lambs/);
 
 // No Turkish article, Cyrillic Open Library title: the Wikidata match (English page) still counts
 const metro = await slot.execute("metro 2033 book", { ...context, locale: "tr-TR" });
@@ -80,8 +79,7 @@ assert.match(metro.html, /Glukhovsky|Глуховский/);
 
 // Open Library says 1900; Wikidata's first publication wins
 const atay = await slot.execute("tutunamayanlar kitap", { ...context, locale: "tr-TR" });
-assert.doesNotMatch(render(atay.html, "tr"), /<dd>1900<\/dd>/);
-assert.match(render(atay.html, "tr"), /<dt>İlk yayın<\/dt><dd>197\d<\/dd>/);
+assert.match(atay.html, /media-meta">197\d/);
 
 const none = await slot.execute("zzqxqzzqxq nothing here kitabı", context);
 assert.equal(none.html, "");
