@@ -25,6 +25,7 @@ const _internals = {
   ...(await at("pc/gog.ts")),
   ...(await at("wiki.ts")),
   ...(await at("render.ts")),
+  ...(await at("util/url.ts")),
 };
 
 /* ------------------------------- fixtures -------------------------------- */
@@ -76,7 +77,7 @@ const TDB_FILES = {
   "/wiiutdb.txt": tdb("WiiU", "ALZE01 = The Legend of Zelda: Breath of the Wild\n"),
   "/dstdb.txt": tdb("DS", "A2DJ = New Super Mario Bros.\nA2DE = New Super Mario Bros.\nA2DP = New Super Mario Bros.\n"),
   "/3dstdb.txt": tdb("3DS", "AMKJ = Mario Kart 7\nAMKE = Mario Kart 7\n"),
-  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\nBAANC = Mario + Rabbids Kingdom Battle Gold Edition\nBAANA = Mario + Rabbids: Kingdom Battle\nAC2GA = Mario + Rabbids: Kingdom Battle\nADKMA = Mario + Rabbids Sparks of Hope\n"),
+  "/switchtdb.txt": tdb("Switch", "AAAAA = The Legend of Zelda: Breath of the Wild\nBAANC = Mario + Rabbids Kingdom Battle Gold Edition\nBAANA = Mario + Rabbids: Kingdom Battle\nAC2GA = Mario + Rabbids: Kingdom Battle\nADKMA = Mario + Rabbids Sparks of Hope\nALZAA = Pokémon Sword\n"),
 };
 const AZAHAR_LIST = [
   { compatibility: 0, directory: "mario-kart-7", releases: [{ id: "0004000000030800" }], title: "Mario Kart 7" },
@@ -1311,4 +1312,10 @@ test("region copies that share any name are one game", async () => {
 test("a hinted search waits once, and longer, for a console list still downloading", { timeout: 15000 }, async () => {
   await setup({ delays: { "www.gametdb.com": 4000 }, settings: { showDescription: "false" } });
   assert.match((await run("mario kart wii")).html, /<span class="media-game-id">RMCE01<\/span>/);
+});
+
+test("accents do not hide a game: pokemon finds Pokémon", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.equal(nameOf((await run("pokemon sword nintendo switch")).html), "Pokémon Sword");
+  assert.equal(_internals.normalizeName("Ōkami"), "okami");
 });

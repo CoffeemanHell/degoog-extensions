@@ -2,7 +2,7 @@ import { resolveArtwork, resolveSteamArtwork } from "./artwork.ts";
 import { PLATFORMS, searchTitles } from "./consoles/index.ts";
 import { card, labelled } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
-import { normalizeName } from "./util/url.ts";
+import { nameWords, normalizeName } from "./util/url.ts";
 import { optional, withTimeout } from "./util/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
 import { protonTier } from "./pc/proton.ts";
@@ -89,7 +89,7 @@ const ASIAN_REGIONS: ReadonlySet<string | null> = new Set(["jp", "asia", "kr"]);
 /** One full card per distinct game, in rank order; a game named exactly as typed is shown alone. */
 const renderHintedResults = async (platform: Console, rows: Row[], { title, key }: { title: string; key: string }, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   // "persona" lists Persona games, not "UFC Personal Trainer": the typed words must be whole words.
-  const spaced = (value: string) => ` ${value.toLowerCase().replaceAll(/[^a-z0-9]+/g, " ").trim()} `;
+  const spaced = (value: string) => ` ${nameWords(value).join(" ")} `;
   const typed = spaced(title);
   const groups = new Map<string, Row[]>();
   // Demos and trial discs are not games of their own, unless asked for.
