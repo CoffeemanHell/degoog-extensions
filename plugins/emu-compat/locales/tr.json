@@ -1,7 +1,7 @@
 {
   "emu-compat-slot": {
     "name": "EmuCompat",
-    "description": "PlayStation 2, 3 ve 4 oyun kimliklerini ve PC oyun adlarını arar; emülatör uyumluluğunu (PCSX2, RPCS3, ShadPS4), en son PS3 yama sürümünü, Steam ve ProtonDB bilgilerini ve SteamGridDB kapak görselini gösterir.",
+    "description": "PlayStation 2, 3 ve 4 oyun kimliklerini ve PC oyun adlarını arar; emülatör uyumluluğunu (PCSX2, RPCS3, ShadPS4), Steam ve ProtonDB bilgilerini ve SteamGridDB kapak görselini gösterir.",
     "settings": {
       "showCover": {
         "label": "Kapak görselini göster",
@@ -17,7 +17,7 @@
       },
       "showDetails": {
         "label": "Ayrıntıları göster",
-        "description": "Ayrıntı satırlarını (uyumluluk, sürüm) oyun adının altında listeler."
+        "description": "Ayrıntı satırlarını (uyumluluk, tür, platformlar) oyun adının altında listeler."
       },
       "showCompatibility": {
         "label": "RPCS3 / ShadPS4 uyumluluğunu göster",
@@ -26,14 +26,6 @@
       "showCompat": {
         "label": "PCSX2 uyumluluğunu göster",
         "description": "PS2 oyunları için PCSX2 uyumluluk derecesini gösterir."
-      },
-      "showVersion": {
-        "label": "Sürümü göster",
-        "description": "En son PS3 güncelleme sürümünü gösterir. Sony'nin güncelleme sunucusuna yalnızca bu ayar açıkken bağlanılır."
-      },
-      "showRegion": {
-        "label": "Bölge rozetini göster",
-        "description": "Oyun kimliğinin yanında çıkış bölgesini (ABD, Avrupa, Japonya, ...) gösterir."
       },
       "pcPlainSearch": {
         "label": "Düz aramalarda PC oyunları",
@@ -62,7 +54,6 @@
     },
     "viewPage": "Devamını oku",
     "labels": {
-      "version": "En son sürüm",
       "compatibilityRpcs3": "RPCS3 uyumluluğu",
       "compatibilityPcsx2": "PCSX2 uyumluluğu",
       "compatibilityShadps4": "ShadPS4 uyumluluğu",
@@ -88,14 +79,6 @@
       "kr": "Kore",
       "asia": "Asya"
     },
-    "nameSearch": {
-      "heading": "Eşleşen oyun kimlikleri",
-      "hint": "Ayrıntıları görmek için aynı komutu bir oyun kimliğiyle kullan.",
-      "empty": "Şunun için oyun bulunamadı:",
-      "usage": "Komuttan sonra bir oyun adı veya oyun kimliği yaz, örneğin",
-      "narrow": "Tek bir platformda aramak için pc, ps2, ps3 veya ps4 ekle, örneğin",
-      "showOtherIds": "Diğer oyun kimliklerini göster"
-    },
     "deck": {
       "verified": "Doğrulandı",
       "playable": "Oynanabilir",
@@ -104,9 +87,5 @@
     },
     "viewSteam": "Steam",
     "viewGog": "GOG (DRM'siz)"
-  },
-  "emu-compat-command": {
-    "name": "Oyun Araması",
-    "description": "PC, PS2, PS3 ve PS4 oyunlarını ada veya oyun kimliğine göre arar. Daraltmak için pc, ps2, ps3 veya ps4 ekle."
   }
 }

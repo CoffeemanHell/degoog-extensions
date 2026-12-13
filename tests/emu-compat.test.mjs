@@ -11,13 +11,9 @@ const template = await read(new URL("template.html", pluginUrl));
 const locale = JSON.parse(await read(new URL("locales/en.json", pluginUrl)));
 const mod = await import(new URL("index.js", pluginUrl).href);
 const { slot, _internals } = mod;
-const command = mod.default;
 
 /* ------------------------------- fixtures -------------------------------- */
 
-const SONY_HOST = "a0.ww.np.dl.playstation.net";
-const PATCH_XML = `<?xml version='1.0' encoding='UTF-8'?>
-<titlepatch status="alive" titleid="BLUS30464"><tag name="BLUS30464_T4"><package version="01.05" size="34437328" sha1sum="1858" url="http://b0.ww.np.dl.playstation.net/x.pkg" ps3_system_ver="03.0000"><paramsfo><TITLE>Skate 3 DLC</TITLE></paramsfo></package></tag></titlepatch>`;
 const GAME_INDEX = `SLUS-21621:
   name: "Persona 3"
   region: "NTSC-U"
@@ -146,9 +142,6 @@ function fakeFetch({
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
     if (pc) return pc;
-    if (hostname === SONY_HOST) {
-      return pathname.includes("BLUS30464") ? new Response(PATCH_XML) : new Response("", { status: 404 });
-    }
     if (hostname === "rpcs3.net") {
       return json({ results: { BLUS30464: { title: rpcs3Title, status: "Playable" } } });
     }
@@ -222,20 +215,7 @@ test("exports match the degoog plugin contract", async () => {
   assert.equal(slot.isClientExposed, false);
   assert.equal(slot.supportsNojs, true);
 
-  assert.equal(command.trigger, "game");
-  assert.match((await command.execute("", context)).html, /!game god of war/);
-  assert.equal(command.supportsNojs, true);
-});
-
-test("only the slot is configured: degoog hands a command its own, empty settings", async () => {
-  // Regression: a shared configure() on the command reset the API key and covers vanished.
-  assert.equal(mod.plugin, undefined);
-  assert.equal(command.configure, undefined);
-
-  const settings = { steamGridDbApiKey: "key", showDescription: "false" };
-  const fetcher = await setup({ settings, sgdbGames: [{ id: 2, name: "Persona 3" }] });
-  command.init({ template, fetch: fetcher });
-  assert.match((await command.execute("SLUS-21621", context)).html, /<img class="ps3-cover"/);
+  assert.equal(mod.default, undefined, "no command: plain searches cover names");
 });
 
 test("store manifest lists the plugin", async () => {
@@ -304,32 +284,6 @@ test("with plain search on, names trigger the slot too", () => {
   }
 });
 
-test("!game arguments: ids, names and the platform keyword", () => {
-  const parse = _internals.parseBangArgs;
-  assert.deepEqual(parse("BLUS30464 patch"), { kind: "ids", targets: [{ platform: "ps3", id: "BLUS30464" }] });
-  assert.deepEqual(parse("god of war ps2"), {
-    kind: "name",
-    platforms: ["ps2"],
-    title: "god of war",
-    key: "godofwar",
-  });
-  assert.deepEqual(parse("skate").platforms, ["pc", "ps2", "ps3", "ps4"]);
-  assert.equal(parse("god of war patch").title, "god of war", "trailing noise goes");
-  assert.equal(parse("title fight").title, "title fight", "noise inside a name stays");
-  assert.equal(parse("patch").title, "patch", "a name is never emptied");
-  assert.equal(parse(""), null);
-  assert.equal(parse("playstation 2"), null);
-});
-
-test("parses Sony's patch XML", () => {
-  const { parseLookup } = _internals;
-  assert.deepEqual(parseLookup("BLUS30464", PATCH_XML), { id: "BLUS30464", name: "Skate 3 DLC", version: "01.05" });
-  assert.equal(parseLookup("BLES00001", PATCH_XML), null, "answer for another title");
-  assert.equal(parseLookup("BLUS30464", PATCH_XML.replace("alive", "dead")), null);
-  assert.equal(parseLookup("BLUS30464", '<titlepatch status="alive" titleid="BLUS30464"></titlepatch>'), null);
-  assert.throws(() => parseLookup("BLUS30464", ""));
-});
-
 test("parses the PCSX2 index and ShadPS4 records", () => {
   const db = _internals.parseGameIndex(GAME_INDEX);
   assert.deepEqual(db.get("SLUS-21621"), { id: "SLUS-21621", name: "Persona 3", region: "NTSC-U", compat: 5 });
@@ -350,7 +304,7 @@ test("renders a PS3 card and caches the lookups", async () => {
   const { title, html } = await run("blus-30464");
   assert.equal(title, "");
   assert.equal(nameOf(html), "Skate 3");
-  assert.match(html, />01\.05</);
+  assert.match(html, /ps3-region--us/, "an ID card shows its region");
   assert.match(html, /ps3-compat--playable/);
   assert.match(html, /Skate 3 is a skateboarding video game\./);
   assertTranslatable(html);
@@ -372,17 +326,11 @@ test("escapes upstream data", async () => {
   assert.ok(!html.includes("{{ t:evil"), "an API cannot inject a translation tag");
 });
 
-test("Sony is not contacted while the version is hidden", async () => {
-  const fetcher = await setup({ settings: { showVersion: "false" } });
-  assert.equal(nameOf((await run("BLUS30464")).html), "Skate 3");
-  assert.equal(fetcher.to(SONY_HOST), 0);
-});
-
-test("the card never links to Sony's update server", async () => {
-  await setup({ settings: { showCompatibility: "false", showDescription: "false" } });
+test("a PS3 ID with RPCS3 off renders from the GameTDB list", async () => {
+  const fetcher = await setup({ settings: { showCompatibility: "false", showDescription: "false" } });
   const { html } = await run("BLUS30464");
-  assert.equal(nameOf(html), "Skate 3 DLC");
-  assert.ok(!html.includes(SONY_HOST));
+  assert.equal(nameOf(html), "Skate 3");
+  assert.equal(fetcher.to("rpcs3.net"), 0);
   assert.match(html, /class="ps3-name" href="https:\/\/rpcs3\.net\/compatibility\?g=BLUS30464"/);
 });
 
@@ -423,29 +371,6 @@ test("replacing the API key clears cached artwork, the first key does not", asyn
   slot.configure({});
 });
 
-/* --------------------------------- !game ---------------------------------- */
-
-test("!game lists title ids for a name", async () => {
-  const fetcher = await setup();
-  const { title, html } = await command.execute("persona ps2", context);
-  assert.equal(title, "PlayStation 2: persona");
-  assert.match(html, /SLUS-21621/);
-  assert.match(html, /SLPM-66445/);
-  assert.equal(fetcher.to("rpcs3.net"), 0, "a platform keyword keeps the search off other platforms");
-  assertTranslatable(html);
-});
-
-test("!game renders cards for ids, a usage hint for nothing, a notice for no match", async () => {
-  await setup();
-  assert.match((await command.execute("CUSA00900", context)).html, /ps3-compat--playable/);
-
-  for (const args of ["", "zzzz ps2"]) {
-    const { html } = await command.execute(args, context);
-    assert.match(html, /ps3-hint/);
-    assertTranslatable(html);
-  }
-});
-
 /* ----------------------------- PC providers ------------------------------ */
 
 test("pcMatchKey strips marks and edition suffixes", () => {
@@ -462,18 +387,13 @@ test("pcMatchKey strips marks and edition suffixes", () => {
 test("searchPc leaves out soundtracks, DLC and demos", async () => {
   const app = (name, type) => ({ name, type, reviews: 5000, year: 2017, deck: 3, tagids: [], platforms: {} });
   const fetcher = await setup({ steamApps: { 1: app("Okami HD", 0), 2: app("Okami Original Soundtrack Vol. 1", 11), 3: app("Okami Demo", 1), 4: app("Okami DLC", 4) } });
-  const games = await _internals.searchPc("okami", "okami", fetcher, {});
+  const games = await _internals.searchPc("okami", fetcher, { plain: { minReviews: 0 } });
   assert.deepEqual(games.map((game) => game.name), ["Okami HD"]);
-});
-
-test("a patch title loses Sony's '(Patch Ver.x)' tag", () => {
-  const xml = PATCH_XML.replace("Skate 3 DLC", "TOKYO JUNGLE(Patch Ver.1.02)");
-  assert.equal(_internals.parseLookup("BLUS30464", xml).name, "TOKYO JUNGLE");
 });
 
 test("searchPc strict keeps exact, popular matches", async () => {
   const fetcher = await setup();
-  const games = await _internals.searchPc("hollow knight", "hollowknight", fetcher, { plain: { minReviews: 1000 } });
+  const games = await _internals.searchPc("hollow knight", fetcher, { plain: { minReviews: 1000 } });
   assert.equal(games.length, 1);
   assert.deepEqual(games[0], {
     appid: 367520,
@@ -487,11 +407,11 @@ test("searchPc strict keeps exact, popular matches", async () => {
   });
 });
 
-test("searchPc loose lists name matches", async () => {
+test("searchPc lists every close name when no review limit applies", async () => {
   const fetcher = await setup();
-  const games = await _internals.searchPc("hollow knight", "hollowknight", fetcher, {});
-  assert.deepEqual(games.map((game) => game.appid), [367520, 998, 999]);
-  assert.equal(games[1].year, "", "no release date, no year");
+  const games = await _internals.searchPc("hollow knight", fetcher, { plain: { minReviews: 0 } });
+  assert.deepEqual(games.map((game) => game.appid), [367520, 999, 998]);
+  assert.equal(games[2].year, "", "no release date, no year");
 });
 
 test("searchPc matches a multi-word query to the name after the colon", async () => {
@@ -501,9 +421,9 @@ test("searchPc matches a multi-word query to the name after the colon", async ()
     582160: app("Assassin's Creed: Origins", 150000),
   } });
   const plain = { minReviews: 1000 };
-  const names = async (q, key) => (await _internals.searchPc(q, key, fetcher, { plain })).map((game) => game.name);
-  assert.deepEqual(await names("skyrim special edition", "skyrim"), ["The Elder Scrolls V: Skyrim Special Edition"]);
-  assert.deepEqual(await names("origins", "origins"), [], "a lone word is too vague for a subtitle match");
+  const names = async (q) => (await _internals.searchPc(q, fetcher, { plain })).map((game) => game.name);
+  assert.deepEqual(await names("skyrim special edition"), ["The Elder Scrolls V: Skyrim Special Edition"]);
+  assert.deepEqual(await names("origins"), [], "a lone word is too vague for a subtitle match");
 });
 
 test("protonTier and gogUrl", async () => {
@@ -519,17 +439,19 @@ test("protonTier and gogUrl", async () => {
   );
 });
 
-/* ------------------------------ PC on !game ------------------------------ */
+/* ------------------------------ PC card ------------------------------ */
 
-const bang = async (args) => (await command.execute(args, context)).html;
+const pcHtml = async (query) => (await run(query)).html;
+/** Every Hollow Knight fixture reaches the card: no review limit. */
+const ALL_PC = { pcMinReviews: "0" };
 /** The tab panel (or the whole html, without tabs) that shows this game name. */
 const panelOf = (html, name) =>
   html.split('class="ps3-tab-panel"').find((part) => part.includes(`>${name}<`)) ?? "";
 const tabLabels = (html) => [...html.matchAll(/<label class="ps3-tab-label"[^>]*>([^<]*)</g)].map((m) => m[1]);
 
-test("!game hollow knight pc renders tabs for PC matches", async () => {
-  await setup();
-  const html = await bang("hollow knight pc");
+test("hollow knight renders tabs for PC matches", async () => {
+  await setup({ settings: ALL_PC });
+  const html = await pcHtml("hollow knight");
   assert.equal(html.match(/class="ps3-tab-input"/g)?.length, 3);
   assert.equal(tabLabels(html)[0], "Hollow Knight (PC, 2017)");
   assert.ok(tabLabels(html).includes("Hollow Knight Demo (PC)"), "no year, no year in the label");
@@ -547,8 +469,8 @@ test("!game hollow knight pc renders tabs for PC matches", async () => {
 });
 
 test("platforms are alphabetical and Proton links to ProtonDB", async () => {
-  await setup();
-  const html = await bang("hollow knight pc");
+  await setup({ settings: ALL_PC });
+  const html = await pcHtml("hollow knight");
   const remake = panelOf(html, "Hollow Knight Fan Remake");
   assert.ok(remake.indexOf("Linux") < remake.indexOf("macOS"));
   assert.ok(remake.indexOf("macOS") < remake.indexOf("Windows"));
@@ -558,15 +480,15 @@ test("platforms are alphabetical and Proton links to ProtonDB", async () => {
 });
 
 test("ProtonDB 404 shows Linux ✗", async () => {
-  await setup();
-  const demo = panelOf(await bang("hollow knight pc"), "Hollow Knight Demo");
+  await setup({ settings: ALL_PC });
+  const demo = panelOf(await pcHtml("hollow knight"), "Hollow Knight Demo");
   assert.match(demo, /Linux ✗/);
   assert.doesNotMatch(demo, /protondb\.com/);
 });
 
 test("Steam Deck status is an icon whose text shows on hover or focus, unknown included", async () => {
-  await setup();
-  const html = await bang("hollow knight pc");
+  await setup({ settings: ALL_PC });
+  const html = await pcHtml("hollow knight");
   const deck = (name) => /labels\.steamDeck[^]*?<\/dd>/.exec(panelOf(html, name))?.[0] ?? "";
   const verified = deck("Hollow Knight");
   assert.match(verified, /<span class="ps3-deck" tabindex="0"><svg class="ps3-deck-icon ps3-deck-icon--verified"[^>]*aria-hidden="true"/,
@@ -578,42 +500,29 @@ test("Steam Deck status is an icon whose text shows on hover or focus, unknown i
 });
 
 test("single match has no tab bar", async () => {
-  await setup();
-  const html = await bang("hollow knight fan remake pc");
+  await setup({ settings: { ...ALL_PC, pcLooseMatches: "false" } });
+  const html = await pcHtml("hollow knight fan remake");
   assert.doesNotMatch(html, /ps3-tab-input/);
   assert.match(html, />Hollow Knight Fan Remake</);
 });
 
-test("pc keyword only counts as the last word", () => {
-  const parse = _internals.parseBangArgs;
-  assert.deepEqual(parse("pc building simulator").platforms, ["pc", "ps2", "ps3", "ps4"]);
-  assert.equal(parse("pc building simulator").title, "pc building simulator");
-  assert.deepEqual(parse("doom pc").platforms, ["pc"]);
-  assert.equal(parse("doom pc").title, "doom");
-});
-
-test("!game without keyword: PC tab first, PS tabs after", async () => {
-  await setup();
-  let html = await bang("persona");
-  assert.doesNotMatch(html, /ps3-tab-input/, "PS2 alone needs no tabs");
-  assert.match(html, /SLUS-21621/);
-
+test("PC tab first, PlayStation tabs after", async () => {
   await setup({ steamApps: { 2161700: { name: "Persona 3 Reload", reviews: 30000, year: 2024, deck: 3, tagids: [],
     platforms: { windows: true, mac: false, steamos_linux: false } } } });
-  html = await bang("persona");
-  assert.deepEqual(tabLabels(html), ["Persona 3 Reload (PC, 2024)", "Persona 3 (PS2)"]);
+  const html = await pcHtml("persona 3");
+  assert.deepEqual(tabLabels(html), ["Persona 3 Reload (PC, 2024)", "Persona 3 (PS2)", "Persona 3 (PS3)"]);
 });
 
 test("Steam failing keeps PS results", async () => {
   await setup({ steamDown: true });
-  assert.match(await bang("persona"), /SLUS-21621/);
+  assert.match(await pcHtml("persona 3"), /SLUS-21621/);
 });
 
 test("two tab blocks never share radio names", async () => {
-  await setup();
+  await setup({ settings: ALL_PC });
   const names = (html) => new Set([...html.matchAll(/name="(ps3-tabs-[^"]+)"/g)].map((m) => m[1]));
-  const first = names(await bang("hollow knight pc"));
-  const second = names(await bang("hollow knight pc"));
+  const first = names(await pcHtml("hollow knight"));
+  const second = names(await pcHtml("hollow knight"));
   assert.equal(first.size, 1);
   assert.ok(![...first].some((name) => second.has(name)));
 });
@@ -700,30 +609,30 @@ test("steamLanguage maps browser locales to Steam languages", () => {
 
 test("PC card shows Steam's short description in the visitor's language", async () => {
   const fetcher = await setup();
-  const tr = (await command.execute("hollow knight pc", { ...context, locale: "tr-TR" })).html;
+  const tr = (await slot.execute("hollow knight", { ...context, locale: "tr-TR" })).html;
   const hk = panelOf(tr, "Hollow Knight");
   assert.match(hk, /<p class="ps3-description">Hollow Knight&#39;ta kendi yolunu çiz!<\/p>/);
   assert.doesNotMatch(tr, /\[turkish\]/, "the card keeps Steam's English name");
   assert.equal(fetcher.to("en.wikipedia.org"), 0, "PC cards do not ask Wikipedia");
 
-  const en = panelOf(await bang("hollow knight pc"), "Hollow Knight");
+  const en = panelOf(await pcHtml("hollow knight"), "Hollow Knight");
   assert.match(en, /Forge your own path in Hollow Knight!/, "no locale means English");
 });
 
 test("PC description falls back to English and follows showDescription", async () => {
   await setup();
-  const de = (await command.execute("hollow knight pc", { ...context, locale: "de" })).html;
+  const de = (await slot.execute("hollow knight", { ...context, locale: "de" })).html;
   assert.match(panelOf(de, "Hollow Knight"), /Forge your own path in Hollow Knight!/);
 
   await setup({ settings: { showDescription: "false" } });
-  assert.doesNotMatch(await bang("hollow knight pc"), /ps3-description/);
+  assert.doesNotMatch(await pcHtml("hollow knight"), /ps3-description/);
 });
 
 test("PC cover comes from SteamGridDB by Steam app id, not by name", async () => {
   // Regression: a name search put the 2005 PS2 "God of War" cover on the 2018 PC game.
   const settings = { steamGridDbApiKey: "key", showDescription: "false" };
   await setup({ settings, sgdbGames: [{ id: 5, name: "Hollow Knight" }] });
-  const panel = panelOf(await bang("hollow knight pc"), "Hollow Knight");
+  const panel = panelOf(await pcHtml("hollow knight"), "Hollow Knight");
   assert.match(panel, /<img class="ps3-cover" src="\/api\/proxy\/image\?url=https%3A%2F%2Fcdn2\.steamgriddb\.com%2Fgrid%2Fsteam-367520\.png"/);
   assert.doesNotMatch(panel, /cover\.png/);
 });
@@ -756,10 +665,10 @@ test("plain search finds PS3 games in the local GameTDB list, with no platform w
   const { html } = await run("skate 3 game");
   assert.equal(nameOf(html), "Skate 3", "card for the PS3 title id, compatibility asked by id");
   assert.match(html, /<span class="ps3-id">BLUS30464<\/span>/);
-  // The fake rpcs3.net knows no Demon's Souls id, so no card: both releases are listed instead.
-  const list = (await run("demon's souls")).html;
-  assert.match(list, /BLUS30443/);
-  assert.match(list, /BCJS30022/);
+  // The fake rpcs3.net knows no Demon's Souls id: the card comes from the GameTDB list, US release first.
+  const card = (await run("demon's souls")).html;
+  assert.match(card, /BLUS30443/);
+  assert.doesNotMatch(card, /BCJS30022/, "no list of other title IDs");
   assert.deepEqual(fetcher.rpcs3NameSearches(), [], "only title-id requests reach rpcs3.net");
 });
 
@@ -784,15 +693,15 @@ test("a short one-word console name needs a game word on plain searches", async 
   assert.equal(nameOf((await run("skate 3")).html), "Skate 3", "two words: no game word needed");
 });
 
-test("a platform in a plain search works like !game for that platform", async () => {
+test("a platform in a plain search narrows it to that platform", async () => {
   const fetcher = await setup();
   const { html } = await run("persona ps2");
   assert.equal(nameOf(html), "Persona 3");
   assert.doesNotMatch(html, /nameSearch\.empty/, "no 'nothing found' notice in the slot");
   assert.deepEqual(await run("zzzz ps2"), { title: "", html: "" }, "nothing found: empty slot");
   assert.equal(fetcher.to("rpcs3.net"), 0);
-  await run("skate ps3");
-  assert.ok(fetcher.to("rpcs3.net") >= 1, "ps3 in the query is an explicit ask");
+  assert.equal(nameOf((await run("skate ps3")).html), "Skate 3", "PS3 names come from the GameTDB list");
+  assert.deepEqual(fetcher.rpcs3NameSearches(), [], "rpcs3.net is asked only by title id");
 });
 
 /* ---------------------- PlayStation tabs as full cards --------------------- */
@@ -806,26 +715,34 @@ test("bestRow prefers compatibility, then US, Europe, Japan", () => {
   assert.equal(bestRow([row("A", null, "unknown")]).id, "A");
 });
 
-test("a PlayStation result is a card for its best title id, the others listed below", async () => {
+test("a PlayStation result is a card for its best title id, without a region badge or ID list", async () => {
   await setup();
-  const { title, html } = await command.execute("persona ps2", context);
-  assert.equal(title, "PlayStation 2: persona");
+  const { title, html } = await run("persona ps2");
+  assert.equal(title, "");
   assert.equal(nameOf(html), "Persona 3");
   assert.match(html, /<span class="ps3-id">SLUS-21621<\/span>/, "the playable US release gets the card");
-  assert.match(/<details[^]*<\/details>/.exec(html)?.[0] ?? "", /SLUS-21782/, "a better-rated other game stays in the list");
   assert.match(html, /ps3-compat--playable/);
-  const others = /<details class="ps3-card ps3-others">([^]*?)<\/details>/.exec(html)?.[1] ?? "";
-  assert.match(others, /^<summary class="ps3-others-toggle">\{\{ t:plugin-emu-compat\.nameSearch\.showOtherIds \}\} \(2\)<\/summary>/,
-    "closed by default, the button names the count");
-  assert.match(others, /SLPM-66445/);
-  assert.doesNotMatch(others, /SLUS-21621/, "the card's id is not listed twice");
-  assert.doesNotMatch(html, /nameSearch\.hint/, "no 'use a title id' hint under a card");
+  assert.doesNotMatch(html, /ps3-region|ps3-others|<details/);
   assertTranslatable(html);
+});
+
+test("ID cards carry the region badge, each its own", async () => {
+  await setup();
+  const html = (await run("BLUS30464 SLUS-21621")).html;
+  assert.equal(html.match(/ps3-region--us/g)?.length, 2);
+});
+
+test("Sony's update server is never contacted", async () => {
+  const fetcher = await setup();
+  await run("BLUS30464");
+  await run("skate 3 ps3");
+  assert.equal(fetcher.to("a0.ww.np.dl.playstation.net"), 0);
+  assert.deepEqual(fetcher.rpcs3NameSearches(), []);
 });
 
 test("browserLanguage off keeps PC descriptions in English", async () => {
   await setup({ settings: { browserLanguage: "false" } });
-  const html = (await command.execute("hollow knight pc", { ...context, locale: "tr-TR" })).html;
+  const html = (await slot.execute("hollow knight", { ...context, locale: "tr-TR" })).html;
   assert.match(panelOf(html, "Hollow Knight"), /Forge your own path in Hollow Knight!/);
   assert.doesNotMatch(html, /kendi yolunu/);
 });
@@ -885,7 +802,7 @@ test("browserLanguage off renders the plugin's own text in English", async () =>
   assert.doesNotMatch(html, /\{\{ t:/, "no translation tags left for degoog to localise");
   assert.match(html, />Playable</);
   assert.match(html, />RPCS3 compatibility</);
-  const pc = await bang("hollow knight pc");
+  const pc = await pcHtml("hollow knight");
   assert.doesNotMatch(pc, /\{\{ t:/);
   assert.match(pc, /class="ps3-deck-label">Verified</);
 });

@@ -4,12 +4,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 import { readFileSync } from "node:fs";
-import { get as httpsGet } from "node:https";
 
 const PLUGIN_ID = "emu-compat";
 const I18N_NAMESPACE = `plugin-${PLUGIN_ID}`;
 // Wikimedia rate-limits (429) bare UAs; its policy wants a name/version plus a URL.
-const USER_AGENT = "degoog-emu-compat/1.4 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+const USER_AGENT = "degoog-emu-compat/2.0 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -26,7 +25,6 @@ const ERROR_TTL_MS = 5 * MINUTE_MS;
 
 const _ttl = (hit, miss = HOUR_MS) => ({ hit, miss, error: ERROR_TTL_MS });
 const TTL = Object.freeze({
-  patch: _ttl(6 * HOUR_MS),
   rpcs3: _ttl(DAY_MS),
   wiki: _ttl(DAY_MS, 6 * HOUR_MS),
   emuWiki: _ttl(DAY_MS, 6 * HOUR_MS),
@@ -35,10 +33,6 @@ const TTL = Object.freeze({
   proton: _ttl(DAY_MS),
   gog: _ttl(DAY_MS),
 });
-
-const SONY_PATCH_HOST = "a0.ww.np.dl.playstation.net";
-const _sonyPatchUrl = (id) => `https://${SONY_PATCH_HOST}/tpl/np/${id}/${id}-ver.xml`;
-const INSECURE_TLS_HOSTS = new Set([SONY_PATCH_HOST]);
 
 const PCSX2_INDEX_URL =
   "https://raw.githubusercontent.com/PCSX2/pcsx2/master/bin/resources/GameIndex.yaml";
@@ -92,7 +86,6 @@ const PCSX2_TONES = ["unknown", "nothing", "intro", "menus", "ingame", "playable
 const MAX_TARGETS = 4;
 const MAX_NAME_RESULTS = 8;
 const MAX_TABS = 5;
-const RPCS3_SEARCH_LIMIT = 25;
 const NAME_MIN_LENGTH = 2;
 const PC_QUERY_MAX_LENGTH = 60;
 const PC_MIN_SIMILARITY = 0.7;
@@ -121,13 +114,6 @@ const QUERY_NOISE_WORDS = new Set([
 ]);
 
 const ALL_PLATFORMS = Object.freeze(["pc", "ps2", "ps3", "ps4"]);
-const PLATFORM_LABELS = Object.freeze({
-  pc: "PC",
-  ps2: "PlayStation 2",
-  ps3: "PlayStation 3",
-  ps4: "PlayStation 4",
-});
-
 const EMULATOR_WIKIS = Object.freeze({
   ps2: (title) => `https://wiki.pcsx2.net/${_wikiSlug(title)}`,
   ps4: (title) => `https://wiki.shadps4.net/index.php?title=${_wikiSlug(title)}`,
@@ -191,20 +177,12 @@ const SETTINGS_SCHEMA = [
       "Show descriptions in the visitor's browser language when available (Steam's for PC games, Wikipedia's for PlayStation games), and the card's own text in degoog's language. Off: everything in English.",
   },
   {
-    key: "showRegion",
-    label: "Show region badge",
-    type: "toggle",
-    default: "true",
-    fieldset: "Content",
-    description: "Show the release region (US, EU, JP, ...) next to the title ID.",
-  },
-  {
     key: "showDetails",
     label: "Show details",
     type: "toggle",
     default: "true",
     fieldset: "Content",
-    description: "List the detail rows (compatibility, version) below the title.",
+    description: "List the detail rows (compatibility, genre, platforms) below the title.",
   },
   {
     key: "showCompatibility",
@@ -222,16 +200,6 @@ const SETTINGS_SCHEMA = [
     default: "true",
     fieldset: "Content",
     description: "Show the PCSX2 compatibility rating for PS2 titles.",
-    visibleWhen: { key: "showDetails", equals: "true" },
-  },
-  {
-    key: "showVersion",
-    label: "Show version",
-    type: "toggle",
-    default: "true",
-    fieldset: "Content",
-    description:
-      "Show the latest PS3 update version. Sony's update server is only contacted while this is on.",
     visibleWhen: { key: "showDetails", equals: "true" },
   },
   {
@@ -353,46 +321,6 @@ const _readResponse = async (response, maxBytes, headOnly = false) => {
   };
 };
 
-const _insecureGet = (url, { headers, timeoutMs, maxBytes }) => {
-  return new Promise((resolve, reject) => {
-    const request = httpsGet(
-      url,
-      { headers, rejectUnauthorized: false, timeout: timeoutMs },
-      (response) => {
-        const chunks = [];
-        let received = 0;
-        response.on("data", (chunk) => {
-          received += chunk.length;
-          if (received > maxBytes) {
-            request.destroy(new Error("response too large"));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        response.on("end", () => {
-          const status = response.statusCode ?? 0;
-          resolve({
-            status,
-            ok: status >= 200 && status < 300,
-            text: Buffer.concat(chunks).toString("utf8"),
-          });
-        });
-        response.on("error", reject);
-      },
-    );
-    request.on("timeout", () => request.destroy(new Error("timeout")));
-    request.on("error", reject);
-  });
-};
-
-const _allowsInsecureTls = (url) => {
-  try {
-    return INSECURE_TLS_HOSTS.has(new URL(url).hostname);
-  } catch {
-    return false;
-  }
-};
-
 const _httpGet = async (url, options = {}) => {
   const {
     fetcher,
@@ -403,28 +331,19 @@ const _httpGet = async (url, options = {}) => {
   } = options;
   const requestHeaders = { "User-Agent": USER_AGENT, ...headers };
   const send = typeof fetcher === "function" ? fetcher : (...args) => globalThis.fetch(...args);
-  try {
-    return await _withTimeout(
-      (async () =>
-        _readResponse(
-          await send(url, {
-            method,
-            headers: requestHeaders,
-            signal: AbortSignal.timeout(timeoutMs),
-          }),
-          maxBytes,
-          method === "HEAD",
-        ))(),
-      timeoutMs,
-    );
-  } catch (error) {
-    if (!_allowsInsecureTls(url)) throw error;
-    _debug(`retrying ${url} without certificate validation:`, error);
-    return _withTimeout(
-      _insecureGet(url, { headers: requestHeaders, timeoutMs, maxBytes }),
-      timeoutMs,
-    );
-  }
+  return _withTimeout(
+    (async () =>
+      _readResponse(
+        await send(url, {
+          method,
+          headers: requestHeaders,
+          signal: AbortSignal.timeout(timeoutMs),
+        }),
+        maxBytes,
+        method === "HEAD",
+      ))(),
+    timeoutMs,
+  );
 };
 
 const _getJson = async (url, options = {}) => {
@@ -629,107 +548,6 @@ const _pcMinReviews = () => {
   const value = Number.parseInt(settings.pcMinReviews, 10);
   return Number.isInteger(value) && value >= 0 ? value : Number(DEFAULT_SETTINGS.pcMinReviews);
 };
-
-const _parseBangArgs = (args) => {
-  const text = String(args ?? "").trim().slice(0, 100);
-  const split = _splitQuery(text);
-  let { hint } = split;
-  const words = [...split.words];
-  if (!hint && words.length > 1 && words.at(-1).toLowerCase() === "pc") {
-    hint = "pc";
-    words.pop();
-  }
-  if (!words.length) return null;
-
-  const targets = _idTargets(words);
-  if (targets) return { kind: "ids", targets };
-
-  const title = _nameWords(words).join(" ");
-  const key = _normalizeName(title);
-  if (key.length < NAME_MIN_LENGTH) return null;
-  const platforms = hint ? [hint] : [...ALL_PLATFORMS];
-  return { kind: "name", platforms, title, key };
-};
-
-const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
-const _decodeXmlEntities = (text) => {
-  return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (match, dec, hex, name) => {
-    if (dec || hex) {
-      try {
-        return String.fromCodePoint(dec ? Number(dec) : parseInt(hex, 16));
-      } catch {
-        return match;
-      }
-    }
-    return XML_ENTITIES[name.toLowerCase()] ?? match;
-  });
-};
-
-const _xmlAttribute = (text, name) =>
-  new RegExp(String.raw`(?<![\w-])${name}\s*=\s*"([^"]*)"`, "i").exec(text)?.[1] ?? "";
-
-const _parseXmlTitle = (xml) => {
-  const match = /<TITLE(?:\s[^>]*)?>([\s\S]*?)<\/TITLE>/i.exec(xml);
-  if (!match) return "";
-  const raw = match[1].trim();
-  const cdata = /^<!\[CDATA\[([\s\S]*)\]\]>$/i.exec(raw);
-  return cdata ? cdata[1].trim() : _decodeXmlEntities(raw);
-};
-
-const _parseByteCount = (value) => {
-  const text = String(value ?? "").trim();
-  const bytes = /^\d{1,20}$/.test(text) ? Number(text) : NaN;
-  return Number.isFinite(bytes) && bytes > 0 ? bytes : null;
-};
-
-const _parsePackages = (xml) => {
-  const packages = [];
-  const pattern = /<package\b([^>]*?)(?:\/>|>([\s\S]*?)<\/package>)/gi;
-  let match;
-  while ((match = pattern.exec(xml)) !== null) {
-    const attributes = match[1] || "";
-    const inner = (match[2] || "").trim();
-    const pkg = {
-      version: _xmlAttribute(attributes, "version"),
-      size: _parseByteCount(_xmlAttribute(attributes, "size")),
-    };
-    const title = _parseXmlTitle(inner || xml);
-    if (title) pkg.title = title;
-    packages.push(pkg);
-  }
-  return packages;
-};
-
-const _parseLookup = (id, xml) => {
-  if (typeof xml !== "string" || !xml) throw new Error("bad response");
-  const status = _xmlAttribute(xml, "status");
-  if (status && status !== "alive") return null;
-  const titleId = _xmlAttribute(xml, "titleid");
-  if (titleId && titleId.toUpperCase() !== id) return null;
-
-  const latest = _parsePackages(xml).at(-1);
-  if (!latest?.version || !latest.size) return null;
-  // Sony names some patches "TOKYO JUNGLE(Patch Ver.1.02)"; the card wants the game's name.
-  const name = (latest.title || _parseXmlTitle(xml)).replace(/\(Patch Ver[^)]*\)\s*$/i, "").trimEnd();
-  return { id, name: name || id, version: latest.version };
-};
-
-const _lookupPs3 = (id, fetcher) =>
-  _cached(
-    "patch",
-    id,
-    async () => {
-      const response = await _httpGet(_sonyPatchUrl(id), {
-        fetcher,
-        headers: { Accept: "application/xml, text/xml, */*" },
-      });
-      if (response.status === 404 || response.status === 403) return null;
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return _parseLookup(id, response.text);
-    },
-    TTL.patch,
-  );
 
 const _parseYamlScalar = (raw) => {
   const text = raw.trim();
@@ -1012,23 +830,21 @@ const _isConfidentPcMatch = (similarity, reviews, { minReviews, intent }) =>
   (intent && similarity >= PC_PREFIX_SIMILARITY) ||
   (intent && similarity >= PC_MIN_SIMILARITY && reviews >= minReviews);
 
-const _searchPc = async (title, key, fetcher, { plain = null, language = "english" } = {}) => {
+const _searchPc = async (title, fetcher, { plain, language = "english" }) => {
   const found = (await _steamSearch(title, fetcher)) ?? [];
-  const candidates = plain
-    ? found
-        .map((app) => ({ ...app, similarity: _pcSimilarity(title, app.name) }))
-        .filter((app) => app.similarity >= (settings.pcLooseMatches ? PC_MIN_SIMILARITY : 1))
-        .sort((a, b) => b.similarity - a.similarity)
-    : _rankRows(found.filter((app) => _normalizeName(app.name).includes(key)), key);
-  const ranked = candidates.slice(0, MAX_TABS);
+  const ranked = found
+    .map((app) => ({ ...app, similarity: _pcSimilarity(title, app.name) }))
+    .filter((app) => app.similarity >= (settings.pcLooseMatches ? PC_MIN_SIMILARITY : 1))
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, MAX_TABS);
   if (!ranked.length) return [];
   const items = await _steamItems(ranked.map((app) => app.appid), fetcher, language);
   const byId = new Map(items.map((game) => [game.appid, game]));
   return ranked
     .filter((app) => byId.has(app.appid))
     .map((app) => ({ game: { ...byId.get(app.appid), name: app.name }, similarity: app.similarity }))
-    .filter(({ game, similarity }) => !plain || _isConfidentPcMatch(similarity, game.reviews, plain))
-    .sort((a, b) => (plain ? b.similarity - a.similarity || b.game.reviews - a.game.reviews : 0))
+    .filter(({ game, similarity }) => _isConfidentPcMatch(similarity, game.reviews, plain))
+    .sort((a, b) => b.similarity - a.similarity || b.game.reviews - a.game.reviews)
     .map(({ game }) => game);
 };
 
@@ -1292,12 +1108,12 @@ const _regionOf = (platform, id, rawRegion = "") => {
 };
 
 const _resolvePs3Card = async (id, fetcher) => {
-  const wantsVersion = settings.showDetails && settings.showVersion;
-  const [patch, compat] = await Promise.all([
-    wantsVersion ? _lookupPs3(id, fetcher) : null,
+  const [titles, compat] = await Promise.all([
+    ps3Db.load(fetcher),
     settings.showCompatibility ? _fetchRpcs3Compatibility(id, fetcher) : null,
   ]);
-  if (!patch && !compat) return null;
+  const listed = titles.get(id);
+  if (!listed && !compat) return null;
 
   const compatPage = `https://rpcs3.net/compatibility?g=${encodeURIComponent(id)}`;
   const wikiPage = compat?.title
@@ -1307,8 +1123,7 @@ const _resolvePs3Card = async (id, fetcher) => {
     id,
     platform: "ps3",
     region: _regionOf("ps3", id),
-    name: String(compat?.title || patch?.name || id),
-    version: patch?.version ?? "",
+    name: String(compat?.title || listed || id),
     compat: compat?.status
       ? { labelKey: "compatibilityRpcs3", tone: _toTone(compat.status), url: wikiPage }
       : null,
@@ -1327,7 +1142,6 @@ const _resolvePs2Card = async (id, fetcher) => {
     platform: "ps2",
     region: _regionOf("ps2", id, info.region),
     name: info.name || id,
-    version: "",
     compat: settings.showCompat
       ? {
           labelKey: "compatibilityPcsx2",
@@ -1353,7 +1167,6 @@ const _resolvePs4Card = async (id, fetcher) => {
     platform: "ps4",
     region: null,
     name: info.name,
-    version: "",
     compat: settings.showCompatibility
       ? { labelKey: "compatibilityShadps4", tone: _toTone(info.status), url: "" }
       : null,
@@ -1447,34 +1260,6 @@ const _searchPs4 = async (_title, key, fetcher) => {
   return rows;
 };
 
-const _searchPs3 = async (title, key, fetcher) => {
-  const rows = await _cached(
-    "rpcs3-search",
-    key,
-    async () => {
-      const data = await _getJson(
-        `https://rpcs3.net/compatibility?api=v1&g=${encodeURIComponent(title)}&r=${RPCS3_SEARCH_LIMIT}`,
-        { fetcher },
-      );
-      const found = Object.entries(data?.results ?? {})
-        .filter(([id, entry]) => /^[A-Z]{4}\d{5}$/.test(id) && entry?.title)
-        .filter(([, entry]) => _normalizeName(entry.title).includes(key))
-        .map(([id, entry]) => ({
-          id,
-          platform: "ps3",
-          name: String(entry.title).trim(),
-          region: _regionOf("ps3", id),
-          tone: _toTone(entry.status),
-          url: `https://rpcs3.net/compatibility?g=${encodeURIComponent(id)}`,
-          compatUrl: "",
-        }));
-      return found.length ? found : null;
-    },
-    TTL.rpcs3,
-  );
-  return rows ?? [];
-};
-
 /**
  * PS3 by name from the local GameTDB list, for plain searches: unlike rpcs3.net's search, the
  * typed text never leaves the server. The compatibility status comes with the card (by title id).
@@ -1498,9 +1283,7 @@ const _searchPs3Local = async (_title, key, fetcher) => {
   return rows;
 };
 
-const NAME_SEARCHERS = Object.freeze({ ps2: _searchPs2, ps3: _searchPs3, ps4: _searchPs4 });
-/** Plain searches use only local data: PS2/PS4 already are, PS3 swaps rpcs3.net for GameTDB. */
-const PLAIN_SEARCHERS = Object.freeze({ ...NAME_SEARCHERS, ps3: _searchPs3Local });
+const NAME_SEARCHERS = Object.freeze({ ps2: _searchPs2, ps3: _searchPs3Local, ps4: _searchPs4 });
 
 const _rankRows = (rows, key) => {
   const score = (row) => {
@@ -1519,19 +1302,9 @@ const _rankRows = (rows, key) => {
     .map(({ row }) => row);
 };
 
-const _searchTitles = async (platform, title, key, fetcher, { local = false } = {}) => {
-  const rows = await (local ? PLAIN_SEARCHERS : NAME_SEARCHERS)[platform](title, key, fetcher);
+const _searchTitles = async (platform, title, key, fetcher) => {
+  const rows = await NAME_SEARCHERS[platform](title, key, fetcher);
   return _rankRows(rows, key).slice(0, MAX_NAME_RESULTS);
-};
-
-const _addWikiLinks = async (rows, fetcher) => {
-  await Promise.all(
-    rows.map(async (row) => {
-      const page = await _findEmulatorWikiPage(row.platform, row.name, fetcher);
-      if (page) row.url = page;
-    }),
-  );
-  return rows;
 };
 
 const ENGLISH = (() => {
@@ -1567,26 +1340,9 @@ const _compatBadge = ({ tone, url }) => {
 const _renderCompat = ({ labelKey, tone, url }) => _detailRow(labelKey, _compatBadge({ tone, url }));
 
 const _renderRegion = (region) =>
-  settings.showRegion && region
+  region
     ? `<span class="degoog-badge ps3-region ps3-region--${region}">${_t("region." + region)}</span>`
     : "";
-
-const _compatEnabled = (platform) =>
-  settings.showDetails && (platform === "ps2" ? settings.showCompat : settings.showCompatibility);
-
-const _renderTitleRow = (row) => {
-  const name = row.url
-    ? `<a class="ps3-row-name" href="${_escapeHtml(row.url)}" target="_blank" rel="noopener noreferrer">${_escapeHtml(row.name)}</a>`
-    : `<span class="ps3-row-name">${_escapeHtml(row.name)}</span>`;
-  const compat =
-    _compatEnabled(row.platform) && row.tone !== "unknown"
-      ? _compatBadge({ tone: row.tone, url: row.compatUrl })
-      : "";
-  return (
-    `<li class="ps3-row">${_renderRegion(row.region)}` +
-    `<span class="ps3-id">${_escapeHtml(row.id)}</span>${name}${compat}</li>`
-  );
-};
 
 const TONE_RANK = ["unknown", "nothing", "loadable", "intro", "boots", "menus", "ingame", "playable", "perfect"];
 const REGION_RANK = ["jp", "eu", "us"];
@@ -1599,36 +1355,11 @@ const _bestRow = (rows) => {
   });
 };
 
-const _renderOtherIds = (rows) =>
-  `<details class="ps3-card ps3-others">` +
-  `<summary class="ps3-others-toggle">${_t("nameSearch.showOtherIds")} (${rows.length})</summary>` +
-  `<ul class="ps3-list">${rows.map(_renderTitleRow).join("")}</ul></details>`;
-
 const _renderPsResult = async (platform, rows, fetcher, context) => {
   const topName = _normalizeName(rows[0].name);
   const best = _bestRow(rows.filter((row) => _normalizeName(row.name) === topName));
-  const card = await _withTimeout(_renderTarget({ platform, id: best.id }, fetcher, context), CARD_TIMEOUT_MS).catch(
-    () => "",
-  );
-  if (!card) return _renderNameResults(platform, rows);
-  const others = rows.filter((row) => row !== best);
-  return others.length ? `${card}${_renderOtherIds(others)}` : card;
+  return _withTimeout(_renderTarget({ platform, id: best.id }, fetcher, context), CARD_TIMEOUT_MS).catch(() => "");
 };
-
-const _renderNameResults = (platform, rows) =>
-  `<div class="ps3-card ps3-results">` +
-  `<div class="ps3-kicker"><span class="ps3-platform">${_t("platform." + platform)}</span>` +
-  `<span>${_t("nameSearch.heading")}</span></div>` +
-  `<ul class="ps3-list">${rows.map(_renderTitleRow).join("")}</ul>` +
-  `<p class="ps3-hint">${_t("nameSearch.hint")}</p></div>`;
-
-const _renderUsage = () =>
-  `<div class="ps3-card">` +
-  `<p class="ps3-hint">${_t("nameSearch.usage")} <code>!game god of war</code></p>` +
-  `<p class="ps3-hint">${_t("nameSearch.narrow")} <code>!game god of war ps2</code></p></div>`;
-
-const _renderNotice = (messageKey, detailHtml = "") =>
-  `<div class="ps3-card"><p class="ps3-hint">${_t(messageKey)} ${detailHtml}</p></div>`;
 
 const _stack = (blocks) => (blocks.length === 1 ? blocks[0] : `<div class="ps3-stack">${blocks.join("")}</div>`);
 
@@ -1636,9 +1367,6 @@ const _coverImg = (url) =>
   url
     ? `<img class="ps3-cover" src="${_escapeHtml(url)}" alt="" width="120" height="170" loading="eager" decoding="async">`
     : "";
-
-const _externalLink = (url, labelHtml) =>
-  `<a class="ps3-more" href="${_escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${labelHtml} ${EXTERNAL_ICON}</a>`;
 
 /** Store logos from Simple Icons (CC0, simpleicons.org); drawn in the text colour. */
 const STORE_ICONS = Object.freeze({
@@ -1755,15 +1483,12 @@ const _pcTabs = async (games, fetcher, context) => {
     .filter((tab) => tab.panel);
 };
 
-const _renderCard = (card, { wiki, emuWiki, coverUrl }) => {
+const _renderCard = (card, { wiki, emuWiki, coverUrl, region }) => {
   const links = card.links(wiki, emuWiki);
 
   const rows = [];
   if (settings.showDetails) {
     if (card.compat) rows.push(_renderCompat(card.compat));
-    if (settings.showVersion && card.version) {
-      rows.push(_detailRow("version", _escapeHtml(card.version)));
-    }
   }
 
   return _renderTemplate({
@@ -1771,7 +1496,7 @@ const _renderCard = (card, { wiki, emuWiki, coverUrl }) => {
     name: _escapeHtml(card.name),
     url: _escapeHtml(links.page),
     platform: _t(`platform.${card.platform}`),
-    region: _renderRegion(card.region),
+    region: region ? _renderRegion(card.region) : "",
     cover: _coverImg(coverUrl),
     details: rows.length ? `<dl class="ps3-details">${rows.join("")}</dl>` : "",
     description:
@@ -1784,7 +1509,7 @@ const _renderCard = (card, { wiki, emuWiki, coverUrl }) => {
   });
 };
 
-const _renderTarget = async ({ platform: key, id }, fetcher, context) => {
+const _renderTarget = async ({ platform: key, id }, fetcher, context, { region = false } = {}) => {
   const platform = PLATFORMS[key];
   try {
     const card = await platform.resolve(id, fetcher);
@@ -1807,7 +1532,7 @@ const _renderTarget = async ({ platform: key, id }, fetcher, context) => {
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return _renderCard(card, { wiki, emuWiki, coverUrl });
+    return _renderCard(card, { wiki, emuWiki, coverUrl, region });
   } catch (error) {
     _debug(`could not render ${id}:`, error);
     return "";
@@ -1818,42 +1543,38 @@ const _renderTargets = async (targets, fetcher, context) => {
   const cards = (
     await Promise.all(
       targets.map((target) =>
-        _withTimeout(_renderTarget(target, fetcher, context), CARD_TIMEOUT_MS).catch(() => ""),
+        _withTimeout(_renderTarget(target, fetcher, context, { region: true }), CARD_TIMEOUT_MS).catch(() => ""),
       ),
     )
   ).filter(Boolean);
   return cards.length ? _stack(cards) : "";
 };
 
-const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, plain = null) => {
+const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, plain) => {
   const failed = (platform) => (error) => {
     _debug(`${platform} name search failed for "${title}":`, error);
     return [];
   };
   const pcSearch = platforms.includes("pc")
-    ? _searchPc(title, key, fetcher, {
+    ? _searchPc(title, fetcher, {
         plain,
         language: settings.browserLanguage ? _steamLanguage(context?.locale) : "english",
       }).catch(failed("pc"))
     : Promise.resolve([]);
   // A plain PC search shows nothing without a PC hit; console-only plain searches skip this.
-  if (plain && platforms.includes("pc") && !(await pcSearch).length) return "";
+  if (platforms.includes("pc") && !(await pcSearch).length) return "";
   const exact = _pcMatchKey(title);
   const psTabs = (
     await Promise.all(
       platforms
         .filter((platform) => platform !== "pc")
         .map((platform) =>
-          _searchTitles(platform, title, key, fetcher, { local: Boolean(plain && !plain.hinted) })
-            .then((rows) => (plain && !plain.hinted ? rows.filter((row) => _pcMatchKey(row.name) === exact) : rows))
-            .then(async (rows) =>
-              rows.length
-                ? [{
-                    label: `${rows[0].name} (${platform.toUpperCase()})`,
-                    panel: await _renderPsResult(platform, await _addWikiLinks(rows, fetcher), fetcher, context),
-                  }]
-                : [],
-            )
+          _searchTitles(platform, title, key, fetcher)
+            .then((rows) => (!plain.hinted ? rows.filter((row) => _pcMatchKey(row.name) === exact) : rows))
+            .then(async (rows) => {
+              const panel = rows.length ? await _renderPsResult(platform, rows, fetcher, context) : "";
+              return panel ? [{ label: `${rows[0].name} (${platform.toUpperCase()})`, panel }] : [];
+            })
             .catch(failed(platform)),
         ),
     )
@@ -1861,32 +1582,7 @@ const _renderNameSearch = async ({ platforms, title, key }, fetcher, context, pl
   const pcRoom = MAX_TABS - psTabs.length;
   const pc = pcRoom > 0 ? await _pcTabs((await pcSearch).slice(0, pcRoom), fetcher, context) : [];
   const tabs = [...pc, ...psTabs].slice(0, MAX_TABS);
-  if (tabs.length) return _renderTabs(tabs);
-  return plain ? "" : _renderNotice("nameSearch.empty", `<strong>${_escapeHtml(title)}</strong>`);
-};
-
-const _runBang = async (args, context = {}) => {
-  const text = String(args ?? "").trim();
-  let title = text ? `Games: ${text}` : "Games";
-  let html;
-  try {
-    const parsed = _parseBangArgs(text);
-    if (!parsed) {
-      html = _renderUsage();
-    } else if (parsed.kind === "ids") {
-      html =
-        (await _renderTargets(parsed.targets, pluginFetch, context)) ||
-        _renderNotice("nameSearch.empty", `<strong>${_escapeHtml(text)}</strong>`);
-    } else {
-      const label = parsed.platforms.length === 1 ? PLATFORM_LABELS[parsed.platforms[0]] : "Games";
-      title = `${label}: ${parsed.title}`;
-      html = await _renderNameSearch(parsed, pluginFetch, context);
-    }
-  } catch (error) {
-    _debug(`!game ${text} failed:`, error);
-    html = _renderNotice("nameSearch.empty", `<strong>${_escapeHtml(text)}</strong>`);
-  }
-  return { title, html };
+  return tabs.length ? _renderTabs(tabs) : "";
 };
 
 async function _clearCaches() {
@@ -1925,7 +1621,7 @@ export const slot = {
   id: PLUGIN_ID,
   name: "EmuCompat",
   description:
-    "Looks up PlayStation 2, 3 and 4 title IDs and PC game names: emulator compatibility (PCSX2, RPCS3, ShadPS4), the latest PS3 patch version, Steam and ProtonDB details and SteamGridDB cover art.",
+    "Looks up PlayStation 2, 3 and 4 title IDs and PC game names: emulator compatibility (PCSX2, RPCS3, ShadPS4), Steam and ProtonDB details and SteamGridDB cover art.",
   isClientExposed: false,
   supportsNojs: true,
   position: "at-a-glance",
@@ -1978,21 +1674,8 @@ export const slot = {
   },
 };
 
-const gameCommand = {
-  name: "Game Lookup",
-  description:
-    "Search PC, PS2, PS3 and PS4 games by name or title ID. Add pc, ps2, ps3 or ps4 to narrow it down.",
-  trigger: "game",
-  supportsNojs: true,
-  respectRateLimiting: true,
-  init: _setup,
-  execute: (args, context) => _runBang(args, context),
-};
-
 export const _internals = {
   identify: _identify,
-  parseBangArgs: _parseBangArgs,
-  parseLookup: _parseLookup,
   parseGameIndex: _parseGameIndex,
   bestShadEntry: _bestShadEntry,
   regionOf: _regionOf,
@@ -2006,4 +1689,3 @@ export const _internals = {
   gogUrl: _gogUrl,
 };
 
-export default gameCommand;

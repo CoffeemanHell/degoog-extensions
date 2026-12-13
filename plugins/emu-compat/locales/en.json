@@ -1,7 +1,7 @@
 {
   "emu-compat-slot": {
     "name": "EmuCompat",
-    "description": "Looks up PlayStation 2, 3 and 4 title IDs and PC game names: emulator compatibility (PCSX2, RPCS3, ShadPS4), the latest PS3 patch version, Steam and ProtonDB details and SteamGridDB cover art.",
+    "description": "Looks up PlayStation 2, 3 and 4 title IDs and PC game names: emulator compatibility (PCSX2, RPCS3, ShadPS4), Steam and ProtonDB details and SteamGridDB cover art.",
     "settings": {
       "showCover": {
         "label": "Show cover art",
@@ -17,7 +17,7 @@
       },
       "showDetails": {
         "label": "Show details",
-        "description": "List the detail rows (compatibility, version) below the title."
+        "description": "List the detail rows (compatibility, genre, platforms) below the title."
       },
       "showCompatibility": {
         "label": "Show RPCS3 / ShadPS4 compatibility",
@@ -26,14 +26,6 @@
       "showCompat": {
         "label": "Show PCSX2 compatibility",
         "description": "Show the PCSX2 compatibility rating for PS2 titles."
-      },
-      "showVersion": {
-        "label": "Show version",
-        "description": "Show the latest PS3 update version. Sony's update server is only contacted while this is on."
-      },
-      "showRegion": {
-        "label": "Show region badge",
-        "description": "Show the release region (US, EU, JP, ...) next to the title ID."
       },
       "pcPlainSearch": {
         "label": "PC games on plain searches",
@@ -62,7 +54,6 @@
     },
     "viewPage": "Read more",
     "labels": {
-      "version": "Latest version",
       "compatibilityRpcs3": "RPCS3 compatibility",
       "compatibilityPcsx2": "PCSX2 compatibility",
       "compatibilityShadps4": "ShadPS4 compatibility",
@@ -88,14 +79,6 @@
       "kr": "KR",
       "asia": "Asia"
     },
-    "nameSearch": {
-      "heading": "Matching title IDs",
-      "hint": "Use a title ID with the same command to see its details.",
-      "empty": "No titles found for",
-      "usage": "Type a game name or a title ID after the command, for example",
-      "narrow": "Add pc, ps2, ps3 or ps4 to search a single platform, for example",
-      "showOtherIds": "Show other title IDs"
-    },
     "deck": {
       "verified": "Verified",
       "playable": "Playable",
@@ -104,9 +87,5 @@
     },
     "viewSteam": "Steam",
     "viewGog": "GOG (DRM-free)"
-  },
-  "emu-compat-command": {
-    "name": "Game Lookup",
-    "description": "Search PC, PS2, PS3 and PS4 games by name or title ID. Add pc, ps2, ps3 or ps4 to narrow it down."
   }
 }
