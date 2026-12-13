@@ -15,7 +15,7 @@ Movie, TV and book cards for [degoog](https://degoog-org.github.io/docs/index.ht
 
 ```
 index.ts        the slot: runs the sources, merges their tabs, draws them
-core/           shared parts: types, escaping, tabs, title match, cache, HTTP
+core/           shared parts: types, escaping, card layout, tabs, title match, cache, HTTP
 sources/tmdb/   movies, TV, people
 sources/books/  Open Library, Wikidata, the !book command
 ```
@@ -28,7 +28,7 @@ plus one entry in `SOURCES`.
 ## Rules
 
 - No inline JavaScript: tabs are hidden radios plus `:checked`, so they work without JS and under a strict CSP.
-- Class names carry a prefix per source (`imdb-`, `tmdb-`, `ol-`); the shared tabs use `media-tab-`.
+- Every source draws its panel with `card()` from `core/card.ts` (poster, `TYPE · year · …` line, title, short lines, text), so all tabs look alike. Shared classes use `media-`; a source's own extras keep its prefix (`tmdb-`, `imdb-`).
 - Labels are plain text; `renderTabs` escapes them. Panels escape their own values with `esc`.
 - No match is `[]`, not an error. A thrown error only drops that source.
 - Every outside request has its own timeout (`getJson`).

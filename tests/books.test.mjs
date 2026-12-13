@@ -102,7 +102,7 @@ test("books.tabs returns a book tab with ref", async () => {
   const fetch = async (url) => {
     const { hostname, pathname } = new URL(url);
     if (hostname === "openlibrary.org" && pathname === "/search.json") {
-      return json({ docs: [{ key: "/works/OL1W", title: "Nineteen Eighty-Four", first_publish_year: 1949, author_name: ["George Orwell"] }] });
+      return json({ docs: [{ key: "/works/OL1W", title: "Nineteen Eighty-Four", first_publish_year: 1949, author_name: ["George Orwell"], number_of_pages_median: 328 }] });
     }
     return json({});
   };
@@ -112,7 +112,12 @@ test("books.tabs returns a book tab with ref", async () => {
   assert.equal(tabs[0].score, 1);
   assert.deepEqual(tabs[0].ref, { type: "book", id: "/works/OL1W" });
   assert.equal(tabs[0].label, "Nineteen Eighty-Four (Book, 1949)");
-  assert.match(tabs[0].html, /ol-card/);
+  assert.match(tabs[0].html, /openlibrary\.org\/works/);
+  // Same layout as a film card: shared media-* classes, a "Book · year" line, the author as a labelled line.
+  assert.match(tabs[0].html, /<div class="media-hero"><div class="media-hero-text"><div class="media-meta">Book · 1949 · 328 \{\{ t:plugin-media\.labels\.pages \}\}<\/div>/);
+  assert.match(tabs[0].html, /<h3 class="media-title">Nineteen Eighty-Four<\/h3>/);
+  assert.match(tabs[0].html, /<div class="media-line"><span class="media-label">\{\{ t:plugin-media\.labels\.author \}\}<\/span> George Orwell<\/div>/);
+  assert.doesNotMatch(tabs[0].html, /ol-|&#123;/, "no old classes, no escaped translation tag");
   assert.deepEqual(await books.tabs({ raw: "x", isbn: null, bookTitle: "zzz" }, { fetch: async () => json({ docs: [] }) }), []);
 });
 

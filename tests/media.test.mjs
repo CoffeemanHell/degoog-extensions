@@ -107,8 +107,8 @@ test("no 'based on' link means no book tab", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
   slot.configure({ apiKey: "test-key" });
   const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch({ basedOn: false }) });
-  assert.match(html, /imdb-title/);
-  assert.doesNotMatch(html, /media-tab-label|ol-card/);
+  assert.match(html, /media-title/);
+  assert.doesNotMatch(html, /media-tab-label|openlibrary\.org/);
 });
 
 test("book queries work without a TMDB key", async () => {
@@ -119,7 +119,7 @@ test("book queries work without a TMDB key", async () => {
     const docs = new URL(url).pathname === "/search.json" ? [{ key: "/works/OL1W", title: "Dune", edition_count: 155 }] : undefined;
     return new Response(JSON.stringify(docs ? { docs } : {}), { headers: { "content-type": "application/json" } });
   };
-  assert.match((await slot.execute("dune book", { fetch })).html, /ol-card/);
+  assert.match((await slot.execute("dune book", { fetch })).html, /openlibrary\.org\/works/);
 });
 
 test("a film whose title ends in 'book' shows the film, not a book named after the rest", async () => {
@@ -134,7 +134,7 @@ test("a film whose title ends in 'book' shows the film, not a book named after t
     return json({});
   };
   const { html } = await slot.execute("the jungle book", { fetch });
-  assert.match(html, /imdb-title">The Jungle Book/);
+  assert.match(html, /media-title">The Jungle Book/);
   assert.doesNotMatch(html, /Upton Sinclair/);
 });
 
@@ -159,7 +159,7 @@ test("a hanging Wikidata does not hold back the film card", async () => {
   const fetch = (url) => (new URL(url).hostname === "www.wikidata.org" ? new Promise(() => {}) : working(url));
   const started = Date.now();
   const { html } = await slot.execute("the silence of the lambs", { fetch });
-  assert.match(html, /imdb-title/);
+  assert.match(html, /media-title/);
   assert.ok(Date.now() - started < 5000, "well under degoog's 10 s slot timeout");
 });
 
@@ -175,8 +175,8 @@ test("an explicit book query needs an exact film title, even with exactTitle off
     return json({});
   };
   const { html } = await slot.execute("dune book", { fetch });
-  assert.match(html, /ol-card/);
-  assert.doesNotMatch(html, /imdb-title/);
+  assert.match(html, /openlibrary\.org\/works/);
+  assert.doesNotMatch(html, /themoviedb\.org/);
 });
 
 test("an id from a TMDB answer cannot change the request path", async () => {
@@ -207,12 +207,12 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
     return json({ cast: [{ id: 31, name: "Tom Hanks", character: "Forrest", profile_path: "/hanks.jpg" }] });
   };
   const personCard = (await slot.execute("tom hanks", { fetch })).html;
-  assert.match(personCard, /imdb-filmography-title">Tom Hanks/);
+  assert.match(personCard, /media-title">Tom Hanks/);
   assert.match(personCard, /imdb-movie-title">Forrest Gump/);
   assert.match(personCard, /tmdb-bio">Actor\./);
   slot.init({ template: "{{content}}", useCache: memoryCache, signProxyUrl: (url) => url });
   const castCard = (await slot.execute("forrest gump cast", { fetch })).html;
-  assert.match(castCard, /imdb-title">Forrest Gump/);
+  assert.match(castCard, /media-title">Forrest Gump/);
   assert.match(castCard, /imdb-cast-character">Forrest/);
   // The initial is its own element under the photo: it shows when the photo fails in every engine (Safari draws no ::after on a broken img).
   assert.match(castCard, /<div class="imdb-cast-photo-wrap"><span class="imdb-cast-initial">T<\/span><img [^>]*class="imdb-cast-photo"/);
@@ -228,7 +228,7 @@ test("a failing source does not hide the others", async () => {
     const docs = u.pathname === "/search.json" ? [{ key: "/works/OL1W", title: "Dune", edition_count: 155 }] : undefined;
     return new Response(JSON.stringify(docs ? { docs } : {}));
   };
-  assert.match((await slot.execute("dune book", { fetch })).html, /ol-card/);
+  assert.match((await slot.execute("dune book", { fetch })).html, /openlibrary\.org\/works/);
 });
 
 test("without a TMDB key a plain query asks nothing", async () => {

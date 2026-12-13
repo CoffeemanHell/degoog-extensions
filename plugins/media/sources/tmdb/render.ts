@@ -1,3 +1,4 @@
+import { accordion, card, labelled, titleLink } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { state } from "./state.ts";
 
@@ -36,12 +37,6 @@ export const creditsKey = (mediaType: string) => (mediaType === "tv" ? "aggregat
 const castHeading = (mediaType: string) => t(mediaType === "tv" ? "seriesCast" : "topBilledCast");
 const formatDate = (iso: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso));
-
-const titleLink = (href: string, text: string, cls = "imdb-title") =>
-  `<a href="${esc(href)}" target="_blank" rel="noopener" class="imdb-title-link"><h3 class="${cls}">${esc(text)}</h3></a>`;
-const posterHtml = (url: string) => (url ? `<div class="imdb-poster"><img src="${esc(url)}" alt="" loading="lazy"></div>` : "");
-const accordion = (summary: string, meta: string, body: string, open = false) =>
-  `<details class="tmdb-accordion"${open ? " open" : ""}><summary class="tmdb-accordion-summary">${summary}<span class="tmdb-accordion-meta">${meta}</span></summary><div class="tmdb-accordion-body">${body}</div></details>`;
 
 export const tabLabel = (item: any, mediaType: string) => {
   const title = item.title || item.name || "";
@@ -132,7 +127,7 @@ const crew = (details: any, mediaType: string) => {
       : [[t("director"), byJob(["Director"])], [t("writer"), byJob(["Screenplay", "Writer"])]];
   return parts
     .filter(([, names]) => names)
-    .map(([label, names]) => `<span class="tmdb-crew-label">${label}</span> ${esc(names)}`)
+    .map(([label, names]) => `<span class="media-label">${label}</span> ${esc(names)}`)
     .join(" · ");
 };
 
@@ -161,36 +156,37 @@ export const itemPanel = (item: any, details: any, mediaType: string, collection
   const title = item.title || item.name || details?.title || details?.name || "";
   const original = item.original_title || item.original_name || details?.original_title || details?.original_name || "";
   const cast: any[] = details?.[creditsKey(mediaType)]?.cast || [];
-  const plot = localized(details, "overview", locale);
   const tagline = opts.details ? localized(details, "tagline", locale) : "";
   const crewHtml = opts.crew ? crew(details, mediaType) : "";
-  const href = item.id ? `https://www.themoviedb.org/${mediaType}/${item.id}` : "";
   const people = `${cast.length} ${cast.length === 1 ? "person" : "people"}`;
-  return (
-    `<div class="imdb-hero">${posterHtml(imgUrl(item.poster_path || details?.poster_path, POSTER_SIZE))}<div class="imdb-hero-text">` +
-    `<div class="imdb-meta">${metaLine(item, details, mediaType, locale)}</div>` +
-    (href ? titleLink(href, title) : `<h3 class="imdb-title">${esc(title)}</h3>`) +
-    (opts.details && original && original !== title ? `<div class="tmdb-original-title">${esc(original)}</div>` : "") +
-    (tagline ? `<p class="tmdb-tagline">${esc(tagline)}</p>` : "") +
-    (crewHtml ? `<div class="tmdb-crew">${crewHtml}</div>` : "") +
-    (opts.collection ? collectionLink(details, collection, item.id) : "") +
-    `</div></div>` +
-    (plot ? `<p class="imdb-plot">${esc(plot)}</p>` : "") +
-    (cast.length ? accordion(castHeading(mediaType), people, castBlock(cast), true) : "") +
-    (mediaType === "tv" ? seasons(details, item.id) : "")
-  );
+  return card({
+    poster: imgUrl(item.poster_path || details?.poster_path, POSTER_SIZE),
+    meta: [metaLine(item, details, mediaType, locale)],
+    title,
+    href: item.id ? `https://www.themoviedb.org/${mediaType}/${item.id}` : undefined,
+    lines: [
+      opts.details && original && original !== title ? `<div class="media-sub">${esc(original)}</div>` : "",
+      tagline ? `<p class="tmdb-tagline">${esc(tagline)}</p>` : "",
+      crewHtml ? `<div class="media-line">${crewHtml}</div>` : "",
+      opts.collection ? collectionLink(details, collection, item.id) : "",
+    ],
+    plot: esc(localized(details, "overview", locale)),
+    body:
+      (cast.length ? accordion(castHeading(mediaType), people, castBlock(cast), true) : "") +
+      (mediaType === "tv" ? seasons(details, item.id) : ""),
+  });
 };
 
 /** "X cast": a compact card for the first movie or show, with its cast. */
-export const castPanel = (item: any, mediaType: string, cast: any[]) => {
-  const meta = [typeName(mediaType), year(item)].filter(Boolean).join(" · ");
-  const title = titleLink(`https://www.themoviedb.org/${mediaType}/${item.id}`, item.title || item.name || "");
-  return (
-    `<div class="imdb-hero imdb-hero--compact">${posterHtml(imgUrl(item.poster_path, POSTER_SIZE))}<div class="imdb-hero-text">` +
-    `<div class="imdb-meta">${esc(meta)}</div>${title}</div></div>` +
-    (cast.length ? `<h4 class="imdb-cast-heading">${castHeading(mediaType)}</h4>${castBlock(cast)}` : "")
-  );
-};
+export const castPanel = (item: any, mediaType: string, cast: any[]) =>
+  card({
+    compact: true,
+    poster: imgUrl(item.poster_path, POSTER_SIZE),
+    meta: [typeName(mediaType), esc(year(item))],
+    title: item.title || item.name || "",
+    href: `https://www.themoviedb.org/${mediaType}/${item.id}`,
+    body: cast.length ? `<h4 class="imdb-section-heading">${castHeading(mediaType)}</h4>${castBlock(cast)}` : "",
+  });
 
 /** A person's credits in their department (cast for actors), newest first: movies, then shows, at most 30. */
 export const filmography = (info: any, person: any) => {
@@ -211,19 +207,19 @@ export const filmography = (info: any, person: any) => {
 export const personPanel = (info: any, person: any, name: string, { locale, dateLocale }: View) => {
   const { dept, items } = filmography(info, person);
   if (!items.length) return null;
-  const titleHtml = titleLink(`https://www.themoviedb.org/person/${person.id}`, name, "imdb-filmography-title");
+  const href = `https://www.themoviedb.org/person/${person.id}`;
   const strip = `<h4 class="imdb-section-heading">Filmography</h4><div class="imdb-filmography-scroll"><div class="imdb-filmography-strip">${movieCards(items)}</div></div>`;
-  if (!state.opts.personBio) return `${titleHtml}${strip}`;
+  if (!state.opts.personBio) return `${titleLink(href, name)}${strip}`;
   const bio = localized(info, "biography", locale);
-  const life = [
-    info?.birthday && `<span class="tmdb-crew-label">${t("born")}</span> ${esc([formatDate(info.birthday, dateLocale), info.place_of_birth].filter(Boolean).join(", "))}`,
-    info?.deathday && `<span class="tmdb-crew-label">${t("died")}</span> ${esc(formatDate(info.deathday, dateLocale))}`,
-  ].filter(Boolean);
-  const lifeHtml = life.length ? `<div class="tmdb-crew">${life.join(" · ")}</div>` : "";
-  return (
-    `<div class="imdb-hero">${posterHtml(imgUrl(info?.profile_path || person.profile_path, PROFILE_SIZE))}<div class="imdb-hero-text">` +
-    `<div class="imdb-meta">${esc(dept)}</div>${titleHtml}${lifeHtml}</div></div>` +
-    (bio ? `<p class="imdb-plot tmdb-bio">${esc(bio)}</p>` : "") +
-    strip
-  );
+  const born = info?.birthday ? esc([formatDate(info.birthday, dateLocale), info.place_of_birth].filter(Boolean).join(", ")) : "";
+  const died = info?.deathday ? esc(formatDate(info.deathday, dateLocale)) : "";
+  const life = [labelled(t("born"), born), labelled(t("died"), died)].filter(Boolean).join(" · ");
+  return card({
+    poster: imgUrl(info?.profile_path || person.profile_path, PROFILE_SIZE),
+    meta: [esc(dept)],
+    title: name,
+    href,
+    lines: [life ? `<div class="media-line">${life}</div>` : ""],
+    body: (bio ? `<p class="media-plot tmdb-bio">${esc(bio)}</p>` : "") + strip,
+  });
 };

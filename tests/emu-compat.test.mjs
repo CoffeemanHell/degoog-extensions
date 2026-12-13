@@ -66,7 +66,12 @@ const STEAM_TAGS = [
   { tagid: 1625, name: "Platformer" },
   { tagid: 29482, name: "Souls-like" },
 ];
-const GOG_PRODUCTS = [{ title: "Hollow Knight", slug: "hollow_knight" }];
+const GOG_PRODUCTS = [
+  { title: "Hollow Knight", slug: "hollow_knight", productType: "game" },
+  { title: "Hollow Knight & Soundtracks", slug: "hollow_knight_soundtracks", productType: "pack" },
+  { title: "The Witcher 3: Wild Hunt — Songs of the Past", slug: "the_witcher_3_wild_hunt_songs_of_the_past", productType: "pack" },
+  { title: "The Witcher 3: Wild Hunt — Remastered", slug: "the_witcher_3_wild_hunt_game_of_the_year_edition", productType: "pack" },
+];
 const STEAM_HOSTS = new Set(["store.steampowered.com", "api.steampowered.com"]);
 
 /** Steam, ProtonDB and GOG answers built from STEAM_APPS (null for other hosts). */
@@ -106,7 +111,10 @@ function pcResponse(url, apps) {
     const tier = apps[/(\d+)\.json$/.exec(pathname)?.[1]]?.proton;
     return tier ? json({ tier, total: 10 }) : new Response("", { status: 404 });
   }
-  if (hostname === "catalog.gog.com") return json({ products: GOG_PRODUCTS });
+  if (hostname === "catalog.gog.com") {
+    const types = (searchParams.get("productType") ?? "").replace(/^in:/, "").split(",");
+    return json({ products: GOG_PRODUCTS.filter((p) => types.includes(p.productType)) });
+  }
   return null;
 }
 
@@ -504,6 +512,11 @@ test("protonTier and gogUrl", async () => {
   assert.equal(await _internals.protonTier(367520, fetcher), null);
   assert.equal(await _internals.gogUrl("Hollow Knight", fetcher), "https://www.gog.com/en/game/hollow_knight");
   assert.equal(await _internals.gogUrl("Hollow Knight Fan Remake", fetcher), null);
+  assert.equal(
+    await _internals.gogUrl("The Witcher 3: Wild Hunt", fetcher),
+    "https://www.gog.com/en/game/the_witcher_3_wild_hunt_game_of_the_year_edition",
+    "GOG sells some games only as a pack (an edition)",
+  );
 });
 
 /* ------------------------------ PC on !game ------------------------------ */
