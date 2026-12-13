@@ -1,6 +1,11 @@
 // TMDB card based on the official degoog TMDB extension by fccview:
 // https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot
-import { setupBooks, isBookQuery, parseIsbn, bookSlotHtml, bookForTmdb } from "./books.js";
+import { books, isBookQuery, parseIsbn, parseKeywordTitle } from "./sources/books/index.ts";
+
+const _query = (raw) => {
+  const isbn = parseIsbn(raw);
+  return { raw, isbn, bookTitle: isbn ? null : parseKeywordTitle(raw) };
+};
 
 let apiKey = "";
 const opts = { browserLanguage: true, details: true, crew: true, collection: true, personBio: true, exactTitle: true };
@@ -238,8 +243,6 @@ const _tabLabel = (item, mediaType) => {
   const type = mediaType === "tv" ? "TV" : "Movie";
   return year ? `${title} (${type}, ${year})` : `${title} (${type})`;
 };
-
-const _bookLabel = (doc) => (doc.first_publish_year ? `${doc.title} (Book, ${doc.first_publish_year})` : `${doc.title} (Book)`);
 
 const _buildSeasonAccordion = (season, tmdbId) => {
   const name = _esc(season.name || `Season ${season.season_number}`);
@@ -592,10 +595,10 @@ const _media = async (query, context, t, exact = false) => {
   // in the background and fills the cache, so the next search has the tab.
   let timer;
   const book = await Promise.race([
-    bookForTmdb(result.top.mediaType, result.top.id, context),
+    books.extend({ label: "", html: "", score: 1, ref: { type: result.top.mediaType, id: String(result.top.id) } }, context),
     new Promise((resolve) => { timer = setTimeout(resolve, BOOK_WAIT_MS, null); }),
   ]).finally(() => clearTimeout(timer));
-  const tabs = book ? [result.tabs[0], { label: _bookLabel(book.doc), panel: book.html }, ...result.tabs.slice(1)] : result.tabs;
+  const tabs = book ? [result.tabs[0], { label: book.label, panel: book.html }, ...result.tabs.slice(1)] : result.tabs;
   return { title: "", html: _render({ content: _wrapTabs(tabs) }) };
 };
 
@@ -677,7 +680,7 @@ export const slot = {
     template = ctx.template;
     if (ctx.signProxyUrl) _signProxy = ctx.signProxyUrl;
     if (typeof ctx.useCache === "function") _cache = ctx.useCache("ext:media", CACHE_TTL_MS);
-    setupBooks(ctx);
+    books.init(ctx);
   },
 
   configure(settings) {
@@ -702,11 +705,11 @@ export const slot = {
       // "the jungle book" also reads as a book query for "the jungle": a matching film wins.
       const film = apiKey && !parseIsbn(query) ? await _media(query, context, this.t, true) : null;
       // Books need no TMDB key; Open Library answers are cached inside books.js.
-      return film?.html ? film : { title: "", html: await bookSlotHtml(query, context) };
+      return film?.html ? film : { title: "", html: (await books.tabs(_query(query), context))[0]?.html ?? "" };
     }
     return apiKey ? _media(query, context, this.t) : { title: "", html: "" };
   },
 };
 
 // The !book command.
-export { default } from "./books.js";
+export { default } from "./sources/books/index.ts";

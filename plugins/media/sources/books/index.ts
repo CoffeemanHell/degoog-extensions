@@ -1,0 +1,104 @@
+import { esc } from "../../core/html.ts";
+import { similarity } from "../../core/match.ts";
+import type { Ctx, InitCtx, Query, Source, Tab } from "../../core/types.ts";
+import { debug, setupEnv } from "./env.ts";
+import {
+  BOOK_WEIGHTS, COVER, confidentMatch, fetchDescription, fetchInventaireCover, parseIsbn, parseKeywordTitle, search, type Doc,
+} from "./openlibrary.ts";
+import { bookLabel, renderCard, renderMore, t } from "./render.ts";
+import { sourceBook, wikiLanguage, wikipediaSummary, workFacts, workSummary, type Work } from "./wikidata.ts";
+
+export { confidentMatch, parseIsbn, parseKeywordTitle } from "./openlibrary.ts";
+export { earliestYear, spell, wikiLanguage } from "./wikidata.ts";
+
+export const isBookQuery = (query: string) => parseIsbn(query) !== null || parseKeywordTitle(query) !== null;
+
+const MAX_RESULTS = 6;
+
+type Found = { doc: Doc; html: string };
+
+/** Summary, Open Library text and edition cover, fetched together; a known work (qid) skips the title search. */
+function extras(doc: Doc, ctx: Ctx, { isbn = null, typed = null, qid = null }: { isbn?: string | null; typed?: string | null; qid?: string | null }) {
+  const lang = wikiLanguage(ctx?.locale);
+  // Inventaire first for an ISBN (edition cover), else only when Open Library has none.
+  const coverIsbn = isbn ?? (doc.cover_i ? null : doc.isbn?.[0]);
+  const summary = qid ? workSummary(qid, doc, lang, ctx?.fetch) : wikipediaSummary(doc, lang, ctx?.fetch, typed);
+  return Promise.all([summary, fetchDescription(doc.key, ctx?.fetch), fetchInventaireCover(coverIsbn, ctx?.fetch)]);
+}
+
+async function render(doc: Doc, work: Work, olDescription: string, editionCover: string, ctx: Ctx, isbn: string | null, more = "") {
+  const lang = wikiLanguage(ctx?.locale);
+  const facts = await workFacts(work.qid, lang, ctx?.fetch);
+  // Open Library text is English: prefer it for English visitors, Wikipedia for everyone else.
+  const description = lang === "en" ? olDescription || work.text : work.text || olDescription;
+  const coverUrl = editionCover || (doc.cover_i ? COVER(doc.cover_i) : "");
+  return renderCard({ doc, description, coverUrl, isbn, more, facts }, ctx);
+}
+
+/** One card for the best match, a short list for the rest; strict drops an unconvincing keyword guess. */
+async function lookup(query: string, ctx: Ctx, strict: boolean): Promise<Found | null> {
+  try {
+    const isbn = parseIsbn(query);
+    const params: Record<string, string> = isbn ? { isbn, limit: "1" } : { q: query, limit: String(MAX_RESULTS) };
+    const docs = (await search(params, ctx?.fetch)).filter((d) => d?.key && d?.title);
+    if (!docs.length) return null;
+    const [first, ...rest] = docs;
+    const [work, olDescription, editionCover] = await extras(first, ctx, { isbn, typed: isbn ? null : query });
+    if (strict && !isbn && !confidentMatch(query, first, work)) return null;
+    return { doc: first, html: await render(first, work, olDescription, editionCover, ctx, isbn, renderMore(rest)) };
+  } catch (error) {
+    debug(error);
+    return null;
+  }
+}
+
+/** Book card for the novel a TMDB title is based on, or null. */
+async function novelOf(mediaType: string, tmdbId: string, ctx: Ctx): Promise<Found | null> {
+  try {
+    const source = await sourceBook(mediaType, tmdbId, ctx?.fetch);
+    if (!source) return null;
+    const [work, olDescription, editionCover] = await extras(source.doc, ctx, { qid: source.qid });
+    const html = await render(source.doc, work.qid ? work : { ...work, qid: source.qid }, olDescription, editionCover, ctx, null);
+    return { doc: source.doc, html };
+  } catch (error) {
+    debug(error);
+    return null;
+  }
+}
+
+const toTab = ({ doc, html }: Found, score: number): Tab => ({ label: bookLabel(doc), html, score, ref: { type: "book", id: doc.key } });
+
+export const books: Source = {
+  id: "books",
+  init: (ctx: InitCtx) => setupEnv(ctx),
+  wants: (q: Query) => q.isbn !== null || q.bookTitle !== null,
+  async tabs(q: Query, ctx: Ctx) {
+    const found = await lookup(q.isbn ?? q.bookTitle ?? q.raw, ctx, q.isbn === null);
+    if (!found) return [];
+    return [toTab(found, q.isbn ? 1 : similarity(q.bookTitle ?? "", found.doc.title, BOOK_WEIGHTS))];
+  },
+  async extend(top: Tab, ctx: Ctx) {
+    if (top.ref?.type !== "movie" && top.ref?.type !== "tv") return null;
+    const found = await novelOf(top.ref.type, top.ref.id, ctx);
+    return found ? toTab(found, top.score) : null;
+  },
+};
+
+export default {
+  name: "Open Library",
+  description: "Search books on Open Library by title, author or ISBN.",
+  trigger: "book",
+  aliases: ["kitap", "ol"],
+  supportsNojs: true,
+  respectRateLimiting: true,
+  init: setupEnv,
+  async execute(args: unknown, ctx: Ctx) {
+    const query = String(args ?? "").trim();
+    if (!query) return { title: "Open Library", html: `<p>${t("usage")} <code>!book 1984</code></p>` };
+    const found = await lookup(query, ctx, false);
+    return {
+      title: "Open Library",
+      html: found?.html || `<p>${t("noResults")} <strong>${esc(query)}</strong></p>`,
+    };
+  },
+};
