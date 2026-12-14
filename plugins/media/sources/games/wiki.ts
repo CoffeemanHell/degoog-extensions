@@ -1,6 +1,7 @@
 import { cached } from "./util/cache.ts";
 import { safeUrl } from "./util/url.ts";
 import { getJson, httpGet, wikipediaPageSummary } from "../../core/http.ts";
+import { entities as wikidataEntities, isQid, searchItems } from "../../core/wikidata.ts";
 import { TTL, debug } from "./state.ts";
 import type { Console, Fetch, Wiki } from "./types.ts";
 
@@ -57,7 +58,7 @@ const getWikipediaSummary = async (title: string, fetcher: Fetch | null, languag
     extract: String(data.extract),
     url: safeUrl(data.content_urls?.desktop?.page, `${language}.wikipedia.org`) || `${base}/wiki/${wikiSlug(title)}`,
     // The game's Wikidata item: its series, description and credits come from there.
-    ...(/^Q\d+$/.test(qid) ? { qid } : {}),
+    ...(isQid(qid) ? { qid } : {}),
   };
 };
 
@@ -76,7 +77,6 @@ const wikiTranslationTitle = async (title: string, language: string, fetcher: Fe
   return translated ? String(translated) : null;
 };
 
-const WIKIDATA_URL = "https://www.wikidata.org";
 
 /** Wikidata items of the platforms (P400) behind each wiki hint; PC is any of several. */
 const WIKIDATA_PLATFORMS: Readonly<Record<string, string>> = Object.freeze({ PS1: "Q10677", PS2: "Q10680", PS3: "Q10683", PS4: "Q5014725",
@@ -90,32 +90,16 @@ const WIKIDATA_PLATFORMS: Readonly<Record<string, string>> = Object.freeze({ PS1
  * platform (P400) and match the title, then their `<language>wiki` page (English as fallback).
  * Returns null when Wikidata has no such game with a page, so the text search below still runs.
  */
-type Entities = Record<string, { sitelinks?: Record<string, { title?: string }> }>;
 
 const wikidataGameSummary = async (title: string, hint: string, fetcher: Fetch | null, language: string) => {
   const platform = WIKIDATA_PLATFORMS[hint];
   if (!platform) return null;
   const platformStatement = platform.split("|").map((item) => "P400=" + item).join("|");
   try {
-    const search = new URLSearchParams({
-      action: "query",
-      list: "search",
-      srsearch: `haswbstatement:P31=Q7889 haswbstatement:${platformStatement} ${title}`,
-      srlimit: "3",
-      format: "json",
-    });
-    const hits: { title?: string }[] = (await getJson(`${WIKIDATA_URL}/w/api.php?${search}`, { fetcher }))?.query?.search ?? [];
-    const ids = hits.flatMap((hit) => (/^Q\d+$/.test(hit?.title ?? "") ? [hit.title!] : []));
+    const ids = await searchItems(`haswbstatement:P31=Q7889 haswbstatement:${platformStatement} ${title}`, 3, { fetcher });
     if (!ids.length) return null;
     const sites = [...new Set([`${language}wiki`, "enwiki"])];
-    const links = new URLSearchParams({
-      action: "wbgetentities",
-      ids: ids.join("|"),
-      props: "sitelinks",
-      sitefilter: sites.join("|"),
-      format: "json",
-    });
-    const entities: Entities = (await getJson(`${WIKIDATA_URL}/w/api.php?${links}`, { fetcher }))?.entities ?? {};
+    const entities = await wikidataEntities(ids, { props: "sitelinks", sitefilter: sites.join("|") }, { fetcher });
     // The best-ranked game that has a page in some wanted language decides; no mixing of games.
     const id = ids.find((qid) => sites.some((site) => entities[qid]?.sitelinks?.[site]?.title));
     if (!id) return null;
