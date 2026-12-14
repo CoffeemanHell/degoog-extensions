@@ -666,15 +666,15 @@ test("platforms are alphabetical and Proton links to ProtonDB", async () => {
   assert.doesNotMatch(remake, /gog\.com/, "not sold on GOG");
 });
 
-test("a Steam card names the game's engines from PCGamingWiki, linked to its page", async () => {
+test("a Steam card names the game's engines from PCGamingWiki, each linked to its engine page", async () => {
   await setup({ settings: ALL_PC, steamApps: { 1145360: pcApp("Hades", 270000, 2020, { engines: ["MonoGame", "The Forge"] }), 1145361: pcApp("Hades Demo", 9000, 2020), 1145362: pcApp("Hades Novel", 8000, 2021, { engines: ["Ren&#39;Py"] }), 1145363: pcApp("Hades Remaster", 7000, 2022, { engines: [["Unity 5", "Former"], ["Unity 2019", "Former"], "Unity 2020"] }) } });
   const html = await pcHtml("hades");
   const hades = panelOf(html, "Hades");
-  assert.match(hades, /labels\.engine \}\}.*?<a [^>]*href="https:\/\/www\.pcgamingwiki\.com\/api\/appid\.php\?appid=1145360"[^>]*>MonoGame, The Forge<\/a>/s);
+  assert.match(hades, /labels\.engine \}\}.*?<a [^>]*href="https:\/\/www\.pcgamingwiki\.com\/wiki\/Engine:MonoGame"[^>]*>MonoGame<\/a>, <a [^>]*>The Forge<\/a>/s);
   assert.doesNotMatch(hades, /Wwise/, "only the Engines row");
   assert.doesNotMatch(panelOf(html, "Hades Demo"), /labels\.engine/, "no page, no line");
   assert.match(panelOf(html, "Hades Novel"), />Ren&#39;Py<\/a>/, "the page's own escape is not escaped twice");
-  assert.match(panelOf(html, "Hades Remaster"), />Unity 2020<\/a>/, "a former engine is not named");
+  assert.match(panelOf(html, "Hades Remaster"), /href="https:\/\/www\.pcgamingwiki\.com\/wiki\/Engine:Unity"[^>]*>Unity 2020<\/a>/, "a former engine is not named");
 });
 
 test("ProtonDB 404 shows Linux ✗", async () => {
