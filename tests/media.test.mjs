@@ -352,12 +352,15 @@ test("a film's meta line uses its Wikidata description in the page's language", 
   slot.configure({});
 });
 
-test("a slow Wikidata description does not cost the film its card", { timeout: 15000 }, async () => {
+test("a slow Wikidata description does not cost the film its card", { timeout: 25000 }, async () => {
+  let wikidataDown = true;
   const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
   const item = { id: 27205, media_type: "movie", title: "Inception", release_date: "2010-07-15", popularity: 90, vote_count: 9000 };
   const fetch = async (url) => {
     const u = new URL(url);
-    if (u.hostname === "www.wikidata.org") return new Promise(() => {});
+    if (u.hostname === "www.wikidata.org") {
+      return wikidataDown ? new Promise(() => {}) : json({ entities: { Q25188: { descriptions: { en: { value: "2010 film directed by Christopher Nolan" } } } } });
+    }
     if (u.pathname.endsWith("/search/multi")) return json({ results: [item] });
     // Details take most of the time, so a full wait for Wikidata would pass the 9 s budget.
     await new Promise((resolve) => setTimeout(resolve, 4500));
@@ -369,6 +372,8 @@ test("a slow Wikidata description does not cost the film its card", { timeout: 1
     const { html } = await slot.execute("inception", { fetch, locale: "en-US" });
     assert.match(html, /Inception/);
     assert.match(html, /media-meta">2010 · /, "year and genres stand in for the description");
+    wikidataDown = false;
+    assert.match((await slot.execute("inception", { fetch, locale: "en-US" })).html, /directed by Christopher Nolan/, "the card without it was not kept");
   } finally {
     slot.configure({});
   }

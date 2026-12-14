@@ -38,7 +38,7 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
       .filter((candidate) => !/^lists? of /i.test(candidate));
     const needle = title.toLowerCase();
     const exact = titles.filter(
-      (candidate) => withoutQualifier(candidate.toLowerCase()) === needle,
+      (candidate) => candidate.toLowerCase() === needle || withoutQualifier(candidate.toLowerCase()) === needle,
     );
     return exact.length || onlyExact ? exact : titles.slice(0, 3);
   } catch (error) {
@@ -103,7 +103,8 @@ const wikidataGameSummary = async (title: string, hint: string, fetcher: Fetch |
     const sites = [...new Set([`${language}wiki`, "enwiki"])];
     const entities = await wikidataEntities(ids, { props: "sitelinks", sitefilter: sites.join("|") }, { fetcher });
     // The best-ranked game that has a page in some wanted language decides; no mixing of games.
-    const named = (page: string | undefined) => !!page && (!onlyExact || withoutQualifier(page.toLowerCase()) === title.toLowerCase());
+    const named = (page: string | undefined) =>
+      !!page && (!onlyExact || [page.toLowerCase(), withoutQualifier(page.toLowerCase())].includes(title.toLowerCase()));
     const id = ids.find((qid) => sites.some((site) => named(entities[qid]?.sitelinks?.[site]?.title)));
     if (!id) return null;
     const page = (site: string) => entities[id]?.sitelinks?.[site]?.title;

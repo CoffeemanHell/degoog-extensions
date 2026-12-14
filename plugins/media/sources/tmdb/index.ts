@@ -26,8 +26,16 @@ type Found = { tabs: Tab[]; complete: boolean };
 const NOTHING: Found = { tabs: [], complete: true };
 
 // A failed details request drops only its own tab; the answer is then marked incomplete and not cached.
+// A description that did not come in time keeps its tab but is not cached either, so the next search can get it.
 const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch): Promise<Found> => {
   const translations = view.locale.lang ? ",translations" : "";
+  let late = false;
+  const describe = async (qid: unknown) => {
+    // Past the deadline no request starts: it would only hold a Wikimedia slot.
+    const text = Date.now() < until ? await optional(wikidataDescription(qid, view.locale.lang ?? "en", { fetcher: fetch }), until) : null;
+    late ||= text === null;
+    return text ?? "";
+  };
   const tabs = await Promise.all(
     items.map(async (item, rank): Promise<Tab | null> => {
       const mediaType = item.media_type || "movie";
@@ -38,16 +46,14 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
       // The Wikidata description ("2010 film directed by …") stands in for year and genres; only in the page's language.
       const [collection, description] = await Promise.all([
         collectionId ? apiOrNull(`collection/${collectionId}`, fetch) : null,
-        state.opts.details
-          ? optional(wikidataDescription(details?.external_ids?.wikidata_id, view.locale.lang ?? "en", { fetcher: fetch }), until).then((text) => text ?? "")
-          : "",
+        state.opts.details ? describe(details?.external_ids?.wikidata_id) : "",
       ]);
       // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
       return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view, description), 1 - rank / 100, { type: mediaType, id: String(item.id) });
     }),
   );
   const found = tabs.filter((t): t is Tab => t !== null);
-  return { tabs: found, complete: found.length === tabs.length };
+  return { tabs: found, complete: found.length === tabs.length && !late };
 };
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
