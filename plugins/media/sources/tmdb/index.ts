@@ -56,6 +56,20 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
   return { tabs: found, complete: found.length === tabs.length && !late };
 };
 
+/**
+ * "redline 2009": TMDB finds nothing for the title with its year, so the title alone is searched and only
+ * that year's films and series are kept. Tried only when the whole term matched nothing ("Blade Runner 2049").
+ */
+const datedMatches = async (term: string, intent: boolean, exact: boolean, fetch?: Fetch) => {
+  const dated = /\s\(?((?:18|19|20)\d{2})\)?$/.exec(term);
+  const title = dated ? term.slice(0, dated.index).trim() : "";
+  if (!dated || !title) return [];
+  const year = dated[1];
+  const results: any[] = (await api(`search/multi?query=${encodeURIComponent(title)}`, fetch))?.results || [];
+  const ofYear = results.filter((r) => String(r.release_date || r.first_air_date || "").startsWith(year));
+  return mediaMatches(ofYear, title, intent, exact, fetch);
+};
+
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
 const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean): Promise<Found> => {
   const started = Date.now();
@@ -77,7 +91,9 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
     const html = personPanel(info, person, person.name || searchTerm, view);
     if (html) return { tabs: [tab(person.name || searchTerm, html)], complete: true };
   }
-  const items = await mediaMatches(results, searchTerm, hasMediaIntent(raw, patterns), exact, ctx?.fetch);
+  const intent = hasMediaIntent(raw, patterns);
+  const matched = await mediaMatches(results, searchTerm, intent, exact, ctx?.fetch);
+  const items = matched.length ? matched : await datedMatches(searchTerm, intent, exact, ctx?.fetch);
   return items.length ? titleTabs(items, view, started + DESCRIPTION_UNTIL_MS, ctx?.fetch) : NOTHING;
 };
 
