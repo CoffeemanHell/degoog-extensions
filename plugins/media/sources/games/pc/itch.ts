@@ -9,7 +9,7 @@ import { pcMatchKey } from "./steam.ts";
 
 const STORE_NAME = "itch-games";
 /** The best-rated list: the only browse list that shows how many ratings a game has (best-selling shows none). */
-const LISTS = ["top-rated"];
+const LIST = "top-rated";
 // itch.io stops at page 200 (36 games each).
 const MAX_PAGES = 200;
 const PAGE_DELAY_MS = 250;
@@ -54,6 +54,8 @@ const decode = (value: string) =>
 
 const first = (cell: string, pattern: RegExp) => decode(pattern.exec(cell)?.[1] ?? "");
 
+const platformMark = (name: (typeof PLATFORMS)[number]) => (name === "Web" ? 'class="web_flag"' : `title="Download for ${name}"`);
+
 const toRow = (cell: string): Row | null => {
   const url = safeUrl(first(cell, /class="title game_link"[^>]*href="([^"]+)"/), "itch.io").replace(/\/$/, "");
   const title = first(cell, /class="title game_link"[^>]*>([^<]*)</);
@@ -61,10 +63,7 @@ const toRow = (cell: string): Row | null => {
   if (!url || !title || ratings < KEEP_MIN_RATINGS) return null;
   const page = ITCH_PAGE.exec(url);
   const cover = first(cell, /data-lazy_src="([^"]+)"/);
-  const platforms = PLATFORMS.reduce(
-    (bits, name, i) => (cell.includes(name === "Web" ? 'class="web_flag"' : `title="Download for ${name}"`) ? bits | (1 << i) : bits),
-    0,
-  );
+  const platforms = PLATFORMS.reduce((bits, name, i) => (cell.includes(platformMark(name)) ? bits | (1 << i) : bits), 0);
   return [
     title,
     page ? `${page[1]}/${page[2]}` : url,
@@ -141,21 +140,23 @@ const readList = async (list: string, fetcher: Fetch | null): Promise<Row[]> => 
   return rows;
 };
 
-/** Both lists, one row per game (the page is the key). */
-const download = async (fetcher: Fetch | null): Promise<Row[]> => {
-  const byPage = new Map<string, Row>();
-  for (const list of LISTS) for (const row of await readList(list, fetcher)) byPage.set(row[1], row);
-  return [...byPage.values()];
-};
+/** One row per game: a game that moved up a page while the list was read is kept once. */
+const download = async (fetcher: Fetch | null): Promise<Row[]> => [
+  ...new Map((await readList(LIST, fetcher)).map((row) => [row[1], row])).values(),
+];
 
 let index: Index | null = null;
 let savedAt = 0;
 let retryAt = 0;
 let fromDisk: Promise<void> | null = null;
 let downloading: Promise<void> | null = null;
+let epoch = 0;
 
 const refresh = async (fetcher: Fetch | null) => {
+  const started = epoch;
   const rows = await download(fetcher);
+  // resetItch() ran meanwhile: this list belongs to before it.
+  if (started !== epoch) return;
   if (!rows.length) {
     retryAt = Date.now() + ERROR_TTL_MS;
     return;
@@ -231,6 +232,7 @@ export const itchDownloaded = () => downloading ?? Promise.resolve();
 
 /** Forgets the list, so tests start from nothing. */
 export const resetItch = () => {
+  epoch++;
   index = null;
   savedAt = 0;
   retryAt = 0;

@@ -216,3 +216,21 @@ test("an old list on disk is downloaded again, and kept when the download fails"
   db.reset();
   assert.deepEqual(await db.load(async () => new Response("down", { status: 503 })), ["new"], "download failed: the old list beats nothing");
 });
+
+test("a list still downloading when the caches are cleared does not come back", async () => {
+  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
+  const { readStored } = await import("../plugins/media/core/disk-store.ts");
+  await clearCaches();
+  const db = createRemoteDb({ name: "race-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
+  let answer;
+  const slow = () => new Promise((resolve) => (answer = resolve));
+  const loading = db.load(slow);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const clearing = clearCaches();
+  answer(new Response("old"));
+  await loading;
+  await clearing;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(await readStored("race-test"), null, "nothing written after the clear");
+  assert.deepEqual(await db.load(async () => new Response("new")), ["new"], "the old list is not in memory either");
+});

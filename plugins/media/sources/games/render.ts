@@ -474,6 +474,12 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
   // Steam and GOG both missed: a game sold only on itch.io.
   const itch = steamMissed && !gog ? await optional(findItch(title, fetcher), until) : null;
   if (steamMissed && !gog && !itch) return [];
+  // Steam's games, else the one GOG or itch.io game.
+  const pcPanels = async (): Promise<GameTab[]> => {
+    if (gog) return [await renderGog(gog, fetcher, context, until)];
+    if (itch) return [await renderItch(itch, fetcher, context, until)];
+    return pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until);
+  };
   const [psTabs, pcAll] = await Promise.all([
     Promise.all(
       consoleRows.map(async (search): Promise<GameTab[]> => {
@@ -483,7 +489,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
-    gog ? [await renderGog(gog, fetcher, context, until)] : itch ? [await renderItch(itch, fetcher, context, until)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
+    pcPanels(),
   ]);
   // A hinted search has no PC tabs; it may fill the media slot's six.
   const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;

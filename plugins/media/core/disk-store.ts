@@ -32,8 +32,16 @@ export const readStored = async (name: string): Promise<Stored | null> => {
   }
 };
 
+const writing = new Set<Promise<void>>();
+
 /** Writes the list; a half-written file never replaces a whole one. A failure only costs a download next start. */
-export const writeStored = async (name: string, text: string): Promise<void> => {
+export const writeStored = (name: string, text: string): Promise<void> => {
+  const write = save(name, text).finally(() => writing.delete(write));
+  writing.add(write);
+  return write;
+};
+
+const save = async (name: string, text: string): Promise<void> => {
   const path = storedPath(name);
   const partial = `${path}.${process.pid}.partial`;
   try {
@@ -46,5 +54,8 @@ export const writeStored = async (name: string, text: string): Promise<void> => 
   }
 };
 
-/** Every stored list, so tests start from nothing. */
-export const clearStored = () => rm(folder(), { recursive: true, force: true });
+/** Every stored list, so tests start from nothing; a write still running finishes first. */
+export const clearStored = async () => {
+  await Promise.all(writing);
+  await rm(folder(), { recursive: true, force: true });
+};
