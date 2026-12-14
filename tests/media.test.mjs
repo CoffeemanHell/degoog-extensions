@@ -311,7 +311,8 @@ test("a title with its year finds the film of that year", async () => {
   slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
   const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
   // The 2009 anime: its TMDB date is the 2010 release, and a plain "redline" search does not list it on page one.
-  const anime = { id: 71883, title: "Redline", release_date: "2010-10-09", popularity: 8, vote_count: 600, poster_path: "/redline.jpg" };
+  // Little known: below the popularity a bare "redline" needs; the year shows what the query is about.
+  const anime = { id: 71883, title: "Redline", release_date: "2010-10-09", popularity: 2, vote_count: 30, poster_path: "/redline.jpg" };
   const live = { id: 16392, media_type: "movie", title: "Redline", release_date: "2007-04-13", popularity: 9, vote_count: 400 };
   const fetch = async (url) => {
     const u = new URL(url);
