@@ -1,9 +1,9 @@
 // Run: bun run test:live  (hits the real Steam, ProtonDB, GOG, GameTDB, RPCS3 and Wikipedia APIs)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { slot } from "../plugins/media/index.ts";
+import { slot } from "../plugins/kaos-machine/index.ts";
 
-const template = readFileSync(new URL("../plugins/media/template.html", import.meta.url), "utf8");
+const template = readFileSync(new URL("../plugins/kaos-machine/template.html", import.meta.url), "utf8");
 // like degoog: a miss is null, not undefined
 slot.init({ template, useCache: () => ({ get: async () => null, set: async () => {}, clear: async () => {} }) });
 slot.configure({});

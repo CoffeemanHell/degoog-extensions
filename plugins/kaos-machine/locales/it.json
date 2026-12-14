@@ -1,6 +1,6 @@
 {
-  "media-slot": {
-    "name": "Media",
+  "kaos-machine-slot": {
+    "name": "kaos-Machine",
     "description": "Schede di film, serie, libri e giochi: dettagli TMDB con il romanzo di origine in una scheda, libri per ISBN o \"libro 1984\", giochi PC da Steam e codici PlayStation con la compatibilità degli emulatori.",
     "keywords": "serie, telefilm, attore, attrice, attori, regista, stagione, episodio, puntata, trama, doppiato, sottotitoli, cartone animato, colonna sonora",
     "settings": {

@@ -4,11 +4,11 @@ import test from "node:test";
 import { readFile, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { esc, fill } from "../plugins/media/core/html.ts";
-import { renderTabs } from "../plugins/media/core/tabs.ts";
-import { similarity } from "../plugins/media/core/match.ts";
-import { createCache } from "../plugins/media/core/cache.ts";
-import { getJson } from "../plugins/media/core/http.ts";
+import { esc, fill } from "../plugins/kaos-machine/core/html.ts";
+import { renderTabs } from "../plugins/kaos-machine/core/tabs.ts";
+import { similarity } from "../plugins/kaos-machine/core/match.ts";
+import { createCache } from "../plugins/kaos-machine/core/cache.ts";
+import { getJson } from "../plugins/kaos-machine/core/http.ts";
 
 test("esc escapes markup and template braces", () => {
   assert.equal(esc('<a href="x">{{t}}</a>\''), "&lt;a href=&quot;x&quot;&gt;&#123;&#123;t}}&lt;/a&gt;&#39;");
@@ -89,15 +89,15 @@ test("getJson: 404 is nothing found, other bad statuses and oversized bodies rej
 });
 
 test("books weights split on apostrophes like the old book matcher", async () => {
-  const { BOOK_WEIGHTS } = await import("../plugins/media/sources/books/openlibrary.ts");
+  const { BOOK_WEIGHTS } = await import("../plugins/kaos-machine/sources/books/openlibrary.ts");
   assert.equal(similarity("alice s adventures in wonderland", "Alice's Adventures in Wonderland", BOOK_WEIGHTS), 1);
   assert.ok(similarity("alice s adventures in wonderland", "Alice's Adventures in Wonderland") < 1, "TMDB-style default keeps apostrophes");
 });
 
 test("one browser-language setting drives every source's language and labels", async () => {
-  const { slot } = await import("../plugins/media/index.ts");
-  const { contentLanguage, wikiLanguage } = await import("../plugins/media/core/locale.ts");
-  const { t: bookT } = await import("../plugins/media/sources/books/render.ts");
+  const { slot } = await import("../plugins/kaos-machine/index.ts");
+  const { contentLanguage, wikiLanguage } = await import("../plugins/kaos-machine/core/locale.ts");
+  const { t: bookT } = await import("../plugins/kaos-machine/sources/books/render.ts");
   assert.equal(wikiLanguage("zh-Hant-TW"), "zh", "every source reads a long locale the same way");
   slot.configure({ browserLanguage: "false" });
   assert.equal(contentLanguage("tr-TR"), "en", "books follow the setting like films and games");
@@ -110,7 +110,7 @@ test("one browser-language setting drives every source's language and labels", a
 });
 
 test("one cache for every source: shared in-flight loads, null is a miss, the memory store stays bounded", async () => {
-  const { cachedIn, createStore } = await import("../plugins/media/core/cache.ts");
+  const { cachedIn, createStore } = await import("../plugins/kaos-machine/core/cache.ts");
   const store = createStore(null, "t", 1000);
   const ttl = { hit: 1000, miss: 1000, error: 0 };
   let loads = 0;
@@ -125,7 +125,7 @@ test("one cache for every source: shared in-flight loads, null is a miss, the me
 });
 
 test("a cache reset drops in-flight loads, so the next lookup runs fresh", async () => {
-  const { cachedIn, createStore, forgetInflight } = await import("../plugins/media/core/cache.ts");
+  const { cachedIn, createStore, forgetInflight } = await import("../plugins/kaos-machine/core/cache.ts");
   const store = createStore(null, "r", 1000);
   const ttl = { hit: 1000, miss: 1000, error: 0 };
   void cachedIn(store, "k", () => new Promise(() => {}), ttl);
@@ -177,7 +177,7 @@ test("waiting for a Wikimedia slot counts toward the request's timeout", async (
 });
 
 test("a stored list is zstd on disk and reads back as the same text", async () => {
-  const { readStored, writeStored, storedPath } = await import("../plugins/media/core/disk-store.ts");
+  const { readStored, writeStored, storedPath } = await import("../plugins/kaos-machine/core/disk-store.ts");
   const text = "SLUS-21621:\n  name: Persona 3\n".repeat(500);
   await writeStored("roundtrip", text);
   const bytes = await readFile(storedPath("roundtrip"));
@@ -191,7 +191,7 @@ test("a stored list is zstd on disk and reads back as the same text", async () =
 });
 
 test("a downloaded list is kept on disk: after a restart it loads without the network", async () => {
-  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
+  const { createRemoteDb, clearCaches } = await import("../plugins/kaos-machine/sources/games/util/remote-db.ts");
   await clearCaches();
   const db = createRemoteDb({ name: "disk-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
   let calls = 0;
@@ -204,8 +204,8 @@ test("a downloaded list is kept on disk: after a restart it loads without the ne
 });
 
 test("an old list on disk is downloaded again, and kept when the download fails", async () => {
-  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
-  const { storedPath } = await import("../plugins/media/core/disk-store.ts");
+  const { createRemoteDb, clearCaches } = await import("../plugins/kaos-machine/sources/games/util/remote-db.ts");
+  const { storedPath } = await import("../plugins/kaos-machine/core/disk-store.ts");
   await clearCaches();
   const db = createRemoteDb({ name: "stale-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
   await db.load(async () => new Response("old"));
@@ -219,8 +219,8 @@ test("an old list on disk is downloaded again, and kept when the download fails"
 });
 
 test("a list still downloading when the caches are cleared does not come back", async () => {
-  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
-  const { readStored } = await import("../plugins/media/core/disk-store.ts");
+  const { createRemoteDb, clearCaches } = await import("../plugins/kaos-machine/sources/games/util/remote-db.ts");
+  const { readStored } = await import("../plugins/kaos-machine/core/disk-store.ts");
   await clearCaches();
   const db = createRemoteDb({ name: "race-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
   let answer;

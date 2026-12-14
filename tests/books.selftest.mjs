@@ -1,12 +1,12 @@
 // Run: bun run test:live  (hits the real Open Library, Wikidata and Wikipedia APIs)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { wikiLanguage } from "../plugins/media/sources/books/index.ts";
-import { slot } from "../plugins/media/index.ts";
+import { wikiLanguage } from "../plugins/kaos-machine/sources/books/index.ts";
+import { slot } from "../plugins/kaos-machine/index.ts";
 
 // Locales: same keys in every language; render() resolves tags like degoog and fails on a missing key.
 const locales = Object.fromEntries(
-  ["en", "tr"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/media/locales/${l}.json`, import.meta.url), "utf8"))]),
+  ["en", "tr"].map((l) => [l, JSON.parse(readFileSync(new URL(`../plugins/kaos-machine/locales/${l}.json`, import.meta.url), "utf8"))]),
 );
 const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
 // Key parity across locales is checked offline in books.test.mjs.

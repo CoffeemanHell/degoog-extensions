@@ -12,5 +12,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["plugins/media/**/*.ts"]
+  "include": ["plugins/kaos-machine/**/*.ts"]
 }

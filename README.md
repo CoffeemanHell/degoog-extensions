@@ -4,7 +4,7 @@ A [degoog](https://degoog-org.github.io/docs/index.html) Store repository.
 
 | Extension | What it does |
 | --- | --- |
-| [kaos-Machine](plugins/media/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam (GOG for the rest) and console games (PS1–PS4, GameCube, Wii, Wii U, DS, 3DS, Switch) with emulator compatibility where it is known |
+| [kaos-Machine](plugins/kaos-machine/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam (GOG for the rest) and console games (PS1–PS4, GameCube, Wii, Wii U, DS, 3DS, Switch) with emulator compatibility where it is known |
 
 kaos-Machine replaces the former Open Library, EmuCompat and local TMDb (forked from fccview's official extension) extensions.
 
@@ -24,9 +24,9 @@ No dependencies.
 
 ## Credits
 
-The games source (`plugins/media/sources/games/`) is substantially inspired by [EthanC/degoog-extensions](https://github.com/EthanC/degoog-extensions) (AGPL-3.0).
+The games source (`plugins/kaos-machine/sources/games/`) is substantially inspired by [EthanC/degoog-extensions](https://github.com/EthanC/degoog-extensions) (AGPL-3.0).
 
-The Media plugin's TMDB card (`plugins/media/sources/tmdb/`, `style.css`, `template.html`) is based on the official degoog [TMDB extension](https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot) by [fccview](https://github.com/fccview).
+The Media plugin's TMDB card (`plugins/kaos-machine/sources/tmdb/`, `style.css`, `template.html`) is based on the official degoog [TMDB extension](https://github.com/degoog-org/official-extensions/tree/main/plugins/tmdb-slot) by [fccview](https://github.com/fccview).
 
 ## License
 

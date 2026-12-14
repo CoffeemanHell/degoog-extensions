@@ -39,12 +39,12 @@ const MEDIA_KEYWORDS = keywordPattern(
 // Locales can load later, so a cached build counts the languages it saw.
 const patternsByTranslator = new WeakMap<object, { languages: number; patterns: RegExp[] }>();
 
-/** English keywords plus the media-slot.keywords of every locale degoog loaded; rebuilt only when that set grows. */
+/** English keywords plus the kaos-machine-slot.keywords of every locale degoog loaded; rebuilt only when that set grows. */
 export const keywordPatterns = (t: any): RegExp[] => {
   const banks = Object.values(t?.translations || {});
   const known = t && typeof t === "object" ? patternsByTranslator.get(t) : undefined;
   if (known?.languages === banks.length) return known.patterns;
-  const lists = banks.map((bank: any) => bank?.["media-slot"]?.keywords).filter(Boolean);
+  const lists = banks.map((bank: any) => bank?.["kaos-machine-slot"]?.keywords).filter(Boolean);
   const patterns = [keywordPattern(lists.join(",")), MEDIA_KEYWORDS].filter((p): p is RegExp => p !== null);
   if (t && typeof t === "object") patternsByTranslator.set(t, { languages: banks.length, patterns });
   return patterns;
