@@ -108,11 +108,12 @@ export const gameFacts = async (qid: string, fetcher: Fetch | null, language: st
   return { series, description: item.description, enwiki: item.enwiki, wikiUrl: item.wikiUrl, itchUrl: item.itchUrl, credits };
 };
 
-/** The Wikidata item whose Steam application ID (P1733) is `appid`. */
+/** The Wikidata game item whose Steam application ID (P1733) is `appid`. */
 export const steamGameQid = (appid: number, fetcher: Fetch | null): Promise<string | null> =>
   cached(
     "steam-qid",
     String(appid),
-    async () => (await searchItems(`haswbstatement:P1733=${appid}`, 1, { fetcher }))[0] ?? null,
+    // Not an item of the "video game edition" class (Q60997816): it shares the app ID but has no article.
+    async () => (await searchItems(`haswbstatement:P1733=${appid} -haswbstatement:P31=Q60997816`, 1, { fetcher }))[0] ?? null,
     TTL.wiki,
   );

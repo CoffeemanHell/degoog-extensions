@@ -622,6 +622,14 @@ a.imdb-cast-card:hover .imdb-cast-name {
   margin-top: 0.35rem;
 }
 
+/* The same game on other platforms: plain text, left of the store icons. */
+.media-game-also {
+  margin-right: auto;
+  align-self: center;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
 .media-result a.media-game-store {
   display: inline-flex;
   color: var(--text-secondary);

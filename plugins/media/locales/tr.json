@@ -179,7 +179,8 @@
       },
       "viewSteam": "Steam",
       "viewGog": "GOG (DRM'siz)",
-      "viewItch": "itch.io"
+      "viewItch": "itch.io",
+      "alsoOn": "Ayrıca:"
     }
   }
 }
