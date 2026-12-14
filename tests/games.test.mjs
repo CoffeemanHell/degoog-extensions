@@ -204,13 +204,14 @@ function fakeFetch({
   azahar = AZAHAR_LIST, cemuDown = false, stalled = [], // hosts that never answer
   stalledPaths = [], delays = {}, // URL parts that never answer; ms of delay per host
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
+  wikidataPlatform = "Q10683", // the P400 item Wikidata lists the game on (PS3)
 } = {}) {
   const calls = [];
   const urls = [];
   const wikidata = (url) => {
     const params = url.searchParams;
     if (params.get("list") === "search") {
-      const ok = wikidataSitelinks && /haswbstatement:P31=Q7889 haswbstatement:P400=Q10683 /.test(params.get("srsearch"));
+      const ok = wikidataSitelinks && new RegExp(`haswbstatement:P31=Q7889 haswbstatement:\\S*P400=${wikidataPlatform}[ |]`).test(params.get("srsearch"));
       return json({ query: { search: ok ? [{ title: "Q1653694" }] : [] } });
     }
     const wanted = (params.get("sitefilter") ?? "").split("|");
@@ -1198,6 +1199,14 @@ test("a Steam miss falls back to an exact GOG match", async () => {
   assert.match(html, /images\.gog-statics\.com%2Ffallout2\.jpg/);
   assert.doesNotMatch(html, /store\.steampowered\.com/);
   assertTranslatable(html);
+});
+
+test("a GOG card shows the game's Wikipedia summary, found on the PC platforms", async () => {
+  // Wikidata lists old GOG games on MS-DOS (Q170434), not on "personal computer".
+  await setup({ wikidataSitelinks: { enwiki: "Skate 3" }, wikidataPlatform: "Q170434" });
+  const { html } = await run("fallout 2");
+  assert.equal(nameOf(html), "Fallout 2");
+  assert.match(html, /Skate 3 is a skateboarding video game\./);
 });
 
 test("a GOG match under the review floor needs a game word", async () => {

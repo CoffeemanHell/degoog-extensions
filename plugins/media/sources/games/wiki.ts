@@ -72,9 +72,11 @@ const wikiTranslationTitle = async (title: string, language: string, fetcher: Fe
 
 const WIKIDATA_URL = "https://www.wikidata.org";
 
-/** Wikidata items of the platforms (P400) behind each wiki hint. */
+/** Wikidata items of the platforms (P400) behind each wiki hint; PC is any of several. */
 const WIKIDATA_PLATFORMS: Readonly<Record<string, string>> = Object.freeze({ PS1: "Q10677", PS2: "Q10680", PS3: "Q10683", PS4: "Q5014725",
   GC: "Q182172", Wii: "Q8079", WiiU: "Q56942", DS: "Q170323", "3DS": "Q203597", Switch: "Q19610114",
+  // Old GOG games are listed on MS-DOS, not Windows or "personal computer".
+  PC: "Q16338|Q1406|Q170434",
 });
 
 /**
@@ -91,7 +93,7 @@ const wikidataGameSummary = async (title: string, hint: string, fetcher: Fetch |
     const search = new URLSearchParams({
       action: "query",
       list: "search",
-      srsearch: `haswbstatement:P31=Q7889 haswbstatement:P400=${platform} ${title}`,
+      srsearch: `haswbstatement:P31=Q7889 haswbstatement:${platform.split("|").map((item) => `P400=${item}`).join("|")} ${title}`,
       srlimit: "3",
       format: "json",
     });

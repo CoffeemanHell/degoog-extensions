@@ -215,7 +215,7 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | und
 };
 
 /** A PC game Steam does not sell (often an older one), from GOG. */
-const gogTab = (game: GogGame, context?: Ctx): GameTab => ({
+const gogTab = (game: GogGame, wiki: Wiki | null, context?: Ctx): GameTab => ({
   label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
   panel: card({
     poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
@@ -223,7 +223,7 @@ const gogTab = (game: GogGame, context?: Ctx): GameTab => ({
     title: game.title,
     href: game.url,
     lines: [],
-    plot: "",
+    plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
   }),
 });
@@ -356,7 +356,9 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
-    gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
+    gog
+      ? [gogTab(gog, state.settings.showDescription ? await optional(fetchWikiSummary(gog.title, fetcher, "PC", contentLanguage(context?.locale)), until) : null, context)]
+      : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
   ]);
   // A hinted search has no PC tabs; it may fill the media slot's six.
   const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;
