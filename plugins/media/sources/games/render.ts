@@ -498,15 +498,18 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
   const same = plain.hinted
     ? []
     : found.filter(({ rows, list }) => rows.length && !list).map(({ platform }) => platform).sort((a, b) => CONSOLE_ORDER.indexOf(a) - CONSOLE_ORDER.indexOf(b));
-  // No PC game: the newest console that gives a card leads; an older one is tried if it fails.
+  // No PC game: every console's card is drawn at once within the deadline, and the newest that came leads.
   const consolePanel = async (): Promise<GameTab[]> => {
-    for (const platform of [...same].reverse()) {
-      const rows = found.find((search) => search.platform === platform)?.rows ?? [];
-      const others = same.filter((other) => other !== platform);
-      const panel = await renderPsResult(platform, rows, fetcher, context, until, others).catch(() => "");
-      if (panel) return [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }];
-    }
-    return [];
+    const tabs = await Promise.all(
+      same.map(async (platform): Promise<GameTab | null> => {
+        const rows = found.find((search) => search.platform === platform)?.rows ?? [];
+        const others = same.filter((other) => other !== platform);
+        const panel = await renderPsResult(platform, rows, fetcher, context, until, others).catch(() => "");
+        return panel ? { label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel } : null;
+      }),
+    );
+    const lead = tabs.findLast((tab): tab is GameTab => tab !== null);
+    return lead ? [lead] : [];
   };
   // Steam's games, else the one GOG or itch.io game.
   const pcPanels = async (): Promise<GameTab[]> => {
