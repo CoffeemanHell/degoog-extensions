@@ -57,17 +57,24 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
 };
 
 /**
- * "redline 2009": TMDB finds nothing for the title with its year, so the title alone is searched and only
- * that year's films and series are kept. Tried only when the whole term matched nothing ("Blade Runner 2049").
+ * "redline 2009": TMDB finds nothing for the title with its year, so the title alone is searched with TMDB's
+ * own year filter, which looks at every release date (the 2009 anime is dated 2010 on TMDB, from its Japanese
+ * release). Tried only when the whole term matched nothing ("Blade Runner 2049").
  */
 const datedMatches = async (term: string, intent: boolean, exact: boolean, fetch?: Fetch) => {
   const dated = /\s\(?((?:18|19|20)\d{2})\)?$/.exec(term);
   const title = dated ? term.slice(0, dated.index).trim() : "";
   if (!dated || !title) return [];
-  const year = dated[1];
-  const results: any[] = (await api(`search/multi?query=${encodeURIComponent(title)}`, fetch))?.results || [];
-  const ofYear = results.filter((r) => String(r.release_date || r.first_air_date || "").startsWith(year));
-  return mediaMatches(ofYear, title, intent, exact, fetch);
+  const query = encodeURIComponent(title);
+  const [movies, shows] = await Promise.all([
+    api(`search/movie?query=${query}&year=${dated[1]}`, fetch),
+    api(`search/tv?query=${query}&first_air_date_year=${dated[1]}`, fetch),
+  ]);
+  const results = [
+    ...(movies?.results ?? []).map((r: any) => ({ ...r, media_type: "movie" })),
+    ...(shows?.results ?? []).map((r: any) => ({ ...r, media_type: "tv" })),
+  ];
+  return mediaMatches(results, title, intent, exact, fetch);
 };
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
