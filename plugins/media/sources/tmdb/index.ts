@@ -75,7 +75,9 @@ const datedMatches = async (term: string, exact: boolean, fetch?: Fetch) => {
     ...(movies?.results ?? []).map((r: any) => ({ ...r, media_type: "movie" })),
     ...(shows?.results ?? []).map((r: any) => ({ ...r, media_type: "tv" })),
   ];
-  return mediaMatches(results, title, true, exact, fetch);
+  // The filter also lets through films with only a later release that year ("redline 2009" gives the 2007 film).
+  const ofYear = results.filter((r) => String(r.release_date || r.first_air_date || "").startsWith(dated[1]));
+  return mediaMatches(ofYear.length ? ofYear : results, title, true, exact, fetch);
 };
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
