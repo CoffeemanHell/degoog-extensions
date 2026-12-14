@@ -511,8 +511,9 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
     Promise.all(
       found.map(async ({ platform, rows, list }): Promise<GameTab[]> => {
         if (list && rows.length) return renderHintedResults(platform, rows, { title, key }, fetcher, context, until);
-        if (joined.includes(platform)) return [];
-        const panel = rows.length ? await renderPsResult(platform, rows, fetcher, context, until, platform === lead ? joined : []).catch(() => "") : "";
+        if (joined.includes(platform) || !rows.length) return [];
+        const alsoOn = platform === lead ? joined : [];
+        const panel = await renderPsResult(platform, rows, fetcher, context, until, alsoOn).catch(() => "");
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),

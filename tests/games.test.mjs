@@ -155,6 +155,7 @@ const GOG_PRODUCTS = [
   { title: "Stardew Valley", slug: "stardew_valley", productType: "game" },
   { title: "Fallout 2", slug: "fallout_2", productType: "game", releaseDate: "1998.09.30", reviewsCount: 500,
     genres: [{ name: "Role-playing" }, { name: "Turn-based" }], coverVertical: "https://images.gog-statics.com/fallout2.jpg" },
+  { title: "Skate 3", slug: "skate_3", productType: "game", releaseDate: "2010.05.11", reviewsCount: 300 },
   { title: "Obscure Retro", slug: "obscure_retro", productType: "game", releaseDate: "1995.01.01", reviewsCount: 5 },
 ];
 const STEAM_HOSTS = new Set(["store.steampowered.com", "api.steampowered.com"]);
@@ -276,7 +277,14 @@ function fakeFetch({
       const params = new URL(url).searchParams;
       const factsRequest = /claims|labels/.test(params.get("props") ?? "") || /P1733=/.test(params.get("srsearch") ?? "");
       if (factsRequest) {
-        const hits = Object.fromEntries(Object.entries(steamQids).map(([appid, qid]) => [`haswbstatement:P1733=${appid}`, [qid]]));
+        // An app can have several items; the "video game edition" (Q60997816) ones drop out when the search excludes them.
+        const isEdition = (qid) => (wikidataFacts[qid]?.claims?.P31 ?? []).some((claim) => claim?.mainsnak?.datavalue?.value?.id === "Q60997816");
+        const hits = Object.fromEntries(
+          Object.entries(steamQids).flatMap(([appid, qids]) => [
+            [`haswbstatement:P1733=${appid}`, [qids].flat()],
+            [`haswbstatement:P1733=${appid} -haswbstatement:P31=Q60997816`, [qids].flat().filter((qid) => !isEdition(qid))],
+          ]),
+        );
         return wikidataStub(wikidataFacts, { searchHits: hits })(url);
       }
     }
@@ -512,6 +520,7 @@ test("pcMatchKey strips marks and edition suffixes", () => {
   assert.equal(pcMatchKey("Kentucky Route Zero: PC Edition"), "kentuckyroutezero");
   assert.equal(pcMatchKey("METRO 2033 Redux"), "metro2033");
   assert.equal(pcMatchKey("Disco Elysium - The Final Cut"), "discoelysium");
+  assert.equal(pcMatchKey("Slay the Princess — The Pristine Cut"), "slaytheprincess", "an em dash separates too");
   assert.equal(pcMatchKey("Final Cut"), "finalcut", "a name is not a suffix");
 });
 
@@ -823,8 +832,8 @@ test("plain search without a PC match finds a console-only game by its exact nam
 test("plain search finds PS3 games in the local GameTDB list, with no platform word", async () => {
   const fetcher = await setup();
   const { html } = await run("skate 3 game");
-  assert.equal(nameOf(html), "Skate 3", "card for the PS3 title id, compatibility asked by id");
-  assert.match(html, /<span class="media-game-id">BLUS30464<\/span>/);
+  assert.equal(nameOf(html), "Skate 3");
+  assert.equal(alsoOn(html), "PS3", "GOG sells it too: the PC card, with the PS3 found in the list");
   // The fake rpcs3.net knows no Demon's Souls id: the card comes from the GameTDB list, US release first.
   const card = (await run("demon's souls")).html;
   assert.match(card, /BLUS30443/);
@@ -1488,7 +1497,7 @@ test("no P179 means no series; descriptions stay in their language; a Steam app 
   const fetcher = wikidataStub(
     { Q23013817: { descriptions: { en: "2016 indie farming simulation role-playing video game" } } },
     {
-      searchHits: { "haswbstatement:P1733=292030": ["Q4267401"] },
+      searchHits: { "haswbstatement:P1733=292030 -haswbstatement:P31=Q60997816": ["Q4267401"] },
       summaries: { Mario_Kart_Wii: { extract: "Mario Kart Wii is a kart racing video game.", wikibase_item: "Q838707" } },
     },
   );
@@ -1521,8 +1530,9 @@ test("every game card names its series and entry number", async () => {
   assert.equal(seriesText(html), "Hollow Knight · #1", "Steam card");
   assert.match(html, /href="https:\/\/en\.wikipedia\.org\/wiki\/Hollow_Knight_\(series\)"/);
   assertTranslatable(html);
-  ({ html } = await run("fallout 2"));
+  ({ html } = await run("skate 3"));
   assert.equal(seriesText(html), "Skate · #3", "GOG card, from its Wikipedia summary's item");
+  assert.match(html, /media-game-store--gog/);
   ({ html } = await run("BLUS30464"));
   assert.equal(seriesText(html), "Skate · #3", "console card");
   assertTranslatable(html);
@@ -1720,7 +1730,13 @@ test("a game's title opens its Wikipedia page, else the store it is sold on", as
   await seriesSetup({ showDescription: "false" });
   assert.equal(titleHref((await run("BLUS30464")).html), "https://en.wikipedia.org/wiki/Skate_3", "console card, description off");
   await seriesSetup();
-  assert.equal(titleHref((await run("fallout 2")).html), "https://en.wikipedia.org/wiki/Skate_3", "GOG card, from its Wikipedia summary");
+  assert.match(titleHref((await run("fallout 2")).html), /^https:\/\/www\.gog\.com\//, "Wikipedia's only hit is another game: the store");
+});
+
+test("a Steam app's Wikidata item is the game, not an edition of it", async () => {
+  const edition = { Q21: { claims: { P31: [{ mainsnak: { datavalue: { value: { id: "Q60997816" } } } }] } } };
+  await seriesSetup({}, { wikidataFacts: { ...GAME_FACTS, ...edition }, steamQids: { 367520: ["Q21", "Q20"] } });
+  assert.equal(titleHref((await run("hollow knight")).html), "https://en.wikipedia.org/wiki/Hollow_Knight");
 });
 
 test("a Steam card links the same game on itch.io next to the Steam icon", async () => {

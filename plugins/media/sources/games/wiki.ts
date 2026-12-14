@@ -1,5 +1,5 @@
 import { cached } from "./util/cache.ts";
-import { safeUrl } from "./util/url.ts";
+import { normalizeName, safeUrl } from "./util/url.ts";
 import { getJson, httpGet, wikipediaPageSummary } from "../../core/http.ts";
 import { entities as wikidataEntities, isQid, searchItems } from "../../core/wikidata.ts";
 import { TTL, debug } from "./state.ts";
@@ -40,7 +40,15 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
     const exact = titles.filter(
       (candidate) => candidate.toLowerCase() === needle || withoutQualifier(candidate.toLowerCase()) === needle,
     );
-    return exact.length || onlyExact ? exact : titles.slice(0, 3);
+    if (exact.length || onlyExact) return exact;
+    // No exact title: only a page whose name holds the game's, or the other way round ("2024 in video games" never).
+    const key = normalizeName(title);
+    return titles
+      .filter((candidate) => {
+        const name = normalizeName(withoutQualifier(candidate));
+        return !!name && !!key && (name.includes(key) || key.includes(name));
+      })
+      .slice(0, 3);
   } catch (error) {
     debug("wikipedia search failed:", error);
     return [title];
