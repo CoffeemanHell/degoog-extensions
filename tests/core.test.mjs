@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, utimes } from "node:fs/promises";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { esc, fill } from "../plugins/media/core/html.ts";
 import { renderTabs } from "../plugins/media/core/tabs.ts";
 import { similarity } from "../plugins/media/core/match.ts";
@@ -186,7 +187,7 @@ test("a stored list is zstd on disk and reads back as the same text", async () =
   assert.equal(stored.text, text);
   assert.ok(Date.now() - stored.savedAt < 60_000);
   assert.equal(await readStored("never-written"), null);
-  assert.ok(storedPath("../x").startsWith(join(process.env.DEGOOG_DATA_DIR, "cache", "media")), "a name cannot leave the folder");
+  assert.ok(storedPath("../x").startsWith(join(tmpdir(), "degoog-media-test-")) && !storedPath("../x").includes(".."), "a name cannot leave the folder");
 });
 
 test("a downloaded list is kept on disk: after a restart it loads without the network", async () => {

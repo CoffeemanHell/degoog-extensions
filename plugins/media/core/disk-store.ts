@@ -2,6 +2,7 @@
 // degoog's own cache lives in memory only (unless Valkey is set up); the plugin folder is replaced on every deploy.
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { constants, zstdCompress, zstdDecompress } from "node:zlib";
 import { debug } from "./log.ts";
@@ -12,8 +13,17 @@ const decompress = promisify(zstdDecompress);
 // Written once a day, read on every start: the slowest level costs ~1 s once and saves a third of the disk.
 const LEVEL = 19;
 
-/** degoog's data folder (same rule as degoog's own `dataDir()`), then cache/media like the image-search plugin's cache/image-search. */
-const folder = () => join(process.env.DEGOOG_DATA_DIR ?? join(process.cwd(), "data"), "cache", "media");
+/**
+ * Beside degoog's plugins folder: data/plugins/media → data/cache/media, like the image-search plugin's
+ * data/cache/image-search. Derived from where the plugin lives, so no setting or input can move it.
+ */
+let base = fileURLToPath(new URL("../../../cache/media/", import.meta.url));
+const folder = () => base;
+
+/** Tests keep their lists in a throwaway folder. */
+export const useStoreFolder = (path: string) => {
+  base = path;
+};
 
 /** A list's file; the name cannot leave the folder. */
 export const storedPath = (name: string) => join(folder(), `${name.replaceAll(/[^\w-]/g, "_")}.zst`);

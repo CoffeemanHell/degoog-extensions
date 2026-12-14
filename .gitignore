@@ -28,4 +28,4 @@ docs/superpowers/
 archive/
 
 # Lists a live self-test keeps on disk
-data/
+cache/

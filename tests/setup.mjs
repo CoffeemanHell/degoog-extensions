@@ -1,5 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { useStoreFolder } from "../plugins/media/core/disk-store.ts";
 
-process.env.DEGOOG_DATA_DIR = mkdtempSync(join(tmpdir(), "degoog-media-test-"));
+useStoreFolder(join(mkdtempSync(join(tmpdir(), "degoog-media-test-")), "cache", "media"));
