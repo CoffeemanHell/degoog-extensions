@@ -1459,7 +1459,7 @@ test("no P179 means no series; descriptions stay in their language; a Steam app 
 /* ------------------------------ series line ------------------------------ */
 
 const GAME_FACTS = {
-  Q20: { claims: { P179: [claim("Q21", "1")] } },
+  Q20: { claims: { P179: [claim("Q21", "1")] }, descriptions: { en: "2017 metroidvania video game" } },
   Q21: { labels: { en: "Hollow Knight" }, sitelinks: { enwiki: "Hollow Knight (series)" } },
   Q1653694: { claims: { P179: [claim("Q31789025", "3")] } },
   Q31789025: { labels: { en: "Skate" }, sitelinks: { enwiki: "Skate (series)" } },
@@ -1483,10 +1483,9 @@ test("every game card names its series and entry number", async () => {
 });
 
 test("the series line follows its toggles and costs nothing when off", async () => {
-  let fetcher = await seriesSetup({ showSeries: "false" });
+  await seriesSetup({ showSeries: "false" });
   assert.equal(seriesText((await run("hollow knight")).html), null);
-  assert.equal(factRequests(fetcher), 0, "no Wikidata request with the series off");
-  fetcher = await seriesSetup({ showDetails: "false" });
+  const fetcher = await seriesSetup({ showDetails: "false" });
   assert.equal(seriesText((await run("BLUS30464")).html), null);
   assert.equal(factRequests(fetcher), 0, "no Wikidata request with the details off");
   await seriesSetup({ showDescription: "false" });
@@ -1501,4 +1500,21 @@ test("a Wikidata outage keeps the card and its description", async () => {
   assert.equal(nameOf(html), "Skate 3");
   assert.match(html, /Skate 3 is a skateboarding video game\./);
   assert.equal(seriesText(html), null);
+});
+
+const metaOf = (html) => /class="media-meta">(.*?)<\/div>/.exec(html)?.[1] ?? "";
+
+test("the meta line uses the Wikidata description in the page's language, else stays as it was", async () => {
+  await seriesSetup();
+  let meta = metaOf((await run("hollow knight")).html);
+  assert.match(meta, /2017 metroidvania video game/);
+  assert.doesNotMatch(meta, /Metroidvania, Platformer/, "the description replaces the Steam tags");
+  assert.doesNotMatch(meta, /· 2017 ·/, "and the separate year");
+  await seriesSetup();
+  meta = metaOf((await slot.execute("hollow knight", { ...context, locale: "tr-TR" })).html);
+  assert.doesNotMatch(meta, /metroidvania video game/, "no English description on a Turkish page");
+  assert.match(meta, /2017 · Metroidvania, Platformer/);
+  await seriesSetup({ showDetails: "false" });
+  meta = metaOf((await run("hollow knight")).html);
+  assert.doesNotMatch(meta, /metroidvania video game|Metroidvania, Platformer/);
 });

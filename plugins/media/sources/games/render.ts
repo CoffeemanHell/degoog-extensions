@@ -35,7 +35,7 @@ const wantsSeries = () => state.settings.showDetails && state.settings.showSerie
 
 /** "Series  The Witcher · #3", linked to the series' page; no line without a series. */
 const seriesLine = (series: Series | null | undefined) =>
-  series
+  series && wantsSeries()
     ? [
         line(
           "series",
@@ -45,11 +45,18 @@ const seriesLine = (series: Series | null | undefined) =>
       ]
     : [];
 
-/** The Wikipedia summary is wanted for its text, or for the Wikidata item behind the series line. */
-const wantsWiki = () => state.settings.showDescription || wantsSeries();
+/** The game's Wikidata facts feed the detail rows: the description in the meta line and the series line. */
+const wantsFacts = () => state.settings.showDetails;
+
+/** The Wikipedia summary is wanted for its text, or for the Wikidata item behind the facts. */
+const wantsWiki = () => state.settings.showDescription || wantsFacts();
 
 const factsOf = (qid: string | null | undefined, fetcher: Fetch | null, language: string, until: number) =>
-  wantsSeries() && qid ? optional(gameFacts(qid, fetcher, language), until) : Promise.resolve(null);
+  wantsFacts() && qid ? optional(gameFacts(qid, fetcher, language), until) : Promise.resolve(null);
+
+/** With details on, the Wikidata description ("2015 action role-playing video game") stands in for year and genres. */
+const describedMeta = (facts: GameFacts | null, fallback: string[]) =>
+  state.settings.showDetails && facts?.description ? [esc(facts.description)] : fallback;
 
 const compatBadge = ({ tone, url }: { tone: string; url: string }) => {
   const className = `media-game-compat media-game-compat--${tone}`;
@@ -206,13 +213,13 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
-    wantsSeries() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : null,
+    wantsFacts() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : null,
   ]);
 
   const details = state.settings.showDetails;
   return card({
     poster: artwork?.url && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(artwork.url) : "",
-    meta: [t("platform.pc"), esc(game.year), details ? esc(game.tags.join(", ")) : ""],
+    meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), details ? esc(game.tags.join(", ")) : ""])],
     title: game.name,
     href: steamUrl,
     lines: details
@@ -244,7 +251,7 @@ const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, conte
   label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
   panel: card({
     poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
-    meta: [t("platform.pc"), esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""],
+    meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""])],
     title: game.title,
     href: game.url,
     lines: state.settings.showDetails ? seriesLine(facts?.series) : [],
@@ -272,7 +279,7 @@ const renderCard = (game: ConsoleCard, { wiki, facts, emuWiki, coverUrl, region 
 
   return card({
     poster: coverUrl,
-    meta: [t(`platform.${game.platform}`), region ? renderRegion(game.region) : "", `<span class="media-game-id">${esc(game.id)}</span>`],
+    meta: [t(`platform.${game.platform}`), ...describedMeta(facts, []), region ? renderRegion(game.region) : "", `<span class="media-game-id">${esc(game.id)}</span>`],
     title: game.name,
     href: links.page,
     // An unknown rating is no data: no line, same as a console with no emulator list.
