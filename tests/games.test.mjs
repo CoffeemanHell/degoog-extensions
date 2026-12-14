@@ -1196,7 +1196,7 @@ test("a Steam miss falls back to an exact GOG match", async () => {
   assert.match(html, /gog\.com\/en\/game\/fallout_2/);
   assert.match(html, /1998/);
   assert.match(html, /Role-playing, Turn-based/);
-  assert.match(html, /images\.gog-statics\.com%2Ffallout2\.jpg/);
+  assert.match(html, /images\.gog-statics\.com%2Ffallout2\.webp/, "GOG serves the cover as WebP too");
   assert.doesNotMatch(html, /store\.steampowered\.com/);
   assertTranslatable(html);
 });

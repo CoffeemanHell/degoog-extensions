@@ -42,7 +42,8 @@ export const gogGame = (name: string, fetcher: Fetch | null) =>
         url: `https://www.gog.com/en/game/${product.slug}`,
         year: /^\d{4}/.exec(product.releaseDate ?? "")?.[0] ?? "",
         genres: (product.genres ?? []).flatMap((genre) => (typeof genre?.name === "string" ? [genre.name] : [])),
-        cover: /^https:\/\/[\w.-]+\.gog-statics\.com\//.test(product.coverVertical ?? "") ? String(product.coverVertical) : "",
+        // GOG's image CDN serves every .jpg as .webp too, about a quarter smaller.
+        cover: /^https:\/\/[\w.-]+\.gog-statics\.com\//.test(product.coverVertical ?? "") ? String(product.coverVertical).replace(/\.jpg$/, ".webp") : "",
         reviews: Number(product.reviewsCount) || 0,
       };
     },
