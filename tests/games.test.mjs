@@ -1639,6 +1639,13 @@ test("infobox credits: deeply nested templates do not stall the parser", () => {
   assert.ok(Date.now() - started < 500, `${Date.now() - started} ms`);
 });
 
+test("infobox credits: deeply nested list templates do not stall the parser", () => {
+  const started = Date.now();
+  const nested = "{{ubl|".repeat(160000) + "A" + "}}".repeat(160000);
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = " + nested + "\n}}"), { artist: ["A"] });
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
 test("game facts: a failed names request keeps the description and the enwiki page", async () => {
   await _internals.clearCaches();
   const stub = wikidataStub({

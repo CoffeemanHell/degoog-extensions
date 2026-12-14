@@ -112,26 +112,44 @@ const unlinked = (value: string) =>
     })
     .join("");
 
-/** Templates, innermost first, in one pass: a list becomes lines, anything else (efn, notes) goes; an unclosed one stays. */
+/**
+ * Templates, innermost first, in one pass: a list becomes lines, anything else (efn, notes) goes; an
+ * unclosed one stays. Each template keeps its name and body apart, so nothing is split twice.
+ */
 const withoutTemplates = (value: string) => {
-  const outer: string[] = [];
-  let text = "";
+  type Frame = { name: string; body: string; piped: boolean };
+  const outer: Frame[] = [];
+  // The text around the templates: no name, and its pipes stay pipes.
+  let frame: Frame = { name: "", body: "", piped: true };
+  const add = (text: string) => {
+    if (frame.piped) frame.body += text;
+    else frame.name += text;
+  };
   for (let i = 0; i < value.length; i++) {
     const pair = value.slice(i, i + 2);
     if (pair === "{{") {
-      outer.push(text);
-      text = "";
+      outer.push(frame);
+      frame = { name: "", body: "", piped: false };
       i++;
     } else if (pair === "}}" && outer.length) {
-      const [name, ...args] = text.split("|");
-      text = outer.pop() + (LIST_TEMPLATE.test(name.trim()) ? `\n${args.join("\n")}\n` : "");
+      const done = frame;
+      frame = outer.pop() as Frame;
+      add(LIST_TEMPLATE.test(done.name.trim()) ? `\n${done.body}\n` : "");
       i++;
+    } else if (value[i] === "|" && outer.length) {
+      // The first pipe ends the name; the others part list items.
+      if (frame.piped) frame.body += "\n";
+      else frame.piped = true;
     } else {
-      text += value[i];
+      add(value[i]);
     }
   }
-  while (outer.length) text = outer.pop() + "{{" + text;
-  return text;
+  while (outer.length) {
+    const open = frame;
+    frame = outer.pop() as Frame;
+    add("{{" + open.name + (open.piped ? "|" + open.body : ""));
+  }
+  return frame.body;
 };
 
 /** "{{ubl|[[Shigenori Soejima]]|Mumon Usuda (''Royal'')}}{{efn|…}}" → ["Shigenori Soejima", "Mumon Usuda"]. */
