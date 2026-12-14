@@ -68,6 +68,14 @@ export const createRemoteDb = <T>({ name, urls, parse, empty, shared = false }: 
     return value;
   };
 
+  /** The new list to disk, then to the shared cache unless a reset came meanwhile. */
+  const save = async (fetched: { text: string; value: T }, current: () => boolean) => {
+    await writeStored(name, fetched.text);
+    if (!shared || !current()) return;
+    const entry = { value: fetched.value, fetchedAt: loadedAt };
+    await safely(() => getCache(`db-${name}`).set("data", entry, DB_TTL_MS));
+  };
+
   const refresh = async (fetcher: Fetch | null): Promise<T> => {
     // A load begun before reset() changes nothing after it (it must not bring an old list back).
     const started = epoch;
@@ -84,11 +92,7 @@ export const createRemoteDb = <T>({ name, urls, parse, empty, shared = false }: 
     if (!current()) return fetched?.value ?? empty();
     if (fetched) {
       keep(fetched.value, Date.now());
-      await writeStored(name, fetched.text);
-      if (shared && current()) {
-        const entry = { value: fetched.value, fetchedAt: loadedAt };
-        await safely(() => getCache(`db-${name}`).set("data", entry, DB_TTL_MS));
-      }
+      await save(fetched, current);
       return fetched.value;
     }
     retryAt = Date.now() + ERROR_TTL_MS;
