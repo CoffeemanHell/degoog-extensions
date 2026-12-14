@@ -2,6 +2,7 @@
 // The lists are read once a day, kept small (one array per game, no field names) and stored on disk with zstd.
 import { readStored, writeStored } from "../../../core/disk-store.ts";
 import { httpGet } from "../../../core/http.ts";
+import { decode } from "../../../core/html.ts";
 import { DAY_MS, ERROR_TTL_MS, debug } from "../state.ts";
 import type { Fetch } from "../types.ts";
 import { safeUrl } from "../util/url.ts";
@@ -41,16 +42,6 @@ type Row = [string, string, string, number, number, string, number, string, stri
 const CELL_START = /(?=<div[^>]*\sclass="game_cell[\s"])/;
 const ITCH_PAGE = /^https:\/\/([a-z0-9-]+)\.itch\.io\/([^/?#]+)$/i;
 const COVER_HOST = "https://img.itch.zone/";
-
-const decode = (value: string) =>
-  value
-    .replaceAll(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replaceAll(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&")
-    .trim();
 
 const first = (cell: string, pattern: RegExp) => decode(pattern.exec(cell)?.[1] ?? "");
 

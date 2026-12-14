@@ -10,11 +10,11 @@ Movie, TV, book and game cards for [degoog](https://degoog-org.github.io/docs/in
 | `BLUS30443`, `SLUS-00594`, `CUSA00419`, `RMCE01` (up to 4) | Console card with region, and emulator compatibility where known |
 
 - Settings: a TMDB API key (movies and TV only), a SteamGridDB API key (game covers, optional), and how popular a movie or game must be to show on a plain search (**Minimum votes**, **Minimum Steam reviews**).
-- Data: TMDB, Open Library, Wikidata, Wikipedia, Inventaire; Steam, ProtonDB, GOG, itch.io, SteamGridDB, RPCS3, PCSX2 GameIndex, DuckStation gamedb, GameTDB, ShadPS4, Azahar compatibility list and the Cemu wiki.
+- Data: TMDB, Open Library, Wikidata, Wikipedia, Inventaire; Steam, ProtonDB, PCGamingWiki, GOG, itch.io, SteamGridDB, RPCS3, PCSX2 GameIndex, DuckStation gamedb, GameTDB, ShadPS4, Azahar compatibility list and the Cemu wiki.
 
 ## Games
 
-- PC card: Steam name, year and top tags, operating systems with the ProtonDB tier when there is no native Linux build, Steam Deck rating, Steam's short description in the visitor's language, Steam and GOG links. A game Steam does not have (often an older one) comes from GOG by exact name, with at least 20 GOG reviews unless the search says "game".
+- PC card: Steam name, year and top tags, operating systems with the ProtonDB tier when there is no native Linux build, Steam Deck rating, the engine from PCGamingWiki, Steam's short description in the visitor's language, Steam and GOG links. A game Steam does not have (often an older one) comes from GOG by exact name, with at least 20 GOG reviews unless the search says "game".
 - itch.io: a game neither Steam nor GOG has gets an itch.io card by exact name when it has at least **Minimum itch.io ratings** (default 100). Steam and GOG cards get an itch.io icon when the same game is there: Wikidata's itch.io link (P7294), else the same name by one of the store's developers or publishers. itch.io has no search API and its robots.txt keeps `/search` off limits, so the plugin reads its public best-rated list (200 pages; the only list that shows rating counts) once a day, one page at a time, and keeps games with 10 ratings or more.
 - A game's title opens its Wikipedia page (page's language, else English); with none, the store it is sold on, or for consoles the emulator or database page.
 - Downloaded lists (console databases, itch.io) are kept zstd-compressed beside degoog's plugins folder (`data/cache/media`), so a restart or a deploy does not download them again while they are under a day old.
@@ -35,7 +35,7 @@ index.ts        the slot: runs the sources, merges their tabs, draws them
 core/           shared parts: types, escaping, card layout, tabs, title match, cache, HTTP, locale, debug log
 sources/tmdb/   movies, TV, people
 sources/books/  Open Library, Wikidata
-sources/games/  Steam, ProtonDB, GOG, console databases and emulator compatibility
+sources/games/  Steam, ProtonDB, PCGamingWiki, GOG, console databases and emulator compatibility
 ```
 
 A source is `{ id, wants(query), tabs(query, ctx) }` and returns `[{ label, html, score, ref? }]`.

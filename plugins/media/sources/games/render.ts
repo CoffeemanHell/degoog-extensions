@@ -14,6 +14,7 @@ import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
+import { pcgwEngines, pcgwUrl } from "./pc/pcgw.ts";
 import { infoboxCredits, MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 
 const EXTERNAL_ICON =
@@ -261,14 +262,21 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
   return `${linux} ${os("macOS", platforms.mac)} ${os("Windows", platforms.windows)}`;
 };
 
+/** "Engine  REDengine 3", linked to the game's PCGamingWiki page; no line when the page names none. */
+const engineLine = (appid: number, engines: string[] | null) =>
+  engines?.length
+    ? [line("engine", `<a href="${esc(pcgwUrl(appid))}" target="_blank" rel="noopener noreferrer">${esc(engines.join(", "))}</a>`)]
+    : [];
+
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number, alsoOn: Console[] = []) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
   const language = contentLanguage(context?.locale);
   const factsTask = optional(steamGameQid(game.appid, fetcher), until).then((qid) => pcFactsOf(qid, fetcher, language, until));
-  const [artwork, proton, gog, { facts, credits, itch }] = await Promise.all([
+  const [artwork, proton, gog, engines, { facts, credits, itch }] = await Promise.all([
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
+    state.settings.showDetails ? optional(pcgwEngines(game.appid, fetcher), until) : null,
     // Credits start as soon as the facts are in, not after the cover and the other lookups.
     factsTask.then(async (facts) => {
       const [credits, itch] = await Promise.all([creditsOf(game, facts, fetcher, until), itchLinkOf(game.name, game, facts, fetcher, until)]);
@@ -283,7 +291,7 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
     title: game.name,
     href: facts?.wikiUrl || steamUrl,
     lines: details
-      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...creditLines(credits), ...seriesLine(facts?.series)]
+      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...engineLine(game.appid, engines), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body: linksRow(
