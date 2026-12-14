@@ -1602,3 +1602,13 @@ test("a Wikipedia list page is never taken for the game", async () => {
   });
   assert.equal(await _internals.fetchWikiSummary("Tangledeep", fetcher, "PC"), null);
 });
+
+test("infobox credits: many unclosed links do not stall the parser", () => {
+  const started = Date.now();
+  const many = "| director = " + "[[a".repeat(20000) + "\n";
+  _internals.parseInfoboxCredits("{{Infobox video game\n" + many + "| artist = [[Jen Zee]]\n}}");
+  assert.ok(Date.now() - started < 1000, "linear time");
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = [[Jen Zee|Jen]], [[Darren Korb]]\n}}"), {
+    artist: ["Jen", "Darren Korb"],
+  });
+});

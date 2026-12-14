@@ -53,10 +53,22 @@ const infoboxFields = (text: string) => {
   return fields;
 };
 
+/** [[Page|Shown name]] → "Shown name", in one pass (a regex backtracks on many unclosed "[["). */
+const unlinked = (value: string) =>
+  value
+    .split("[[")
+    .map((part, i) => {
+      const end = part.indexOf("]]");
+      if (i === 0) return part;
+      if (end < 0) return "[[" + part;
+      const link = part.slice(0, end);
+      return link.slice(link.lastIndexOf("|") + 1) + part.slice(end + 2);
+    })
+    .join("");
+
 /** "{{ubl|[[Shigenori Soejima]]|Mumon Usuda (''Royal'')}}{{efn|…}}" → ["Shigenori Soejima", "Mumon Usuda"]. */
 const namesIn = (value: string) => {
-  // [[Page|Shown name]] → "Shown name"
-  let text = value.replace(/\[\[([^\]]*)\]\]/g, (_, link: string) => link.slice(link.lastIndexOf("|") + 1));
+  let text = unlinked(value);
   // Innermost templates first: a list becomes lines, anything else (efn, notes) goes.
   for (let previous = ""; previous !== text; ) {
     previous = text;
