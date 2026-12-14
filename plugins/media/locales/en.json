@@ -53,12 +53,8 @@
         "description": "List the detail rows (compatibility, genre, platforms) below the title."
       },
       "showCompatibility": {
-        "label": "Show emulator compatibility (RPCS3, ShadPS4, DuckStation, Azahar, Cemu)",
-        "description": "Show emulator compatibility for PS1, PS3, PS4, 3DS and Wii U games. Games with no data show no line."
-      },
-      "showCompat": {
-        "label": "Show PCSX2 compatibility",
-        "description": "Show the PCSX2 compatibility rating for PS2 titles."
+        "label": "Show emulator compatibility",
+        "description": "RPCS3, PCSX2, ShadPS4, DuckStation, Azahar and Cemu compatibility for PS1, PS2, PS3, PS4, 3DS and Wii U games. Games with no data show no line."
       },
       "showSeries": {
         "label": "Show series",

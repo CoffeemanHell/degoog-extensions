@@ -1260,6 +1260,14 @@ test("an unknown PCSX2 rating shows no compatibility line", async () => {
   assert.deepEqual(compatLines(html), []);
 });
 
+test("one emulator compatibility setting covers PCSX2 too", async () => {
+  await setup({ settings: { showDescription: "false" } });
+  assert.notDeepEqual(compatLines((await run("SLUS-21621")).html), []);
+  await setup({ settings: { showCompatibility: "false", showDescription: "false" } });
+  assert.deepEqual(compatLines((await run("SLUS-21621")).html), []);
+  assert.ok(!slot.settingsSchema.some((field) => field.key === "showCompat"));
+});
+
 test("a long game name is still searched", async () => {
   await setup({ settings: { showDescription: "false" } });
   const { html } = await run("The Chronicles of Narnia: The Lion, the Witch and the Wardrobe");
