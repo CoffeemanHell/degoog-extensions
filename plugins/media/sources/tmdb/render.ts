@@ -4,9 +4,10 @@ import { esc } from "../../core/html.ts";
 import { state } from "./state.ts";
 
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
-// Sharp at 2x: the poster and the cast photos are about 100 px wide. TMDB's profile sizes jump from w185 to h632.
-const POSTER_SIZE = "w342";
-const PROFILE_SIZE = "h632";
+// The best TMDB has: its sized WebP files are heavily compressed (w342 about 40 KB, the original poster 1.6 MB).
+// shortcut: a poster is about 1.6 MB, lazy-loaded; go back to w500 or w780 if pages get slow.
+const POSTER_SIZE = "original";
+const PROFILE_SIZE = "original";
 export const DEFAULT_REGION = "US";
 
 export type Locale = { lang: string | null; region: string };
@@ -86,7 +87,7 @@ const seasons = (details: any, tmdbId: number) => {
     .map((s: any) => {
       const eps = s.episode_count || 0;
       const meta = [String(s.air_date || "").slice(0, 4), `${eps} episode${eps !== 1 ? "s" : ""}`].filter(Boolean).join(" · ");
-      const poster = imgUrl(s.poster_path, "w185");
+      const poster = imgUrl(s.poster_path, POSTER_SIZE);
       const posterImg = poster ? `<img src="${esc(poster)}" alt="" loading="lazy" class="tmdb-season-poster">` : "";
       const link = esc(`https://www.themoviedb.org/tv/${tmdbId}/season/${s.season_number}`);
       const overview = s.overview ? `<p class="tmdb-season-overview">${esc(s.overview)}</p>` : "";

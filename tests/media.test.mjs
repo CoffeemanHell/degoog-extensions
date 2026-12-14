@@ -231,8 +231,8 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
   assert.match(castCard, /imdb-cast-character">Forrest/);
   // The initial is its own element under the photo: it shows when the photo fails in every engine (Safari draws no ::after on a broken img).
   assert.match(castCard, /<div class="imdb-cast-photo-wrap"><span class="imdb-cast-initial">T<\/span><img [^>]*class="imdb-cast-photo"/);
-  // Sharp on a 2x screen: the photo tile is about 100 px wide, the poster 100 px.
-  assert.match(castCard, /image\.tmdb\.org\/t\/p\/h632\/hanks\.jpg/);
+  // The best image TMDB has: its sized files are heavily compressed.
+  assert.match(castCard, /image\.tmdb\.org\/t\/p\/original\/hanks\.jpg/);
   assertNoInlineScript(castCard);
 });
 
@@ -310,22 +310,23 @@ test("a title with its year finds the film of that year", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache, signProxyUrl: (url) => url });
   slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
   const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
-  // The 2009 anime: its TMDB date is the 2010 release, and a plain "redline" search does not list it on page one.
+  // A plain "redline" search does not list the 2009 anime on page one. TMDB's year filter also gives the 2007
+  // film (it looks at every release date): only the film dated that year is kept.
   // Little known: below the popularity a bare "redline" needs; the year shows what the query is about.
-  const anime = { id: 71883, title: "Redline", release_date: "2010-10-09", popularity: 2, vote_count: 30, poster_path: "/redline.jpg" };
+  const anime = { id: 71883, title: "Redline", release_date: "2009-08-14", popularity: 2, vote_count: 30, poster_path: "/redline.jpg" };
   const live = { id: 16392, media_type: "movie", title: "Redline", release_date: "2007-04-13", popularity: 9, vote_count: 400 };
   const fetch = async (url) => {
     const u = new URL(url);
     const q = u.searchParams;
     if (u.pathname.endsWith("/search/multi")) return json({ results: q.get("query") === "redline" ? [live] : [] });
-    if (u.pathname.endsWith("/search/movie")) return json({ results: q.get("query") === "redline" && q.get("year") === "2009" ? [anime] : [] });
+    if (u.pathname.endsWith("/search/movie")) return json({ results: q.get("query") === "redline" && q.get("year") === "2009" ? [live, anime] : [] });
     if (u.pathname.endsWith("/search/tv")) return json({ results: [] });
     if (u.pathname.endsWith("/movie/71883")) return json({ ...anime, credits: { cast: [] } });
     return json({});
   };
   const { html } = await slot.execute("redline 2009", { fetch });
   assert.match(html, /media-title">Redline/);
-  assert.match(html, /image\.tmdb\.org\/t\/p\/w342\/redline\.jpg/, "the 2009 film, with a sharp poster");
+  assert.match(html, /image\.tmdb\.org\/t\/p\/original\/redline\.jpg/, "the 2009 film, with a sharp poster");
   assert.doesNotMatch(html, /media-tab-label/, "only the film of that year");
 });
 
