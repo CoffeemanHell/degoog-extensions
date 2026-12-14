@@ -4,9 +4,11 @@ import { TTL } from "./state.ts";
 import { wikiSlug } from "./wiki.ts";
 import { MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 import type { Fetch } from "./types.ts";
+import { safeUrl } from "./util/url.ts";
 
 export type Series = { name: string; ordinal: string; url: string };
-export type GameFacts = { series: Series | null; description: string; enwiki: string; credits: Credits };
+/** `wikiUrl`: the game's Wikipedia page, in the page's language, else English; `itchUrl`: its itch.io page (P7294). */
+export type GameFacts = { series: Series | null; description: string; enwiki: string; wikiUrl: string; itchUrl: string; credits: Credits };
 
 /** Wikidata properties behind the credits that Wikidata knows (it has no artist property). */
 const CREDIT_PROPERTIES: Readonly<Partial<Record<Role, string>>> = Object.freeze({ developer: "P178", publisher: "P123", director: "P57", producer: "P162" });
@@ -23,15 +25,29 @@ const seriesClaim = (game: Entity | undefined) => {
 };
 
 /** What a card needs of the game's own item; kept small, since it is cached for a day. */
-type GameItem = { description: string; enwiki: string; seriesId: string; ordinal: string; creditIds: Partial<Record<Role, string[]>> };
+type GameItem = {
+  description: string;
+  enwiki: string;
+  wikiUrl: string;
+  itchUrl: string;
+  seriesId: string;
+  ordinal: string;
+  creditIds: Partial<Record<Role, string[]>>;
+};
+
+const wikipediaUrl = (site: string, page: string) => `https://${site.slice(0, -"wiki".length)}.wikipedia.org/wiki/${wikiSlug(page)}`;
 
 const loadGameItem = async (qid: string, fetcher: Fetch | null, language: string): Promise<GameItem> => {
-  const game = (await entities([qid], { props: "claims|descriptions|sitelinks", languages: language, sitefilter: "enwiki" }, { fetcher }))[qid];
+  const sites = [...new Set([`${language}wiki`, "enwiki"])];
+  const game = (await entities([qid], { props: "claims|descriptions|sitelinks", languages: language, sitefilter: sites.join("|") }, { fetcher }))[qid];
   const claim = seriesClaim(game);
+  const site = sites.find((key) => game?.sitelinks?.[key]?.title) ?? "";
   return {
     // Only the page's language: a Turkish card never gets an English description.
     description: String(game?.descriptions?.[language]?.value ?? "").trim(),
     enwiki: String(game?.sitelinks?.enwiki?.title ?? ""),
+    wikiUrl: site ? wikipediaUrl(site, String(game?.sitelinks?.[site]?.title)) : "",
+    itchUrl: safeUrl(game?.claims?.P7294?.[0]?.mainsnak?.datavalue?.value, "itch.io"),
     seriesId: claim ? String(claimItem(claim)) : "",
     ordinal: claim ? ordinalOf(claim) : "",
     // Only the names a card shows: a long developer list cannot crowd out the director.
@@ -58,17 +74,18 @@ const loadNames = async (ids: string[], fetcher: Fetch | null, language: string)
   );
 };
 
-const NO_FACTS: GameFacts = Object.freeze({ series: null, description: "", enwiki: "", credits: {} });
+const NO_FACTS: GameFacts = Object.freeze({ series: null, description: "", enwiki: "", wikiUrl: "", itchUrl: "", credits: {} });
 
 /**
  * Series, short description, enwiki page and credits of a game's Wikidata item, in `language`.
  * The item and the names are cached apart: a failed names request (short error TTL) keeps the description.
  */
-export const gameFacts = async (qid: string, fetcher: Fetch | null, language: string): Promise<GameFacts> => {
+export const gameFacts = async (qid: string, fetcher: Fetch | null, language: string, { names: withNames = true } = {}): Promise<GameFacts> => {
   if (!isQid(qid)) return NO_FACTS;
   const item = await cached("game-item", `${language}:${qid}`, () => loadGameItem(qid, fetcher, language), TTL.wiki);
   if (!item) return NO_FACTS;
-  const ids = [...new Set([item.seriesId, ...Object.values(item.creditIds).flat()].filter(isQid))];
+  // Without the details only the links are wanted: no series or credit names.
+  const ids = withNames ? [...new Set([item.seriesId, ...Object.values(item.creditIds).flat()].filter(isQid))] : [];
   const names = ids.length ? ((await cached("wikidata-names", `${language}:${ids.join("|")}`, () => loadNames(ids, fetcher, language), TTL.wiki)) ?? {}) : {};
 
   const credits: Credits = {};
@@ -83,11 +100,11 @@ export const gameFacts = async (qid: string, fetcher: Fetch | null, language: st
         name,
         ordinal: item.ordinal,
         url: named.site
-          ? `https://${named.site.slice(0, -"wiki".length)}.wikipedia.org/wiki/${wikiSlug(named.page)}`
+          ? wikipediaUrl(named.site, named.page)
           : `https://www.wikidata.org/wiki/${item.seriesId}`,
       }
     : null;
-  return { series, description: item.description, enwiki: item.enwiki, credits };
+  return { series, description: item.description, enwiki: item.enwiki, wikiUrl: item.wikiUrl, itchUrl: item.itchUrl, credits };
 };
 
 /** The Wikidata item whose Steam application ID (P1733) is `appid`. */

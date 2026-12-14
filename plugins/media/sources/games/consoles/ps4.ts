@@ -75,7 +75,7 @@ export const resolvePs4Card = async (id: string, fetcher: Fetch | null): Promise
     compat: state.settings.showCompatibility
       ? { labelKey: "compatibilityShadps4", tone: toTone(info.status), url: "" }
       : null,
-    links: (wiki, emuWiki) => ({ page: emuWiki || wiki?.url || issueUrl, more: issueUrl }),
+    links: (wiki, emuWiki) => ({ page: wiki?.url || emuWiki || issueUrl, more: issueUrl }),
   };
 };
 

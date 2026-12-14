@@ -88,6 +88,10 @@
       "showGames": {
         "label": "Mostra schede dei giochi",
         "description": "Schede dei giochi per PC e console."
+      },
+      "itchMinRatings": {
+        "label": "Valutazioni itch.io minime",
+        "description": "Un gioco venduto solo su itch.io ottiene una scheda con almeno questo numero di valutazioni. L'icona di itch.io sulle schede Steam e GOG non ha limiti."
       }
     },
     "template": {
@@ -174,7 +178,8 @@
         "unknown": "Unknown"
       },
       "viewSteam": "Steam",
-      "viewGog": "GOG (DRM-free)"
+      "viewGog": "GOG (DRM-free)",
+      "viewItch": "itch.io"
     }
   }
 }

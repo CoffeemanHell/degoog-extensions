@@ -6,7 +6,9 @@ import { contentLanguage, language, translator } from "../../core/locale.ts";
 import { nameWords, normalizeName } from "./util/url.ts";
 import { optional, withTimeout } from "../../core/http.ts";
 import { GOG_MIN_REVIEWS, gogGame, gogUrl, type GogGame } from "./pc/gog.ts";
+import { itchGames, itchPageOf, type ItchGame } from "./pc/itch.ts";
 import { protonTier } from "./pc/proton.ts";
+import { itchMinRatings } from "./query.ts";
 import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
@@ -84,11 +86,16 @@ const creditsOf = async (
   };
 };
 
-/** The Wikipedia summary is wanted for its text, or for the Wikidata item behind the facts. */
-const wantsWiki = () => state.settings.showDescription || wantsFacts();
-
 const factsOf = (qid: string | null | undefined, fetcher: Fetch | null, language: string, until: number) =>
   wantsFacts() && qid ? optional(gameFacts(qid, fetcher, language), until) : Promise.resolve(null);
+
+/** A PC card always reads the game's item, for its Wikipedia and itch.io links; series and credit names only with the details. */
+const pcFactsOf = (qid: string | null | undefined, fetcher: Fetch | null, language: string, until: number) =>
+  qid ? optional(gameFacts(qid, fetcher, language, { names: wantsFacts() }), until) : Promise.resolve(null);
+
+/** The same game's itch.io page: Wikidata's link (P7294), else a game of that name by one of the store's makers. */
+const itchLinkOf = async (title: string, store: { developers: string[]; publishers: string[] }, facts: GameFacts | null, fetcher: Fetch | null, until: number) =>
+  facts?.itchUrl || ((await optional(itchPageOf(title, [...store.developers, ...store.publishers], fetcher), until)) ?? "");
 
 /** With details on, the Wikidata description ("2015 action role-playing video game") stands in for year and genres. */
 const describedMeta = (facts: GameFacts | null, fallback: string[]) =>
@@ -196,6 +203,7 @@ const renderPsResult = async (platform: Console, rows: Row[], fetcher: Fetch | n
 /** Store logos from Simple Icons (CC0, simpleicons.org); drawn in the text colour. */
 const STORE_ICONS: Readonly<Record<string, string>> = Object.freeze({
   steam: "M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z",
+  itch: "M3.13 1.338C2.08 1.96.02 4.328 0 4.95v1.03c0 1.303 1.22 2.45 2.325 2.45 1.33 0 2.436-1.102 2.436-2.41 0 1.308 1.07 2.41 2.4 2.41 1.328 0 2.362-1.102 2.362-2.41 0 1.308 1.137 2.41 2.466 2.41h.024c1.33 0 2.466-1.102 2.466-2.41 0 1.308 1.034 2.41 2.363 2.41 1.33 0 2.4-1.102 2.4-2.41 0 1.308 1.106 2.41 2.435 2.41C22.78 8.43 24 7.282 24 5.98V4.95c-.02-.62-2.082-2.99-3.13-3.612-3.253-.114-5.508-.134-8.87-.133-3.362 0-7.945.053-8.87.133zm6.376 6.477a2.74 2.74 0 0 1-.468.602c-.5.49-1.19.795-1.947.795a2.786 2.786 0 0 1-1.95-.795c-.182-.178-.32-.37-.446-.59-.127.222-.303.412-.486.59a2.788 2.788 0 0 1-1.95.795c-.092 0-.187-.025-.264-.052-.107 1.113-.152 2.176-.168 2.95v.005l-.006 1.167c.02 2.334-.23 7.564 1.03 8.85 1.952.454 5.545.662 9.15.663 3.605 0 7.198-.21 9.15-.664 1.26-1.284 1.01-6.514 1.03-8.848l-.006-1.167v-.004c-.016-.775-.06-1.838-.168-2.95-.077.026-.172.052-.263.052a2.788 2.788 0 0 1-1.95-.795c-.184-.178-.36-.368-.486-.59-.127.22-.265.412-.447.59a2.786 2.786 0 0 1-1.95.794c-.76 0-1.446-.303-1.948-.793a2.74 2.74 0 0 1-.468-.602 2.738 2.738 0 0 1-.463.602 2.787 2.787 0 0 1-1.95.794h-.16a2.787 2.787 0 0 1-1.95-.793 2.738 2.738 0 0 1-.464-.602zm-2.004 2.59v.002c.795.002 1.5 0 2.373.953.687-.072 1.406-.108 2.125-.107.72 0 1.438.035 2.125.107.873-.953 1.578-.95 2.372-.953.376 0 1.876 0 2.92 2.934l1.123 4.028c.832 2.995-.266 3.068-1.636 3.07-2.03-.075-3.156-1.55-3.156-3.025-1.124.184-2.436.276-3.748.277-1.312 0-2.624-.093-3.748-.277 0 1.475-1.125 2.95-3.156 3.026-1.37-.004-2.468-.077-1.636-3.072l1.122-4.027c1.045-2.934 2.545-2.934 2.92-2.934zM12 12.714c-.002.002-2.14 1.964-2.523 2.662l1.4-.056v1.22c0 .056.56.033 1.123.007.562.026 1.124.05 1.124-.008v-1.22l1.4.055C14.138 14.677 12 12.713 12 12.713z",
   gog: "M7.15 15.24H4.36a.4.4 0 0 0-.4.4v2c0 .21.18.4.4.4h2.8v1.32h-3.5c-.56 0-1.02-.46-1.02-1.03v-3.39c0-.56.46-1.02 1.03-1.02h3.48v1.32zM8.16 11.54c0 .58-.47 1.05-1.05 1.05H2.63v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4H4.39a.4.4 0 0 0-.41.4v2.02c0 .23.18.4.4.4H6v1.35H3.68c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04H7.1c.58 0 1.05.47 1.05 1.04v5.86zM21.36 19.36h-1.32v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.42c0-.56.46-1.02 1.03-1.02h5.61v5.44zM21.37 11.54c0 .58-.47 1.05-1.05 1.05h-4.48v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4h-2.03a.4.4 0 0 0-.4.4v2.02c0 .23.18.4.4.4h1.62v1.35H16.9c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04h3.43c.58 0 1.05.47 1.05 1.04v5.86zM13.72 4.64h-3.44c-.58 0-1.04.47-1.04 1.04v3.44c0 .58.46 1.04 1.04 1.04h3.44c.57 0 1.04-.46 1.04-1.04V5.68c0-.57-.47-1.04-1.04-1.04m-.3 1.75v2.02a.4.4 0 0 1-.4.4h-2.03a.4.4 0 0 1-.4-.4V6.4c0-.22.17-.4.4-.4H13c.23 0 .4.18.4.4zM12.63 13.92H9.24c-.57 0-1.03.46-1.03 1.02v3.39c0 .57.46 1.03 1.03 1.03h3.39c.57 0 1.03-.46 1.03-1.03v-3.39c0-.56-.46-1.02-1.03-1.02m-.3 1.72v2a.4.4 0 0 1-.4.4v-.01H9.94a.4.4 0 0 1-.4-.4v-1.99c0-.22.18-.4.4-.4h2c.22 0 .4.18.4.4zM23.49 1.1a1.74 1.74 0 0 0-1.24-.52H1.75A1.74 1.74 0 0 0 0 2.33v19.34a1.74 1.74 0 0 0 1.75 1.75h20.5A1.74 1.74 0 0 0 24 21.67V2.33c0-.48-.2-.92-.51-1.24m0 20.58a1.23 1.23 0 0 1-1.24 1.24H1.75A1.23 1.23 0 0 1 .5 21.67V2.33a1.23 1.23 0 0 1 1.24-1.24h20.5a1.24 1.24 0 0 1 1.24 1.24v19.34z",
 });
 
@@ -245,13 +253,16 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
   const language = contentLanguage(context?.locale);
-  const factsTask = wantsFacts() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : Promise.resolve(null);
-  const [artwork, proton, gog, { facts, credits }] = await Promise.all([
+  const factsTask = optional(steamGameQid(game.appid, fetcher), until).then((qid) => pcFactsOf(qid, fetcher, language, until));
+  const [artwork, proton, gog, { facts, credits, itch }] = await Promise.all([
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
     // Credits start as soon as the facts are in, not after the cover and the other lookups.
-    factsTask.then(async (facts) => ({ facts, credits: await creditsOf(game, facts, fetcher, until) })),
+    factsTask.then(async (facts) => {
+      const [credits, itch] = await Promise.all([creditsOf(game, facts, fetcher, until), itchLinkOf(game.name, game, facts, fetcher, until)]);
+      return { facts, credits, itch };
+    }),
   ]);
 
   const details = state.settings.showDetails;
@@ -259,14 +270,14 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
     poster: artwork?.url && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(artwork.url) : "",
     meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), details ? esc(game.tags.join(", ")) : ""])],
     title: game.name,
-    href: steamUrl,
+    href: facts?.wikiUrl || steamUrl,
     lines: details
       ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body:
       `<div class="media-game-links">${storeLink(steamUrl, "steam", "viewSteam")}` +
-      `${gog ? storeLink(gog, "gog", "viewGog") : ""}</div>`,
+      `${gog ? storeLink(gog, "gog", "viewGog") : ""}${itch ? storeLink(itch, "itch", "viewItch") : ""}</div>`,
   });
 };
 
@@ -285,25 +296,53 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | und
 };
 
 /** A PC game Steam does not sell (often an older one), from GOG. */
-const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, credits: Credits, context?: Ctx): GameTab => ({
+const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, credits: Credits, itch: string, context?: Ctx): GameTab => ({
   label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
   panel: card({
     poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
     meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""])],
     title: game.title,
-    href: game.url,
+    href: wiki?.url || facts?.wikiUrl || game.url,
     lines: state.settings.showDetails ? [...creditLines(credits), ...seriesLine(facts?.series)] : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
-    body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
+    body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}${itch ? storeLink(itch, "itch", "viewItch") : ""}</div>`,
   }),
 });
 
 const renderGog = async (game: GogGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const language = contentLanguage(context?.locale);
-  const wiki = wantsWiki() ? await optional(fetchWikiSummary(game.title, fetcher, "PC", language), until) : null;
-  const facts = await factsOf(wiki?.qid, fetcher, language, until);
-  return gogTab(game, wiki, facts, await creditsOf(game, facts, fetcher, until), context);
+  const wiki = await optional(fetchWikiSummary(game.title, fetcher, "PC", language), until);
+  const facts = await pcFactsOf(wiki?.qid, fetcher, language, until);
+  const [credits, itch] = await Promise.all([creditsOf(game, facts, fetcher, until), itchLinkOf(game.title, game, facts, fetcher, until)]);
+  return gogTab(game, wiki, facts, credits, itch, context);
 };
+
+/** A game sold only on itch.io; its page is its store page. */
+const itchTab = (game: ItchGame, wiki: Wiki | null, facts: GameFacts | null, credits: Credits, context?: Ctx): GameTab => ({
+  label: `${game.title} (itch.io)`,
+  panel: card({
+    poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
+    meta: [t("platform.pc"), ...describedMeta(facts, [state.settings.showDetails ? esc(game.genre) : ""])],
+    title: game.title,
+    href: wiki?.url || facts?.wikiUrl || game.url,
+    lines: state.settings.showDetails
+      ? [...(game.platforms.length ? [line("platforms", esc(game.platforms.join(", ")))] : []), ...creditLines(credits), ...seriesLine(facts?.series)]
+      : [],
+    plot: state.settings.showDescription ? esc(wiki?.extract || game.text) : "",
+    body: `<div class="media-game-links">${storeLink(game.url, "itch", "viewItch")}</div>`,
+  }),
+});
+
+const renderItch = async (game: ItchGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
+  const language = contentLanguage(context?.locale);
+  const wiki = await optional(fetchWikiSummary(game.title, fetcher, "PC", language, { onlyExact: true }), until);
+  const facts = await pcFactsOf(wiki?.qid, fetcher, language, until);
+  return itchTab(game, wiki, facts, await creditsOf({ developers: [game.author] }, facts, fetcher, until), context);
+};
+
+/** The most rated itch.io game of exactly this name, if it has enough ratings. */
+const findItch = async (title: string, fetcher: Fetch | null) =>
+  (await itchGames(title, fetcher)).find((game) => game.ratings >= itchMinRatings()) ?? null;
 
 const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
   const game = await gogGame(title, fetcher).catch(() => null);
@@ -313,8 +352,8 @@ const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
 type CardExtras = { wiki: Wiki | null; facts: GameFacts | null; credits: Credits; emuWiki: string | null; coverUrl: string; region: boolean };
 
 const renderCard = (game: ConsoleCard, { wiki, facts, credits, emuWiki, coverUrl, region }: CardExtras) => {
-  // A summary read only for the series item does not take over the title link.
-  const links = game.links(state.settings.showDescription ? wiki : null, emuWiki);
+  // The title opens the game's Wikipedia page whenever there is one, description shown or not.
+  const links = game.links(wiki, emuWiki);
 
   return card({
     poster: coverUrl,
@@ -352,7 +391,8 @@ const renderTarget = async (
       if (artwork?.title) game.name = artwork.title;
     }
     const language = contentLanguage(context?.locale);
-    const wikiTask = wantsWiki() ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : Promise.resolve(null);
+    // Read even with the description off: the title opens the game's Wikipedia page.
+    const wikiTask = optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until);
     const [artwork, { wiki, facts, credits }, emuWikiPage, named] = await Promise.all([
       artworkTask,
       // Facts and credits start as soon as the summary names the Wikidata item.
@@ -431,7 +471,9 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
   const steamMissed = platforms.includes("pc") && !(await pcSearch).length;
   const until = plain.until ?? searchDeadline();
   const gog = steamMissed ? await optional(findGog(title, fetcher, plain), Math.min(until, Date.now() + GOG_WAIT_MS)) : null;
-  if (steamMissed && !gog) return [];
+  // Steam and GOG both missed: a game sold only on itch.io.
+  const itch = steamMissed && !gog ? await optional(findItch(title, fetcher), until) : null;
+  if (steamMissed && !gog && !itch) return [];
   const [psTabs, pcAll] = await Promise.all([
     Promise.all(
       consoleRows.map(async (search): Promise<GameTab[]> => {
@@ -441,7 +483,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
-    gog ? [await renderGog(gog, fetcher, context, until)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
+    gog ? [await renderGog(gog, fetcher, context, until)] : itch ? [await renderItch(itch, fetcher, context, until)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
   ]);
   // A hinted search has no PC tabs; it may fill the media slot's six.
   const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;

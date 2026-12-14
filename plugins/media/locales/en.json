@@ -87,6 +87,10 @@
       "showGames": {
         "label": "Show game cards",
         "description": "PC and console game cards."
+      },
+      "itchMinRatings": {
+        "label": "Minimum itch.io ratings",
+        "description": "A game sold only on itch.io gets a card with at least this many ratings. The itch.io icon on Steam and GOG cards has no limit."
       }
     },
     "template": {
@@ -173,7 +177,8 @@
         "unknown": "Unknown"
       },
       "viewSteam": "Steam",
-      "viewGog": "GOG (DRM-free)"
+      "viewGog": "GOG (DRM-free)",
+      "viewItch": "itch.io"
     }
   }
 }

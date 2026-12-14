@@ -88,6 +88,10 @@
       "showGames": {
         "label": "Oyun kartlarını göster",
         "description": "PC ve konsol oyun kartları."
+      },
+      "itchMinRatings": {
+        "label": "En az itch.io oyu",
+        "description": "Yalnız itch.io'da satılan bir oyun en az bu kadar oyla kart alır. Steam ve GOG kartlarındaki itch.io ikonunda sınır yoktur."
       }
     },
     "template": {
@@ -174,7 +178,8 @@
         "unknown": "Bilinmiyor"
       },
       "viewSteam": "Steam",
-      "viewGog": "GOG (DRM'siz)"
+      "viewGog": "GOG (DRM'siz)",
+      "viewItch": "itch.io"
     }
   }
 }

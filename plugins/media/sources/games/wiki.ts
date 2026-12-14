@@ -20,7 +20,8 @@ const withoutQualifier = (title: string) => {
   return (open >= 0 && title.endsWith(")") ? title.slice(0, open) : title).trim();
 };
 
-const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch | null): Promise<string[]> => {
+/** `onlyExact`: no near names; for a small game a near name is usually another game. */
+const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch | null, onlyExact = false): Promise<string[]> => {
   const query = new URLSearchParams({
     action: "query",
     list: "search",
@@ -38,7 +39,7 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
     const exact = titles.filter(
       (candidate) => withoutQualifier(candidate.toLowerCase()) === needle,
     );
-    return exact.length ? exact : titles.slice(0, 3);
+    return exact.length || onlyExact ? exact : titles.slice(0, 3);
   } catch (error) {
     debug("wikipedia search failed:", error);
     return [title];
@@ -117,11 +118,11 @@ const wikidataGameSummary = async (title: string, hint: string, fetcher: Fetch |
   }
 };
 
-const loadWikipediaSummary = async (title: string, hint: string, fetcher: Fetch | null, language = "en"): Promise<Wiki | null> => {
+const loadWikipediaSummary = async (title: string, hint: string, fetcher: Fetch | null, language = "en", onlyExact = false): Promise<Wiki | null> => {
   const viaWikidata = await wikidataGameSummary(title, hint, fetcher, language);
   if (viaWikidata) return viaWikidata;
   let found: { candidate: string; summary: Wiki } | null = null;
-  for (const candidate of await searchWikipediaTitles(title, hint, fetcher)) {
+  for (const candidate of await searchWikipediaTitles(title, hint, fetcher, onlyExact)) {
     const summary = await getWikipediaSummary(candidate, fetcher);
     if (!summary) continue;
     // Only a game article: the first hit for an odd title can be e.g. "List of Nintendo DS games".
@@ -140,13 +141,13 @@ const loadWikipediaSummary = async (title: string, hint: string, fetcher: Fetch 
   }
 };
 
-export const fetchWikiSummary = (title: unknown, fetcher: Fetch | null, hint = "PS3", language = "en") => {
+export const fetchWikiSummary = (title: unknown, fetcher: Fetch | null, hint = "PS3", language = "en", { onlyExact = false } = {}) => {
   const name = String(title ?? "").trim();
   if (!name) return Promise.resolve(null);
   return cached(
     "wiki",
-    `${language}:${hint}:${name.toLowerCase()}`,
-    () => loadWikipediaSummary(name, hint, fetcher, language),
+    `${language}:${hint}:${onlyExact ? "exact:" : ""}${name.toLowerCase()}`,
+    () => loadWikipediaSummary(name, hint, fetcher, language, onlyExact),
     TTL.wiki,
   );
 };

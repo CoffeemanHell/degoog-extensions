@@ -1,0 +1,3 @@
+[test]
+# Lists the plugin keeps on disk go to a throwaway folder, never into the repo.
+preload = ["./tests/setup.mjs"]

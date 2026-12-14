@@ -142,6 +142,16 @@ export const SETTINGS_SCHEMA: Field[] = [
     description: "A plain search only shows games with at least this many Steam reviews.",
     visibleWhen: { key: "pcPlainSearch", equals: "true" },
   },
+  {
+    key: "itchMinRatings",
+    label: "Minimum itch.io ratings",
+    type: "number",
+    min: "0",
+    default: "100",
+    fieldset: "PC",
+    description: "A game sold only on itch.io gets a card with at least this many ratings. The itch.io icon on Steam and GOG cards has no limit.",
+    visibleWhen: { key: "pcPlainSearch", equals: "true" },
+  },
 ];
 
 export type Settings = {
@@ -156,6 +166,7 @@ export type Settings = {
   pcPlainSearch: boolean;
   pcLooseMatches: boolean;
   pcMinReviews: string;
+  itchMinRatings: string;
 };
 
 export const toSettings = (read: (field: Field) => boolean | string) =>

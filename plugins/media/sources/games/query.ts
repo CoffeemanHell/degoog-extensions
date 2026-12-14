@@ -151,6 +151,11 @@ export const analyzeQuery = (query: unknown): Analysis | null => {
   return names.length ? { kind: "pc", names } : null;
 };
 
+export const itchMinRatings = () => {
+  const value = Number.parseInt(state.settings.itchMinRatings, 10);
+  return Number.isInteger(value) && value >= 0 ? value : Number(DEFAULT_SETTINGS.itchMinRatings);
+};
+
 export const pcMinReviews = () => {
   const value = Number.parseInt(state.settings.pcMinReviews, 10);
   return Number.isInteger(value) && value >= 0 ? value : Number(DEFAULT_SETTINGS.pcMinReviews);
