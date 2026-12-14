@@ -1,12 +1,12 @@
-# degoog-extensions
+# kao-sources
 
 A [degoog](https://degoog-org.github.io/docs/index.html) Store repository.
 
 | Extension | What it does |
 | --- | --- |
-| [Media](plugins/media/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam (GOG for the rest) and console games (PS1–PS4, GameCube, Wii, Wii U, DS, 3DS, Switch) with emulator compatibility where it is known |
+| [kaos-Machine](plugins/media/README.md) | Movie, TV, book and game cards in one slot: TMDB with the source novel as a tab, books for ISBNs and queries like `1984 book`, PC games from Steam (GOG for the rest) and console games (PS1–PS4, GameCube, Wii, Wii U, DS, 3DS, Switch) with emulator compatibility where it is known |
 
-Media replaces the former Open Library, EmuCompat and local TMDb (forked from fccview's official extension) extensions.
+kaos-Machine replaces the former Open Library, EmuCompat and local TMDb (forked from fccview's official extension) extensions.
 
 ## Install
 
