@@ -116,15 +116,23 @@ const unlinked = (value: string) =>
  * Templates, innermost first, in one pass: a list becomes lines, anything else (efn, notes) goes; an
  * unclosed one stays. Each template keeps its name and body apart, so nothing is split twice.
  */
+type Frame = { name: string; body: string; piped: boolean };
+
+const addTo = (frame: Frame, text: string) => {
+  if (frame.piped) frame.body += text;
+  else frame.name += text;
+};
+
+/** What a closed template leaves: a list's items as lines, anything else nothing. */
+const closedText = (frame: Frame) => (LIST_TEMPLATE.test(frame.name.trim()) ? `\n${frame.body}\n` : "");
+
+/** An unclosed template, given back as text. */
+const unclosedText = (frame: Frame) => "{{" + frame.name + (frame.piped ? "|" + frame.body : "");
+
 const withoutTemplates = (value: string) => {
-  type Frame = { name: string; body: string; piped: boolean };
   const outer: Frame[] = [];
   // The text around the templates: no name, and its pipes stay pipes.
   let frame: Frame = { name: "", body: "", piped: true };
-  const add = (text: string) => {
-    if (frame.piped) frame.body += text;
-    else frame.name += text;
-  };
   for (let i = 0; i < value.length; i++) {
     const pair = value.slice(i, i + 2);
     if (pair === "{{") {
@@ -134,20 +142,20 @@ const withoutTemplates = (value: string) => {
     } else if (pair === "}}" && outer.length) {
       const done = frame;
       frame = outer.pop() as Frame;
-      add(LIST_TEMPLATE.test(done.name.trim()) ? `\n${done.body}\n` : "");
+      addTo(frame, closedText(done));
       i++;
     } else if (value[i] === "|" && outer.length) {
       // The first pipe ends the name; the others part list items.
-      if (frame.piped) frame.body += "\n";
-      else frame.piped = true;
+      addTo(frame, frame.piped ? "\n" : "");
+      frame.piped = true;
     } else {
-      add(value[i]);
+      addTo(frame, value[i]);
     }
   }
   while (outer.length) {
     const open = frame;
     frame = outer.pop() as Frame;
-    add("{{" + open.name + (open.piped ? "|" + open.body : ""));
+    addTo(frame, unclosedText(open));
   }
   return frame.body;
 };
