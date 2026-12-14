@@ -11,11 +11,53 @@ const INFOBOX_ROLES = ["director", "producer", "artist"] as const;
 
 const LIST_TEMPLATE = /^(ubl|ubil|unbulleted list|unbulleted|plainlist|plain list|flatlist|hlist|bulleted list)$/i;
 
-const withoutNoise = (text: string) =>
-  text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<ref[^>]*\/>/gi, "")
-    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, "");
+/** indexOf for calls with a growing start: a needle that is gone stays gone, so a whole scan stays linear. */
+const finder = (lower: string, needle: string) => {
+  let found = -2;
+  return (from: number) => {
+    if (found !== -1 && found < from) found = lower.indexOf(needle, from);
+    return found;
+  };
+};
+
+/** Drops each span from `open` to the end endIn finds; an unclosed one stays. One pass: regexes backtracked on many unclosed tags. */
+const withoutSpans = (text: string, open: string, endIn: (lower: string) => (from: number) => number) => {
+  const lower = text.toLowerCase();
+  const opening = finder(lower, open);
+  const endAfter = endIn(lower);
+  let out = "";
+  let kept = 0;
+  for (let start = opening(0); start >= 0; start = opening(Math.max(kept, start + open.length))) {
+    const end = endAfter(start + open.length);
+    if (end < 0) continue;
+    out += text.slice(kept, start);
+    kept = end;
+  }
+  return out + text.slice(kept);
+};
+
+const commentEnd = (lower: string) => {
+  const close = finder(lower, "-->");
+  return (from: number) => {
+    const at = close(from);
+    return at < 0 ? -1 : at + 3;
+  };
+};
+
+/** `<ref … />`, or `<ref …>` up to its `</ref>`. */
+const refEnd = (lower: string) => {
+  const tagEnd = finder(lower, ">");
+  const close = finder(lower, "</ref>");
+  return (from: number) => {
+    const end = tagEnd(from);
+    if (end < 0) return -1;
+    if (lower[end - 1] === "/") return end + 1;
+    const at = close(end);
+    return at < 0 ? -1 : at + 6;
+  };
+};
+
+const withoutNoise = (text: string) => withoutSpans(withoutSpans(text, "<!--", commentEnd), "<ref", refEnd);
 
 /** `{{Infobox video game | key = value | …}}` as key → raw value, split at its own top-level pipes. */
 const infoboxFields = (text: string) => {
@@ -53,7 +95,7 @@ const infoboxFields = (text: string) => {
   return fields;
 };
 
-/** [[Page|Shown name]] → "Shown name", in one pass (a regex backtracks on many unclosed "[["). */
+/** [[Page|Shown name]] → "Shown name" (all after the first pipe, as Wikipedia shows it), in one pass (a regex backtracks on many unclosed "[["). */
 const unlinked = (value: string) =>
   value
     .split("[[")
@@ -62,7 +104,7 @@ const unlinked = (value: string) =>
       if (i === 0) return part;
       if (end < 0) return "[[" + part;
       const link = part.slice(0, end);
-      return link.slice(link.lastIndexOf("|") + 1) + part.slice(end + 2);
+      return link.slice(link.indexOf("|") + 1) + part.slice(end + 2);
     })
     .join("");
 

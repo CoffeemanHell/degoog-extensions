@@ -1612,3 +1612,17 @@ test("infobox credits: many unclosed links do not stall the parser", () => {
     artist: ["Jen", "Darren Korb"],
   });
 });
+
+test("infobox credits: unclosed refs and comments do not stall the parser", () => {
+  for (const noise of ["<ref>", "<!--", "<ref name=x>"]) {
+    const started = Date.now();
+    _internals.parseInfoboxCredits("{{Infobox video game\n| director = " + noise.repeat(20000) + "\n}}");
+    assert.ok(Date.now() - started < 300, noise);
+  }
+  const text = "{{Infobox video game\n| director = A<ref>x|y</ref><!-- note --> B<ref name=z/>\n| artist = C\n}}";
+  assert.deepEqual(_internals.parseInfoboxCredits(text), { director: ["A B"], artist: ["C"] });
+});
+
+test("infobox credits: a link shows the text after its first pipe, like Wikipedia", () => {
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = [[A|B|C]]\n}}"), { artist: ["B|C"] });
+});
