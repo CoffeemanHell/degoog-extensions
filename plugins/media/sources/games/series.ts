@@ -30,7 +30,10 @@ const entities = async (ids: string[], params: Record<string, string>, fetcher: 
 };
 
 const claimItem = (claim: Claim) => (claim.mainsnak?.datavalue?.value as { id?: unknown } | undefined)?.id;
-const ordinalOf = (claim: Claim) => String(claim.qualifiers?.P1545?.[0]?.datavalue?.value ?? "");
+const ordinalOf = (claim: Claim) => {
+  const value = claim.qualifiers?.P1545?.[0]?.datavalue?.value;
+  return typeof value === "string" ? value : "";
+};
 
 /** Of a game's P179 ("part of the series") claims, the first with a P1545 ordinal, else the first. */
 const seriesClaim = (game: Entity | undefined) => {

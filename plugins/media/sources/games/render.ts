@@ -41,7 +41,7 @@ const seriesLine = (series: Series | null | undefined) =>
         line(
           "series",
           `<a class="media-game-series" href="${esc(series.url)}" target="_blank" rel="noopener noreferrer">` +
-            `${esc(series.name)}${series.ordinal ? ` · #${esc(series.ordinal)}` : ""}</a>`,
+            esc(series.name) + (series.ordinal ? " · #" + esc(series.ordinal) : "") + "</a>",
         ),
       ]
     : [];

@@ -55,7 +55,8 @@ const infoboxFields = (text: string) => {
 
 /** "{{ubl|[[Shigenori Soejima]]|Mumon Usuda (''Royal'')}}{{efn|…}}" → ["Shigenori Soejima", "Mumon Usuda"]. */
 const namesIn = (value: string) => {
-  let text = value.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1");
+  // [[Page|Shown name]] → "Shown name"
+  let text = value.replace(/\[\[([^\]]*)\]\]/g, (_, link: string) => link.slice(link.lastIndexOf("|") + 1));
   // Innermost templates first: a list becomes lines, anything else (efn, notes) goes.
   for (let previous = ""; previous !== text; ) {
     previous = text;
@@ -67,7 +68,7 @@ const namesIn = (value: string) => {
   const names = text.split(/\n|<br\s*\/?>|,/i).map((item) =>
     item
       .replace(/\([^()]*\)/g, "") // "(Wii)", "(''Royal'')": platform and edition notes
-      .replace(/''/g, "")
+      .replaceAll("''", "")
       .replace(/^[\s*]+/, "")
       .replace(/\s+/g, " ")
       .trim(),
