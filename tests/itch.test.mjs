@@ -1,8 +1,8 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { itchDownloaded, itchGames, itchIndex, itchPageOf, parseItchPage, resetItch, sameMaker } from "../plugins/media/sources/games/pc/itch.ts";
-import { clearStored, readStored } from "../plugins/media/core/disk-store.ts";
+import { itchDownloaded, itchGames, itchIndex, itchPageOf, parseItchPage, resetItch, sameMaker } from "../plugins/kaos-machine/sources/games/pc/itch.ts";
+import { clearStored, readStored } from "../plugins/kaos-machine/core/disk-store.ts";
 import { cell, itchFetch } from "./itch-fixtures.mjs";
 
 const CELESTE = { id: 2, title: "Celeste", author: "Maddy Makes Games", url: "https://maddymakesgamesinc.itch.io/celeste", ratings: 2713, price: "$19.99", text: "Help Madeline &amp; climb &#039;the mountain&#039;" };

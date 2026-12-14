@@ -1,6 +1,6 @@
 {
-  "media-slot": {
-    "name": "Media",
+  "kaos-machine-slot": {
+    "name": "kaos-Machine",
     "description": "Movie, TV, book and game cards: TMDB details with the source novel as a tab, book cards for ISBNs or \"book 1984\", PC games from Steam and PlayStation title IDs with emulator compatibility.",
     "settings": {
       "apiKey": {

@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const root = new URL("../", import.meta.url);
-const pluginUrl = new URL("plugins/media/", root);
+const pluginUrl = new URL("plugins/kaos-machine/", root);
 const gamesUrl = new URL("sources/games/", pluginUrl);
 const read = (url) => readFile(url, "utf8");
 
@@ -360,7 +360,7 @@ function assertTranslatable(html) {
 /* --------------------------------- shape --------------------------------- */
 
 test("game settings are part of the media slot", async () => {
-  assert.equal(slot.id, "media");
+  assert.equal(slot.id, "kaos-machine");
   for (const field of slot.settingsSchema) {
     if (field.fieldset) assert.equal(typeof field.default, "string", field.key);
     assert.equal(typeof locale[`${slot.id}-slot`].settings[field.key]?.label, "string", field.key);
@@ -377,7 +377,7 @@ test("emu-compat is gone; media carries the games", async () => {
   assert.equal(manifest.plugins.find((item) => item.path === "plugins/emu-compat"), undefined);
   await assert.rejects(read(new URL("plugins/emu-compat/package.json", root)));
   await assert.rejects(read(new URL("plugins/emu-compat/index.ts", root)));
-  assert.ok(manifest.plugins.some((item) => item.path === "plugins/media"));
+  assert.ok(manifest.plugins.some((item) => item.path === "plugins/kaos-machine"));
 });
 
 test("every locale has the same keys as en.json", async () => {
@@ -385,7 +385,7 @@ test("every locale has the same keys as en.json", async () => {
     Object.entries(node).flatMap(([key, value]) =>
       typeof value === "object" ? keys(value, `${prefix}${key}.`) : [`${prefix}${key}`],
     );
-  const gameSetting = new RegExp(`^media-slot\\.settings\\.(${slot.settingsSchema.filter((f) => f.fieldset).map((f) => f.key).join("|")})\\.`);
+  const gameSetting = new RegExp(`^kaos-machine-slot\\.settings\\.(${slot.settingsSchema.filter((f) => f.fieldset).map((f) => f.key).join("|")})\\.`);
   for (const file of await readdir(new URL("locales/", pluginUrl))) {
     const other = JSON.parse(await read(new URL(`locales/${file}`, pluginUrl)));
     const games = (list) => list.filter((key) => key.startsWith("plugin-media.games.") || gameSetting.test(key)).sort();

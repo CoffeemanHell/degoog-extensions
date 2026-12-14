@@ -14,10 +14,10 @@ const decompress = promisify(zstdDecompress);
 const LEVEL = 19;
 
 /**
- * Beside degoog's plugins folder: data/plugins/media → data/cache/media, like the image-search plugin's
+ * Beside degoog's plugins folder: data/plugins/kaos-machine → data/cache/kaos-machine, like the image-search plugin's
  * data/cache/image-search. Derived from where the plugin lives, so no setting or input can move it.
  */
-let base = fileURLToPath(new URL("../../../cache/media/", import.meta.url));
+let base = fileURLToPath(new URL("../../../cache/kaos-machine/", import.meta.url));
 const folder = () => base;
 
 /** Tests keep their lists in a throwaway folder. */

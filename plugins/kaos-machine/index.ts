@@ -75,7 +75,7 @@ const extend = async (tabs: Tab[], ctx: Ctx): Promise<Tab[]> => {
 
 export const slot = {
   isClientExposed: false,
-  id: "media",
+  id: "kaos-machine",
   name: "kaos-Machine",
   position: "above-results",
   slotPositions: ["above-results", "at-a-glance", "above-sidebar", "below-sidebar"],

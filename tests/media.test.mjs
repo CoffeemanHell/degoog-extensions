@@ -1,7 +1,7 @@
 // Run: bun run test  (fake fetch, no network)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { slot } from "../plugins/media/index.ts";
+import { slot } from "../plugins/kaos-machine/index.ts";
 
 const memoryCache = () => {
   const m = new Map();
@@ -383,11 +383,11 @@ test("a film's meta line uses its Wikidata description in the page's language", 
   slot.init({ template: "{{content}}", useCache: memoryCache });
   slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
   let { html } = await slot.execute("inception", { fetch, locale: "en-US" });
-  assert.match(html, /media-meta">2\{\{ t:media-slot\.template\.hoursShort \}\} 28\{\{ t:media-slot\.template\.minutesShort \}\} · 2010 film directed by Christopher Nolan</);
+  assert.match(html, /media-meta">2\{\{ t:kaos-machine-slot\.template\.hoursShort \}\} 28\{\{ t:kaos-machine-slot\.template\.minutesShort \}\} · 2010 film directed by Christopher Nolan</);
   assert.doesNotMatch(html, /Action/);
 
   ({ html } = await slot.execute("inception", { fetch, locale: "tr-TR" }));
-  assert.match(html, /media-meta">2010 · 2\{\{ t:media-slot\.template\.hoursShort \}\} 28\{\{ t:media-slot\.template\.minutesShort \}\} · Action</, "no Turkish description: year and genres stay");
+  assert.match(html, /media-meta">2010 · 2\{\{ t:kaos-machine-slot\.template\.hoursShort \}\} 28\{\{ t:kaos-machine-slot\.template\.minutesShort \}\} · Action</, "no Turkish description: year and genres stay");
   slot.configure({});
 });
 

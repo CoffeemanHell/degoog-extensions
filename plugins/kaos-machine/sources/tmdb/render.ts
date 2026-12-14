@@ -13,7 +13,7 @@ export const DEFAULT_REGION = "US";
 export type Locale = { lang: string | null; region: string };
 export type View = { locale: Locale; dateLocale: string };
 
-const t = translator("media-slot.template");
+const t = translator("kaos-machine-slot.template");
 
 export const localeInfo = (locale?: string): Locale => {
   const m = /^([a-z]{2})(?:[-_]([a-z]{2}))?$/i.exec(String(locale || ""));
