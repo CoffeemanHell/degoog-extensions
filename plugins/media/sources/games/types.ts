@@ -20,7 +20,7 @@ export type Row = { id: string; platform: Console; name: string; region: Region 
 
 export type Compat = { labelKey: string; tone: string; url: string };
 
-export type Wiki = { extract: string; url: string; title?: string };
+export type Wiki = { extract: string; url: string; title?: string; qid?: string };
 
 /** What a console resolver knows about one title ID, before rendering. */
 export type ConsoleCard = {
@@ -41,6 +41,8 @@ export type PcGame = {
   deck: number;
   reviews: number;
   description: string;
+  developers: string[];
+  publishers: string[];
 };
 
 /** How a plain search judges a match: review floor, and whether the query named a game ("… game"). */

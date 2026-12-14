@@ -60,9 +60,17 @@
         "label": "Show PCSX2 compatibility",
         "description": "Show the PCSX2 compatibility rating for PS2 titles."
       },
+      "showSeries": {
+        "label": "Show series",
+        "description": "Name the game's series and its entry number (from Wikidata)."
+      },
+      "showCredits": {
+        "label": "Show credits",
+        "description": "List the developer, publisher, director, producer and artist (from the stores, Wikipedia and Wikidata)."
+      },
       "pcPlainSearch": {
         "label": "PC games on plain searches",
-        "description": "Show a PC game card when a search is exactly a popular Steam game's name. Every such search asks Steam; turn off to keep plain searches local."
+        "description": "Show a game card when a search is a game's name: a popular Steam or GOG game, or a console game (\"mario kart wii\"). Name searches ask Steam. Off: only title IDs (BLUS30464, RMCE01) open a game card."
       },
       "pcLooseMatches": {
         "label": "Similar names on plain searches",
@@ -124,7 +132,13 @@
         "steamDeck": "Steam Deck",
         "compatibilityDuckstation": "DuckStation compatibility",
         "compatibilityAzahar": "Azahar compatibility",
-        "compatibilityCemu": "Cemu compatibility"
+        "compatibilityCemu": "Cemu compatibility",
+        "series": "Series",
+        "developer": "Developer",
+        "publisher": "Publisher",
+        "director": "Director",
+        "producer": "Producer",
+        "artist": "Artist"
       },
       "compat": {
         "unknown": "Unknown",

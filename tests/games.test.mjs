@@ -26,6 +26,8 @@ const _internals = {
   ...(await at("wiki.ts")),
   ...(await at("render.ts")),
   ...(await at("util/url.ts")),
+  ...(await at("series.ts")),
+  ...(await at("credits.ts")),
 };
 
 /* ------------------------------- fixtures -------------------------------- */
@@ -116,7 +118,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const STEAM_APPS = {
   367520: { name: "Hollow Knight", reviews: 509119, year: 2017, deck: 3, tagids: [1628, 1625, 29482],
     platforms: { windows: true, mac: true, steamos_linux: true },
-    descriptions: { english: "Forge your own path in Hollow Knight!", turkish: "Hollow Knight'ta kendi yolunu çiz!" } },
+    descriptions: { english: "Forge your own path in Hollow Knight!", turkish: "Hollow Knight'ta kendi yolunu çiz!" },
+    developers: ["Team Cherry"], publishers: ["Team Cherry"] },
   999: { name: "Hollow Knight Fan Remake", reviews: 50, year: 2020, deck: 0, tagids: [1625],
     platforms: { windows: true, mac: false, steamos_linux: false }, proton: "gold" },
   998: { name: "Hollow Knight Demo", reviews: 20, deck: 0, tagids: [],
@@ -178,7 +181,11 @@ function pcResponse(url, apps) {
         type: app.type,
         // Steam localises names too ("ELDEN RING" stays, others do not); the card must not use it.
         name: language === "english" ? app.name : `${app.name} [${language}]`,
-        basic_info: { short_description: descriptions[language] ?? descriptions.english ?? "" },
+        basic_info: {
+          short_description: descriptions[language] ?? descriptions.english ?? "",
+          developers: (app.developers ?? []).map((name) => ({ name })),
+          publishers: (app.publishers ?? []).map((name) => ({ name })),
+        },
         tagids: app.tagids,
         reviews: { summary_filtered: { review_count: app.reviews } },
         release: app.year ? { steam_release_date: Date.UTC(app.year, 5, 1) / 1000 } : {},
@@ -204,13 +211,19 @@ function fakeFetch({
   azahar = AZAHAR_LIST, cemuDown = false, stalled = [], // hosts that never answer
   stalledPaths = [], delays = {}, // URL parts that never answer; ms of delay per host
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
+  wikidataPlatform = "Q10683", // the P400 item Wikidata lists the game on (PS3)
+  wikidataFacts = null, // QID → entity, as for wikidataStub: series, descriptions, credits
+  steamQids = {}, // Steam appid → QID (P1733)
+  wikidataStatus = 0, // e.g. 429: Wikidata refuses every request
+  infoboxes = {}, // English Wikipedia page → wikitext of its first section
+  infoboxStatus = 0, // e.g. 500: the infobox request fails
 } = {}) {
   const calls = [];
   const urls = [];
   const wikidata = (url) => {
     const params = url.searchParams;
     if (params.get("list") === "search") {
-      const ok = wikidataSitelinks && /haswbstatement:P31=Q7889 haswbstatement:P400=Q10683 /.test(params.get("srsearch"));
+      const ok = wikidataSitelinks && new RegExp(`haswbstatement:P31=Q7889 haswbstatement:\\S*P400=${wikidataPlatform}[ |]`).test(params.get("srsearch"));
       return json({ query: { search: ok ? [{ title: "Q1653694" }] : [] } });
     }
     const wanted = (params.get("sitefilter") ?? "").split("|");
@@ -249,9 +262,23 @@ function fakeFetch({
         ? json({ data: sgdbGames })
         : json({ data: [{ url: "https://cdn2.steamgriddb.com/grid/cover.png" }] });
     }
+    if (hostname === "www.wikidata.org" && wikidataStatus) return new Response("", { status: wikidataStatus });
+    if (hostname === "www.wikidata.org" && wikidataFacts) {
+      const params = new URL(url).searchParams;
+      const factsRequest = /claims|labels/.test(params.get("props") ?? "") || /P1733=/.test(params.get("srsearch") ?? "");
+      if (factsRequest) {
+        const hits = Object.fromEntries(Object.entries(steamQids).map(([appid, qid]) => [`haswbstatement:P1733=${appid}`, [qid]]));
+        return wikidataStub(wikidataFacts, { searchHits: hits })(url);
+      }
+    }
     if (hostname === "www.wikidata.org") return wikidataSitelinks ? wikidata(new URL(url)) : new Response("", { status: 404 });
     if (hostname === "en.wikipedia.org") {
       const params = new URL(url).searchParams;
+      if (params.get("action") === "parse") {
+        if (infoboxStatus) return new Response("", { status: infoboxStatus });
+        const wikitext = infoboxes[params.get("page")];
+        return wikitext ? json({ parse: { title: params.get("page"), wikitext } }) : json({ error: { code: "missingtitle" } });
+      }
       // Only the Turkish Wikipedia has a translation of the article.
       if (params.get("prop") === "langlinks") {
         const links = params.get("lllang") === "tr" ? [{ lang: "tr", "*": "Skate 3 (oyun)" }] : [];
@@ -259,7 +286,7 @@ function fakeFetch({
       }
       return pathname.endsWith("/api.php")
         ? json({ query: { search: [{ title: "Skate 3" }] } })
-        : json({ extract: "Skate 3 is a skateboarding video game." });
+        : json({ extract: "Skate 3 is a skateboarding video game.", wikibase_item: "Q1653694" });
     }
     if (hostname === "tr.wikipedia.org" && pathname.endsWith("/Skate_3_(oyun)")) {
       return json({ extract: "Skate 3, bir kaykay video oyunudur." });
@@ -521,6 +548,8 @@ test("searchPc strict keeps exact, popular matches", async () => {
     deck: 3,
     reviews: 509119,
     description: "Forge your own path in Hollow Knight!",
+    developers: ["Team Cherry"],
+    publishers: ["Team Cherry"],
   });
 });
 
@@ -1195,9 +1224,17 @@ test("a Steam miss falls back to an exact GOG match", async () => {
   assert.match(html, /gog\.com\/en\/game\/fallout_2/);
   assert.match(html, /1998/);
   assert.match(html, /Role-playing, Turn-based/);
-  assert.match(html, /images\.gog-statics\.com%2Ffallout2\.jpg/);
+  assert.match(html, /images\.gog-statics\.com%2Ffallout2\.webp/, "GOG serves the cover as WebP too");
   assert.doesNotMatch(html, /store\.steampowered\.com/);
   assertTranslatable(html);
+});
+
+test("a GOG card shows the game's Wikipedia summary, found on the PC platforms", async () => {
+  // Wikidata lists old GOG games on MS-DOS (Q170434), not on "personal computer".
+  await setup({ wikidataSitelinks: { enwiki: "Skate 3" }, wikidataPlatform: "Q170434" });
+  const { html } = await run("fallout 2");
+  assert.equal(nameOf(html), "Fallout 2");
+  assert.match(html, /Skate 3 is a skateboarding video game\./);
 });
 
 test("a GOG match under the review floor needs a game word", async () => {
@@ -1318,4 +1355,313 @@ test("accents do not hide a game: pokemon finds Pokémon", async () => {
   await setup({ settings: { showDescription: "false" } });
   assert.equal(nameOf((await run("pokemon sword nintendo switch")).html), "Pokémon Sword");
   assert.equal(_internals.normalizeName("Ōkami"), "okami");
+});
+
+/* ------------------------------ series, facts ------------------------------ */
+
+const claim = (id, ordinal) => ({
+  mainsnak: { datavalue: { value: { id } } },
+  qualifiers: ordinal ? { P1545: [{ datavalue: { value: ordinal } }] } : {},
+});
+
+/**
+ * Wikidata answers from `entities` (QID → { claims, labels, descriptions, sitelinks }, plain strings
+ * for labels/descriptions/sitelinks) and `searchHits` (srsearch → QIDs); Wikipedia summaries from `summaries`.
+ */
+function wikidataStub(entities, { searchHits = {}, summaries = {} } = {}) {
+  const fetcher = async (url) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    fetcher.urls.push(url);
+    if (hostname === "www.wikidata.org" && searchParams.get("action") === "wbgetentities") {
+      const languages = (searchParams.get("languages") ?? "").split("|");
+      const sites = (searchParams.get("sitefilter") ?? "").split("|");
+      const values = (map = {}, keys) =>
+        Object.fromEntries(Object.entries(map).filter(([key]) => keys.includes(key)).map(([key, value]) => [key, { value }]));
+      const result = Object.fromEntries(
+        searchParams.get("ids").split("|").map((id) => {
+          const entity = entities[id] ?? {};
+          return [id, {
+            id,
+            claims: entity.claims ?? {},
+            labels: values(entity.labels, languages),
+            descriptions: values(entity.descriptions, languages),
+            sitelinks: Object.fromEntries(
+              Object.entries(entity.sitelinks ?? {}).filter(([site]) => sites.includes(site)).map(([site, title]) => [site, { site, title }]),
+            ),
+          }];
+        }),
+      );
+      return json({ entities: result });
+    }
+    if (hostname === "www.wikidata.org" && searchParams.get("list") === "search") {
+      return json({ query: { search: (searchHits[searchParams.get("srsearch")] ?? []).map((title) => ({ title })) } });
+    }
+    if (hostname.endsWith(".wikipedia.org") && pathname.endsWith("/api.php")) {
+      return json({ query: { search: Object.keys(summaries).map((page) => ({ title: page.replaceAll("_", " ") })) } });
+    }
+    if (hostname.endsWith(".wikipedia.org") && pathname.includes("/page/summary/")) {
+      const summary = summaries[decodeURIComponent(pathname.split("/").pop())];
+      return summary ? json(summary) : new Response("", { status: 404 });
+    }
+    return new Response("", { status: 404 });
+  };
+  fetcher.urls = [];
+  return fetcher;
+}
+
+test("a game's series and entry number come from Wikidata P179 and P1545", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({
+    Q4267401: { claims: { P179: [claim("Q18935909", "3")] }, descriptions: { en: "2015 action role-playing video game" } },
+    Q18935909: { labels: { en: "The Witcher" }, sitelinks: { enwiki: "The Witcher (video game series)" } },
+  });
+  const facts = await _internals.gameFacts("Q4267401", fetcher, "en");
+  assert.deepEqual(facts.series, {
+    name: "The Witcher", ordinal: "3", url: "https://en.wikipedia.org/wiki/The_Witcher_(video_game_series)",
+  });
+  assert.equal(facts.description, "2015 action role-playing video game");
+});
+
+test("of several series claims the numbered one wins; no number keeps the name", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({
+    Q15225985: { claims: { P179: [claim("Q119857452"), claim("Q1083352", "5")] } },
+    Q1083352: { labels: { en: "Persona" }, sitelinks: { enwiki: "Persona (series)" } },
+    Q119857452: { labels: { en: "Megami Tensei" } },
+    Q2521832: { claims: { P179: [claim("Q952606")] } },
+    Q952606: { labels: { en: "Ultima" } },
+  });
+  assert.deepEqual((await _internals.gameFacts("Q15225985", fetcher, "en")).series, {
+    name: "Persona", ordinal: "5", url: "https://en.wikipedia.org/wiki/Persona_(series)",
+  });
+  assert.deepEqual((await _internals.gameFacts("Q2521832", fetcher, "en")).series, {
+    name: "Ultima", ordinal: "", url: "https://www.wikidata.org/wiki/Q952606",
+  });
+});
+
+test("a series label falls back to English, then to the sitelink title; trwiki link wins for tr", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({
+    Q838707: { claims: { P179: [claim("Q188196", "6")] } },
+    Q188196: { labels: { en: "Mario Kart" }, sitelinks: { enwiki: "Mario Kart", trwiki: "Mario Kart" } },
+    Q1: { claims: { P179: [claim("Q2")] } },
+    Q2: { sitelinks: { enwiki: "Some Series" } },
+    Q3: { claims: { P179: [claim("Q4")] } },
+    Q4: {},
+  });
+  assert.deepEqual((await _internals.gameFacts("Q838707", fetcher, "tr")).series, {
+    name: "Mario Kart", ordinal: "6", url: "https://tr.wikipedia.org/wiki/Mario_Kart",
+  });
+  assert.equal((await _internals.gameFacts("Q1", fetcher, "en")).series?.name, "Some Series");
+  assert.equal((await _internals.gameFacts("Q3", fetcher, "en")).series, null, "a series with no name gives no line");
+});
+
+test("no P179 means no series; descriptions stay in their language; a Steam app id finds its item", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub(
+    { Q23013817: { descriptions: { en: "2016 indie farming simulation role-playing video game" } } },
+    {
+      searchHits: { "haswbstatement:P1733=292030": ["Q4267401"] },
+      summaries: { Mario_Kart_Wii: { extract: "Mario Kart Wii is a kart racing video game.", wikibase_item: "Q838707" } },
+    },
+  );
+  const facts = await _internals.gameFacts("Q23013817", fetcher, "tr");
+  assert.equal(facts.series, null);
+  assert.equal(facts.description, "");
+  assert.equal(await _internals.steamGameQid(292030, fetcher), "Q4267401");
+  assert.equal(await _internals.steamGameQid(1, fetcher), null);
+  assert.equal((await _internals.fetchWikiSummary("Mario Kart Wii", fetcher, "Wii"))?.qid, "Q838707");
+});
+
+/* ------------------------------ series line ------------------------------ */
+
+const GAME_FACTS = {
+  Q20: { claims: { P179: [claim("Q21", "1")] }, descriptions: { en: "2017 metroidvania video game" }, sitelinks: { enwiki: "Hollow Knight" } },
+  Q21: { labels: { en: "Hollow Knight" }, sitelinks: { enwiki: "Hollow Knight (series)" } },
+  Q1653694: { claims: { P179: [claim("Q31789025", "3")], P178: [claim("Q100")], P57: [claim("Q101")] } },
+  Q100: { labels: { en: "EA Black Box" } },
+  Q101: { labels: { en: "Some Director" } },
+  Q31789025: { labels: { en: "Skate" }, sitelinks: { enwiki: "Skate (series)" } },
+};
+const seriesSetup = (settings = {}, options = {}) =>
+  setup({ settings, wikidataFacts: GAME_FACTS, steamQids: { 367520: "Q20" }, ...options });
+const seriesText = (html) => /class="media-game-series"[^>]*>([^<]*)</.exec(html)?.[1] ?? null;
+const factRequests = (fetcher) => fetcher.urls.filter((u) => /wikidata\.org/.test(u) && /props=claims|P1733/.test(decodeURIComponent(u))).length;
+
+test("every game card names its series and entry number", async () => {
+  await seriesSetup();
+  let { html } = await run("hollow knight");
+  assert.equal(seriesText(html), "Hollow Knight · #1", "Steam card");
+  assert.match(html, /href="https:\/\/en\.wikipedia\.org\/wiki\/Hollow_Knight_\(series\)"/);
+  assertTranslatable(html);
+  ({ html } = await run("fallout 2"));
+  assert.equal(seriesText(html), "Skate · #3", "GOG card, from its Wikipedia summary's item");
+  ({ html } = await run("BLUS30464"));
+  assert.equal(seriesText(html), "Skate · #3", "console card");
+  assertTranslatable(html);
+});
+
+test("the series line follows its toggles and costs nothing when off", async () => {
+  await seriesSetup({ showSeries: "false" });
+  assert.equal(seriesText((await run("hollow knight")).html), null);
+  const fetcher = await seriesSetup({ showDetails: "false" });
+  assert.equal(seriesText((await run("BLUS30464")).html), null);
+  assert.equal(factRequests(fetcher), 0, "no Wikidata request with the details off");
+  await seriesSetup({ showDescription: "false" });
+  const { html } = await run("BLUS30464");
+  assert.equal(seriesText(html), "Skate · #3", "the summary is still read for its item");
+  assert.doesNotMatch(html, /skateboarding video game/, "but its text is not shown");
+});
+
+test("a Wikidata outage keeps the card and its description", async () => {
+  await seriesSetup({}, { wikidataStatus: 429 });
+  const { html } = await run("BLUS30464");
+  assert.equal(nameOf(html), "Skate 3");
+  assert.match(html, /Skate 3 is a skateboarding video game\./);
+  assert.equal(seriesText(html), null);
+});
+
+const metaOf = (html) => /class="media-meta">(.*?)<\/div>/.exec(html)?.[1] ?? "";
+
+test("the meta line uses the Wikidata description in the page's language, else stays as it was", async () => {
+  await seriesSetup();
+  let meta = metaOf((await run("hollow knight")).html);
+  assert.match(meta, /2017 metroidvania video game/);
+  assert.doesNotMatch(meta, /Metroidvania, Platformer/, "the description replaces the Steam tags");
+  assert.doesNotMatch(meta, /· 2017 ·/, "and the separate year");
+  await seriesSetup();
+  meta = metaOf((await slot.execute("hollow knight", { ...context, locale: "tr-TR" })).html);
+  assert.doesNotMatch(meta, /metroidvania video game/, "no English description on a Turkish page");
+  assert.match(meta, /2017 · Metroidvania, Platformer/);
+  await seriesSetup({ showDetails: "false" });
+  meta = metaOf((await run("hollow knight")).html);
+  assert.doesNotMatch(meta, /metroidvania video game|Metroidvania, Platformer/);
+});
+
+/* --------------------------------- credits --------------------------------- */
+
+test("infobox credits: lists, links, notes and comments are cleaned", () => {
+  const wikitext = [
+    "{{Infobox video game",
+    "| title = Something",
+    "| developer = [[CD Projekt Red]]{{efn|Additional programming by D3T. Ported by [[Saber Interactive]].}}",
+    "| director = {{ubl|Konrad Tomaszkiewicz|Mateusz Kanik}}<ref>{{Refurl|url=https://x|title=y}}</ref>",
+    "| producer = <!-- Blank because of Wikidata -->",
+    "| artist = {{Unbulleted list|Masayoshi Suto|[[Shigenori Soejima]]|Mumon Usuda (''Royal'')}}{{efn|note}}",
+    "| designer = [[Richard Garriott]]<br>[[Chris Roberts (video game developer)|Chris Roberts]]",
+    "| composer = [[Darren Korb]]",
+    "}}",
+    "'''Something''' is a game.",
+  ].join("\n");
+  assert.deepEqual(_internals.parseInfoboxCredits(wikitext), {
+    director: ["Konrad Tomaszkiewicz", "Mateusz Kanik"],
+    artist: ["Masayoshi Suto", "Shigenori Soejima", "Mumon Usuda"],
+  });
+  const plain = "{{Infobox video game\n| director = {{Plainlist|\n* Yasuyuki Oyagi\n* [[Hideki Konno]] (Wii)\n}}\n| artist = Jen Zee, Joanne Tran\n}}";
+  assert.deepEqual(_internals.parseInfoboxCredits(plain), {
+    director: ["Yasuyuki Oyagi", "Hideki Konno"],
+    artist: ["Jen Zee", "Joanne Tran"],
+  });
+  assert.deepEqual(_internals.parseInfoboxCredits("no infobox here"), {});
+});
+
+const INFOBOXES = {
+  "Hollow Knight": "{{Infobox video game\n| director = {{ubl|Ari Gibson|William Pellen|Third Person|Fourth Person}}\n| artist = Ari Gibson\n}}",
+};
+const lineLabels = (html) => [...html.matchAll(/media-label">\{\{ t:plugin-media\.games\.labels\.(\w+) \}\}/g)].map((m) => m[1]);
+const lineValue = (html, key) =>
+  new RegExp(`labels\\.${key} \\}\\}</span> ([^<]*)<`).exec(html)?.[1] ?? null;
+
+test("a game card lists its credits on separate lines after the platforms", async () => {
+  await seriesSetup({}, { infoboxes: INFOBOXES });
+  let { html } = await run("hollow knight");
+  assert.deepEqual(lineLabels(html), ["platforms", "steamDeck", "developer", "publisher", "director", "artist", "series"]);
+  assert.equal(lineValue(html, "developer"), "Team Cherry", "from the store");
+  assert.equal(lineValue(html, "director"), "Ari Gibson, William Pellen, Third Person", "at most three names");
+  assertTranslatable(html);
+  ({ html } = await run("BLUS30464"));
+  assert.equal(lineValue(html, "developer"), "EA Black Box", "a console card takes Wikidata's developer");
+  assert.equal(lineValue(html, "director"), "Some Director", "and its director when the infobox has none");
+});
+
+test("credits follow their toggle and survive a failed infobox", async () => {
+  let fetcher = await seriesSetup({ showCredits: "false" }, { infoboxes: INFOBOXES });
+  let { html } = await run("hollow knight");
+  assert.equal(lineValue(html, "developer"), null);
+  assert.equal(fetcher.urls.filter((u) => /action=parse/.test(u)).length, 0, "no infobox request with credits off");
+  fetcher = await seriesSetup({}, { infoboxStatus: 500 });
+  ({ html } = await run("hollow knight"));
+  assert.equal(lineValue(html, "developer"), "Team Cherry");
+  assert.equal(lineValue(html, "director"), null);
+});
+
+test("a Wikipedia list page is never taken for the game", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({}, {
+    summaries: { List_of_roguelikes: { extract: "This is a list of roguelike video games.", wikibase_item: "Q379504" } },
+  });
+  assert.equal(await _internals.fetchWikiSummary("Tangledeep", fetcher, "PC"), null);
+});
+
+test("infobox credits: many unclosed links do not stall the parser", () => {
+  const started = Date.now();
+  const many = "| director = " + "[[a".repeat(20000) + "\n";
+  _internals.parseInfoboxCredits("{{Infobox video game\n" + many + "| artist = [[Jen Zee]]\n}}");
+  assert.ok(Date.now() - started < 1000, "linear time");
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = [[Jen Zee|Jen]], [[Darren Korb]]\n}}"), {
+    artist: ["Jen", "Darren Korb"],
+  });
+});
+
+test("infobox credits: unclosed refs and comments do not stall the parser", () => {
+  for (const noise of ["<ref>", "<!--", "<ref name=x>"]) {
+    const started = Date.now();
+    _internals.parseInfoboxCredits("{{Infobox video game\n| director = " + noise.repeat(20000) + "\n}}");
+    assert.ok(Date.now() - started < 300, noise);
+  }
+  const text = "{{Infobox video game\n| director = A<ref>x|y</ref><!-- note --> B<ref name=z/>\n| artist = C\n}}";
+  assert.deepEqual(_internals.parseInfoboxCredits(text), { director: ["A B"], artist: ["C"] });
+});
+
+test("infobox credits: a link shows the text after its first pipe, like Wikipedia", () => {
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = [[A|B|C]]\n}}"), { artist: ["B|C"] });
+});
+
+test("infobox credits: offsets survive letters that grow when lowercased (İ)", () => {
+  const text = "{{Infobox video game\n| director = Ali İnce<ref>note</ref>, Bora\n}}";
+  assert.deepEqual(_internals.parseInfoboxCredits(text), { director: ["Ali İnce", "Bora"] });
+});
+
+test("infobox credits: deeply nested templates do not stall the parser", () => {
+  const started = Date.now();
+  const nested = "{{efn|".repeat(20000) + "x" + "}}".repeat(20000);
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = Jen Zee" + nested + "\n}}"), { artist: ["Jen Zee"] });
+  assert.ok(Date.now() - started < 500, `${Date.now() - started} ms`);
+});
+
+test("infobox credits: deeply nested list templates do not stall the parser", () => {
+  const started = Date.now();
+  const nested = "{{ubl|".repeat(160000) + "A" + "}}".repeat(160000);
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = " + nested + "\n}}"), { artist: ["A"] });
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
+test("game facts: a failed names request keeps the description and the enwiki page", async () => {
+  await _internals.clearCaches();
+  const stub = wikidataStub({
+    Q9: { claims: { P179: [claim("Q8", "2")], P57: [claim("Q7")] }, descriptions: { en: "1999 video game" }, sitelinks: { enwiki: "Nine" } },
+  });
+  const fetcher = async (url) => (new URL(url).searchParams.get("props") === "labels|sitelinks" ? new Response("", { status: 429 }) : stub(url));
+  const facts = await _internals.gameFacts("Q9", fetcher, "en");
+  assert.equal(facts.description, "1999 video game");
+  assert.equal(facts.enwiki, "Nine");
+});
+
+test("game facts: a long developer list leaves room for the director", async () => {
+  await _internals.clearCaches();
+  const developers = Array.from({ length: 60 }, (_, i) => claim(`Q${100 + i}`));
+  const entities = { Q9: { claims: { P178: developers, P57: [claim("Q7")] } }, Q7: { labels: { en: "Director Name" } } };
+  for (let i = 0; i < 60; i++) entities[`Q${100 + i}`] = { labels: { en: `Studio ${i}` } };
+  const facts = await _internals.gameFacts("Q9", wikidataStub(entities), "en");
+  assert.deepEqual(facts.credits.director, ["Director Name"]);
 });

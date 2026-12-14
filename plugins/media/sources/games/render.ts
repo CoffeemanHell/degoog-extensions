@@ -11,6 +11,8 @@ import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
+import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
+import { infoboxCredits, MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
@@ -29,6 +31,68 @@ const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
 
 const line = (labelKey: string, valueHtml: string) =>
   `<div class="media-line">${labelled(t("labels." + labelKey), valueHtml)}</div>`;
+
+const wantsSeries = () => state.settings.showDetails && state.settings.showSeries;
+
+/** "Series  The Witcher · #3", linked to the series' page; no line without a series. */
+const seriesLine = (series: Series | null | undefined) =>
+  series && wantsSeries()
+    ? [
+        line(
+          "series",
+          `<a class="media-game-series" href="${esc(series.url)}" target="_blank" rel="noopener noreferrer">` +
+            esc(series.name) + (series.ordinal ? " · #" + esc(series.ordinal) : "") + "</a>",
+        ),
+      ]
+    : [];
+
+/** The game's Wikidata facts feed the detail rows: the description in the meta line and the series line. */
+const wantsFacts = () => state.settings.showDetails;
+
+const wantsCredits = () => state.settings.showDetails && state.settings.showCredits;
+const CREDIT_ROLES: readonly Role[] = ["developer", "publisher", "director", "producer", "artist"];
+
+/** One line per known role: "Developer  CD Projekt Red". */
+const creditLines = (credits: Credits) =>
+  wantsCredits()
+    ? CREDIT_ROLES.flatMap((role) => {
+        const names = credits[role] ?? [];
+        return names.length ? [line(role, esc(names.slice(0, MAX_CREDIT_NAMES).join(", ")))] : [];
+      })
+    : [];
+
+/**
+ * Developer and publisher from the store when it names them, else Wikidata; director, producer
+ * and artist from the English Wikipedia infobox, else Wikidata (which has no artist).
+ */
+const creditsOf = async (
+  store: { developers?: string[]; publishers?: string[] },
+  facts: GameFacts | null,
+  fetcher: Fetch | null,
+  until: number,
+): Promise<Credits> => {
+  if (!wantsCredits()) return {};
+  const infobox = facts?.enwiki ? ((await optional(infoboxCredits(facts.enwiki, fetcher), until)) ?? {}) : {};
+  const wikidata = facts?.credits ?? {};
+  const pick = (...lists: (string[] | undefined)[]) => lists.find((list) => list?.length) ?? [];
+  return {
+    developer: pick(store.developers, wikidata.developer),
+    publisher: pick(store.publishers, wikidata.publisher),
+    director: pick(infobox.director, wikidata.director),
+    producer: pick(infobox.producer, wikidata.producer),
+    artist: pick(infobox.artist),
+  };
+};
+
+/** The Wikipedia summary is wanted for its text, or for the Wikidata item behind the facts. */
+const wantsWiki = () => state.settings.showDescription || wantsFacts();
+
+const factsOf = (qid: string | null | undefined, fetcher: Fetch | null, language: string, until: number) =>
+  wantsFacts() && qid ? optional(gameFacts(qid, fetcher, language), until) : Promise.resolve(null);
+
+/** With details on, the Wikidata description ("2015 action role-playing video game") stands in for year and genres. */
+const describedMeta = (facts: GameFacts | null, fallback: string[]) =>
+  state.settings.showDetails && facts?.description ? [esc(facts.description)] : fallback;
 
 const compatBadge = ({ tone, url }: { tone: string; url: string }) => {
   const className = `media-game-compat media-game-compat--${tone}`;
@@ -180,19 +244,25 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
 
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
-  const [artwork, proton, gog] = await Promise.all([
+  const language = contentLanguage(context?.locale);
+  const factsTask = wantsFacts() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : Promise.resolve(null);
+  const [artwork, proton, gog, { facts, credits }] = await Promise.all([
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
+    // Credits start as soon as the facts are in, not after the cover and the other lookups.
+    factsTask.then(async (facts) => ({ facts, credits: await creditsOf(game, facts, fetcher, until) })),
   ]);
 
   const details = state.settings.showDetails;
   return card({
     poster: artwork?.url && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(artwork.url) : "",
-    meta: [t("platform.pc"), esc(game.year), details ? esc(game.tags.join(", ")) : ""],
+    meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), details ? esc(game.tags.join(", ")) : ""])],
     title: game.name,
     href: steamUrl,
-    lines: details ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck))] : [],
+    lines: details
+      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...creditLines(credits), ...seriesLine(facts?.series)]
+      : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body:
       `<div class="media-game-links">${storeLink(steamUrl, "steam", "viewSteam")}` +
@@ -215,36 +285,46 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | und
 };
 
 /** A PC game Steam does not sell (often an older one), from GOG. */
-const gogTab = (game: GogGame, context?: Ctx): GameTab => ({
+const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, credits: Credits, context?: Ctx): GameTab => ({
   label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
   panel: card({
     poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
-    meta: [t("platform.pc"), esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""],
+    meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""])],
     title: game.title,
     href: game.url,
-    lines: [],
-    plot: "",
+    lines: state.settings.showDetails ? [...creditLines(credits), ...seriesLine(facts?.series)] : [],
+    plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
   }),
 });
+
+const renderGog = async (game: GogGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
+  const language = contentLanguage(context?.locale);
+  const wiki = wantsWiki() ? await optional(fetchWikiSummary(game.title, fetcher, "PC", language), until) : null;
+  const facts = await factsOf(wiki?.qid, fetcher, language, until);
+  return gogTab(game, wiki, facts, await creditsOf(game, facts, fetcher, until), context);
+};
 
 const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
   const game = await gogGame(title, fetcher).catch(() => null);
   return game && (plain.intent || game.reviews >= GOG_MIN_REVIEWS) ? game : null;
 };
 
-type CardExtras = { wiki: Wiki | null; emuWiki: string | null; coverUrl: string; region: boolean };
+type CardExtras = { wiki: Wiki | null; facts: GameFacts | null; credits: Credits; emuWiki: string | null; coverUrl: string; region: boolean };
 
-const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: CardExtras) => {
-  const links = game.links(wiki, emuWiki);
+const renderCard = (game: ConsoleCard, { wiki, facts, credits, emuWiki, coverUrl, region }: CardExtras) => {
+  // A summary read only for the series item does not take over the title link.
+  const links = game.links(state.settings.showDescription ? wiki : null, emuWiki);
 
   return card({
     poster: coverUrl,
-    meta: [t(`platform.${game.platform}`), region ? renderRegion(game.region) : "", `<span class="media-game-id">${esc(game.id)}</span>`],
+    meta: [t(`platform.${game.platform}`), ...describedMeta(facts, []), region ? renderRegion(game.region) : "", `<span class="media-game-id">${esc(game.id)}</span>`],
     title: game.name,
     href: links.page,
     // An unknown rating is no data: no line, same as a console with no emulator list.
-    lines: state.settings.showDetails && game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : [],
+    lines: state.settings.showDetails
+      ? [...(game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : []), ...creditLines(credits), ...seriesLine(facts?.series)]
+      : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: links.more
       ? `<a class="media-game-more" href="${esc(links.more)}" target="_blank" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`
@@ -272,9 +352,14 @@ const renderTarget = async (
       if (artwork?.title) game.name = artwork.title;
     }
     const language = contentLanguage(context?.locale);
-    const [artwork, wiki, emuWikiPage, named] = await Promise.all([
+    const wikiTask = wantsWiki() ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : Promise.resolve(null);
+    const [artwork, { wiki, facts, credits }, emuWikiPage, named] = await Promise.all([
       artworkTask,
-      state.settings.showDescription ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
+      // Facts and credits start as soon as the summary names the Wikidata item.
+      wikiTask.then(async (wiki) => {
+        const facts = await factsOf(wiki?.qid, fetcher, language, until);
+        return { wiki, facts, credits: await creditsOf({}, facts, fetcher, until) };
+      }),
       optional(findEmulatorWikiPage(game.platform, game.name, fetcher), until),
       platform.compat ? optional(platform.compat(game.name, fetcher), until) : null,
     ]);
@@ -285,7 +370,7 @@ const renderTarget = async (
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, emuWiki, coverUrl, region }) };
+    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, facts, credits, emuWiki, coverUrl, region }) };
   } catch (error) {
     debug(`could not render ${id}:`, error);
     return null;
@@ -356,7 +441,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
-    gog ? [gogTab(gog, context)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
+    gog ? [await renderGog(gog, fetcher, context, until)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
   ]);
   // A hinted search has no PC tabs; it may fill the media slot's six.
   const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;

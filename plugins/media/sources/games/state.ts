@@ -105,13 +105,31 @@ export const SETTINGS_SCHEMA: Field[] = [
     visibleWhen: { key: "showDetails", equals: "true" },
   },
   {
+    key: "showSeries",
+    label: "Show series",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "Name the game's series and its entry number (from Wikidata).",
+    visibleWhen: { key: "showDetails", equals: "true" },
+  },
+  {
+    key: "showCredits",
+    label: "Show credits",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "List the developer, publisher, director, producer and artist (from the stores, Wikipedia and Wikidata).",
+    visibleWhen: { key: "showDetails", equals: "true" },
+  },
+  {
     key: "pcPlainSearch",
     label: "PC games on plain searches",
     type: "toggle",
     default: "true",
     fieldset: "PC",
     description:
-      "Show a PC game card when a search is exactly a popular Steam game's name. Every such search asks Steam; turn off to keep plain searches local.",
+      "Show a game card when a search is a game's name: a popular Steam or GOG game, or a console game (\"mario kart wii\"). Name searches ask Steam. Off: only title IDs (BLUS30464, RMCE01) open a game card.",
   },
   {
     key: "pcLooseMatches",
@@ -143,6 +161,8 @@ export type Settings = {
   showDetails: boolean;
   showCompatibility: boolean;
   showCompat: boolean;
+  showSeries: boolean;
+  showCredits: boolean;
   pcPlainSearch: boolean;
   pcLooseMatches: boolean;
   pcMinReviews: string;

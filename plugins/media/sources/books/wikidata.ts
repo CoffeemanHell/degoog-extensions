@@ -1,9 +1,8 @@
 import { wikipediaPageSummary } from "../../core/http.ts";
 import type { Fetch } from "../../core/types.ts";
-import { BOOK_TIMEOUT_MS, env, get, shorten } from "./env.ts";
+import { claimIds, entities, isQid, label, searchItems, wikidata } from "../../core/wikidata.ts";
+import { BOOK_TIMEOUT_MS, env, shorten } from "./env.ts";
 import { confidentMatch, search, type Doc } from "./openlibrary.ts";
-
-const WIKIDATA = "https://www.wikidata.org/w/api.php";
 
 export type Work = { text: string; qid: string };
 export type Facts = { genres: string[]; year: string };
@@ -12,16 +11,13 @@ export const NO_WORK: Work = Object.freeze({ text: "", qid: "" });
 export const NO_FACTS: Facts = Object.freeze({ genres: [], year: "" });
 const summaryOutcome = (w: Work) => (w.text || w.qid ? "hit" : "miss");
 
-const wd = (params: Record<string, string>, fetcher?: Fetch) =>
-  get(`${WIKIDATA}?${new URLSearchParams({ ...params, format: "json" })}`, fetcher);
+/** Wikidata answers books slower than games: the book timeout, and the plugin's fetch when none is given. */
+const wdOptions = (fetcher?: Fetch) => ({ fetcher: fetcher ?? env.fetch, timeoutMs: BOOK_TIMEOUT_MS });
 
 const fold = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 /** fold() that also evens out transliterations: Glukhovsky/Gluhovski, Dostoyevsky/Dostojevski. */
 export const spell = (s: string) => fold(s).replaceAll("kh", "h").replace(/[yj]/g, "i");
 
-
-const qids = (values: unknown[]) => values.filter((id): id is string => typeof id === "string" && /^Q\d+$/.test(id));
-const claimIds = (claims: any[] | undefined) => qids((claims ?? []).map((c) => c?.mainsnak?.datavalue?.value?.id));
 
 /** Earliest publication year (P577) of a Wikidata work: "+1972-00-00T00:00:00Z" → "1972". */
 export function earliestYear(claims: any[] | undefined): string {
@@ -53,8 +49,7 @@ export const workSummary = (qid: string, doc: Doc, lang: string, fetcher?: Fetch
 
 async function summaryForTitle(title: string, doc: Doc, lang: string, fetcher?: Fetch) {
   // No try/catch: a failure (429, timeout) must reach cached() so it gets the short error TTL.
-  const hits = (await wd({ action: "query", list: "search", srsearch: `haswbstatement:P50 ${title}`, srlimit: "5" }, fetcher))?.query?.search ?? [];
-  const ids = qids(hits.map((h: any) => h?.title));
+  const ids = await searchItems(`haswbstatement:P50 ${title}`, 5, wdOptions(fetcher));
   return ids.length ? summaryFromIds(ids, doc, lang, fetcher) : null;
 }
 
@@ -69,12 +64,11 @@ async function summaryFromIds(ids: string[], doc: Doc, lang: string, fetcher?: F
   // 5-letter prefix tolerates Dostoyevsky/Dostoyevski/Dostotvsky. No Latin name: Wikidata check only.
   const needle = spell(surname).slice(0, 5);
   const sites = [...new Set([lang, "en"])];
-  const params = { action: "wbgetentities", ids: ids.join("|"), props: "sitelinks", sitefilter: sites.map((l) => `${l}wiki`).join("|") };
-  const entities = (await wd(params, fetcher))?.entities ?? {};
+  const items = await entities(ids, { props: "sitelinks", sitefilter: sites.map((l) => `${l}wiki`).join("|") }, wdOptions(fetcher));
   // Sequential on purpose: the book is usually the first hit, and Wikimedia rate-limits bursts.
   for (const id of ids) {
     for (const wiki of sites) {
-      const page = entities[id]?.sitelinks?.[`${wiki}wiki`]?.title;
+      const page = items[id]?.sitelinks?.[`${wiki}wiki`]?.title;
       if (!page) continue;
       const summary = await wikipediaPageSummary(wiki, page, { fetcher: fetcher ?? env.fetch, timeoutMs: BOOK_TIMEOUT_MS });
       const extract = String(summary?.extract ?? "").trim();
@@ -88,16 +82,14 @@ async function summaryFromIds(ids: string[], doc: Doc, lang: string, fetcher?: F
 
 /** Genre labels (P136) in the visitor's language and first publication year (P577), which beats Open Library's reprint years. */
 export async function workFacts(qid: string, lang: string, fetcher?: Fetch): Promise<Facts> {
-  if (!/^Q\d+$/.test(qid ?? "")) return NO_FACTS;
+  if (!isQid(qid)) return NO_FACTS;
   return env.cached(`facts:${lang}:${qid}`, async () => {
-    const claims = (await wd({ action: "wbgetclaims", entity: qid }, fetcher))?.claims;
+    const claims = (await wikidata({ action: "wbgetclaims", entity: qid }, wdOptions(fetcher)))?.claims;
     const year = earliestYear(claims?.P577);
     const ids = claimIds(claims?.P136).slice(0, 4);
     if (!ids.length) return { genres: [], year };
-    const entities = (await wd({ action: "wbgetentities", ids: ids.join("|"), props: "labels", languages: `${lang}|en` }, fetcher))?.entities ?? {};
-    const genres = ids
-      .map((id) => entities[id]?.labels?.[lang]?.value ?? entities[id]?.labels?.en?.value)
-      .filter((label): label is string => typeof label === "string" && label !== "");
+    const items = await entities(ids, { props: "labels", languages: `${lang}|en` }, wdOptions(fetcher));
+    const genres = ids.map((id) => label(items[id], lang)).filter(Boolean);
     return { genres, year };
   }, NO_FACTS);
 }
@@ -113,15 +105,14 @@ export async function sourceBook(mediaType: string, tmdbId: string, fetcher?: Fe
   const prop = TMDB_PROP[mediaType];
   if (!prop || !/^\d+$/.test(tmdbId)) return null;
   return env.cached(`source:${prop}:${tmdbId}`, async () => {
-    const hits = (await wd({ action: "query", list: "search", srsearch: `haswbstatement:${prop}=${tmdbId}`, srlimit: "1" }, fetcher))?.query?.search;
-    const film = hits?.[0]?.title;
-    if (!/^Q\d+$/.test(film ?? "")) return null;
-    const basedOn = claimIds((await wd({ action: "wbgetclaims", entity: film, property: "P144" }, fetcher))?.claims?.P144).slice(0, 3);
+    const [film] = await searchItems(`haswbstatement:${prop}=${tmdbId}`, 1, wdOptions(fetcher));
+    if (!film) return null;
+    const basedOn = claimIds((await wikidata({ action: "wbgetclaims", entity: film, property: "P144" }, wdOptions(fetcher)))?.claims?.P144).slice(0, 3);
     if (!basedOn.length) return null;
-    const entities = (await wd({ action: "wbgetentities", ids: basedOn.join("|"), props: "labels|claims", languages: "en" }, fetcher))?.entities ?? {};
+    const items = await entities(basedOn, { props: "labels|claims", languages: "en" }, wdOptions(fetcher));
     for (const qid of basedOn) {
       // A comic or game may have no author (P50); a film never has one.
-      const doc = entities[qid]?.claims?.P50 ? await openLibraryDocOf(entities[qid], fetcher) : null;
+      const doc = items[qid]?.claims?.P50 ? await openLibraryDocOf(items[qid], fetcher) : null;
       if (doc) return { doc, qid };
     }
     return null;

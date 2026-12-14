@@ -14,7 +14,7 @@ type SteamItem = {
   release?: { steam_release_date?: number };
   platforms?: { steamos_linux?: boolean; mac?: boolean; windows?: boolean; steam_deck_compat_category?: number };
   reviews?: { summary_filtered?: { review_count?: number } };
-  basic_info?: { short_description?: string };
+  basic_info?: { short_description?: string; developers?: { name?: string }[]; publishers?: { name?: string }[] };
 };
 
 const PC_MIN_SIMILARITY = 0.7;
@@ -153,9 +153,14 @@ const steamItems = async (appids: number[], fetcher: Fetch | null, language = "e
         deck: [1, 2, 3].includes(platforms.steam_deck_compat_category ?? 0) ? platforms.steam_deck_compat_category! : 0,
         reviews: Number(item.reviews?.summary_filtered?.review_count) || 0,
         description: String(item.basic_info?.short_description ?? "").replace(/\s+/g, " ").trim(),
+        developers: names(item.basic_info?.developers),
+        publishers: names(item.basic_info?.publishers),
       };
     });
 };
+
+const names = (list: { name?: string }[] | undefined) =>
+  (list ?? []).flatMap((entry) => (typeof entry?.name === "string" && entry.name.trim() ? [entry.name.trim()] : []));
 
 const pcWords = (name: string) => nameWords(stripEdition(String(name ?? "").replace(/[™®©]/g, "")));
 

@@ -61,9 +61,17 @@
         "label": "PCSX2 uyumluluğunu göster",
         "description": "PS2 oyunları için PCSX2 uyumluluk derecesini gösterir."
       },
+      "showSeries": {
+        "label": "Seriyi göster",
+        "description": "Oyunun serisini ve serideki numarasını gösterir (Wikidata'dan)."
+      },
+      "showCredits": {
+        "label": "Ekibi göster",
+        "description": "Geliştirici, yayıncı, yönetmen, yapımcı ve sanatçıyı listeler (mağazalardan, Wikipedia'dan ve Wikidata'dan)."
+      },
       "pcPlainSearch": {
         "label": "Düz aramalarda PC oyunları",
-        "description": "Arama, popüler bir Steam oyununun adıyla birebir aynıysa PC oyun kartı gösterir. Bu tür her arama Steam'e sorulur; düz aramaların yerel kalması için kapat."
+        "description": "Arama bir oyunun adıysa oyun kartı gösterir: popüler bir Steam veya GOG oyunu ya da bir konsol oyunu (\"mario kart wii\"). İsimle aramalar Steam'e sorulur. Kapalıyken yalnız oyun kimlikleri (BLUS30464, RMCE01) kart açar."
       },
       "pcLooseMatches": {
         "label": "Düz aramalarda benzer adlar",
@@ -125,7 +133,13 @@
         "steamDeck": "Steam Deck",
         "compatibilityDuckstation": "DuckStation uyumluluğu",
         "compatibilityAzahar": "Azahar uyumluluğu",
-        "compatibilityCemu": "Cemu uyumluluğu"
+        "compatibilityCemu": "Cemu uyumluluğu",
+        "series": "Seri",
+        "developer": "Geliştirici",
+        "publisher": "Yayıncı",
+        "director": "Yönetmen",
+        "producer": "Yapımcı",
+        "artist": "Sanatçı"
       },
       "compat": {
         "unknown": "Bilinmiyor",

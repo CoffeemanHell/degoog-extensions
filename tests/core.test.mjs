@@ -130,3 +130,45 @@ test("a cache reset drops in-flight loads, so the next lookup runs fresh", async
   forgetInflight(store);
   assert.equal(await cachedIn(store, "k", async () => "fresh", ttl), "fresh");
 });
+
+test("Wikimedia requests run at most four at a time; other hosts are not held back", async () => {
+  let active = 0;
+  let most = 0;
+  const fetcher = async () => {
+    active++;
+    most = Math.max(most, active);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active--;
+    return new Response("{}", { status: 200 });
+  };
+  const urls = (host) => Array.from({ length: 12 }, (_, i) => `https://${host}/w/api.php?i=${i}`);
+  await Promise.all([...urls("www.wikidata.org"), ...urls("en.wikipedia.org")].map((url) => getJson(url, { fetcher })));
+  // At most: requests other tests left running share the same four slots.
+  assert.ok(most >= 1 && most <= 4, `${most} at once`);
+  most = 0;
+  await Promise.all(urls("api.example.test").map((url) => getJson(url, { fetcher })));
+  assert.equal(most, 12);
+});
+
+test("a Wikimedia request that never answers gives its slot back at its timeout", async () => {
+  const hang = () => new Promise(() => {});
+  const stuck = Array.from({ length: 4 }, (_, i) =>
+    getJson(`https://www.wikidata.org/w/api.php?stuck=${i}`, { fetcher: hang, timeoutMs: 50 }).catch(() => null),
+  );
+  const ok = async () => new Response("{}", { status: 200 });
+  assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 1000 }), {});
+  await Promise.all(stuck);
+});
+
+test("waiting for a Wikimedia slot counts toward the request's timeout", async () => {
+  const hang = () => new Promise(() => {});
+  const stuck = Array.from({ length: 4 }, (_, i) =>
+    getJson(`https://www.wikidata.org/w/api.php?hold=${i}`, { fetcher: hang, timeoutMs: 400 }).catch(() => null),
+  );
+  const ok = async () => new Response("{}", { status: 200 });
+  const started = Date.now();
+  await assert.rejects(getJson("https://www.wikidata.org/w/api.php?late", { fetcher: ok, timeoutMs: 100 }));
+  assert.ok(Date.now() - started < 300, `${Date.now() - started} ms`);
+  await Promise.all(stuck);
+  assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 100 }), {});
+});
