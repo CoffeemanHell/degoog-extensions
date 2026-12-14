@@ -31,8 +31,8 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
   const translations = view.locale.lang ? ",translations" : "";
   let late = false;
   const describe = async (qid: unknown) => {
-    // Past the deadline no request starts: it would only hold a Wikimedia slot.
-    const text = Date.now() < until ? await optional(wikidataDescription(qid, view.locale.lang ?? "en", { fetcher: fetch }), until) : null;
+    // Past the deadline no request starts; the timeout also bounds the wait for a Wikimedia slot and frees it.
+    const text = Date.now() < until ? await optional(wikidataDescription(qid, view.locale.lang ?? "en", { fetcher: fetch, timeoutMs: until - Date.now() }), until) : null;
     late ||= text === null;
     return text ?? "";
   };
