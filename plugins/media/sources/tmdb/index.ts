@@ -59,9 +59,10 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
 /**
  * "redline 2009": TMDB finds nothing for the title with its year, so the title alone is searched with TMDB's
  * own year filter, which looks at every release date (the 2009 anime is dated 2010 on TMDB, from its Japanese
- * release). Tried only when the whole term matched nothing ("Blade Runner 2049").
+ * release). Tried only when the whole term matched nothing ("Blade Runner 2049"). A title with its year asks for
+ * a film or a series, so a little-known one counts too, as with "redline film".
  */
-const datedMatches = async (term: string, intent: boolean, exact: boolean, fetch?: Fetch) => {
+const datedMatches = async (term: string, exact: boolean, fetch?: Fetch) => {
   const dated = /\s\(?((?:18|19|20)\d{2})\)?$/.exec(term);
   const title = dated ? term.slice(0, dated.index).trim() : "";
   if (!dated || !title) return [];
@@ -74,7 +75,7 @@ const datedMatches = async (term: string, intent: boolean, exact: boolean, fetch
     ...(movies?.results ?? []).map((r: any) => ({ ...r, media_type: "movie" })),
     ...(shows?.results ?? []).map((r: any) => ({ ...r, media_type: "tv" })),
   ];
-  return mediaMatches(results, title, intent, exact, fetch);
+  return mediaMatches(results, title, true, exact, fetch);
 };
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
@@ -100,7 +101,7 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
   }
   const intent = hasMediaIntent(raw, patterns);
   const matched = await mediaMatches(results, searchTerm, intent, exact, ctx?.fetch);
-  const items = matched.length ? matched : await datedMatches(searchTerm, intent, exact, ctx?.fetch);
+  const items = matched.length ? matched : await datedMatches(searchTerm, exact, ctx?.fetch);
   return items.length ? titleTabs(items, view, started + DESCRIPTION_UNTIL_MS, ctx?.fetch) : NOTHING;
 };
 
