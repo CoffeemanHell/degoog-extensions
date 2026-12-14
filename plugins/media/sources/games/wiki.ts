@@ -29,7 +29,10 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
   });
   try {
     const data = await getJson(`${WIKI_URL}/w/api.php?${query}`, { fetcher });
-    const titles: string[] = ((data?.query?.search ?? []) as { title?: string }[]).flatMap((item) => item.title ?? []);
+    // "List of roguelikes" mentions video games too, but it is never the game.
+    const titles: string[] = ((data?.query?.search ?? []) as { title?: string }[])
+      .flatMap((item) => item.title ?? [])
+      .filter((candidate) => !/^lists? of /i.test(candidate));
     const needle = title.toLowerCase();
     const exact = titles.filter(
       (candidate) => withoutQualifier(candidate.toLowerCase()) === needle,

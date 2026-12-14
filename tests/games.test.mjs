@@ -1594,3 +1594,11 @@ test("credits follow their toggle and survive a failed infobox", async () => {
   assert.equal(lineValue(html, "developer"), "Team Cherry");
   assert.equal(lineValue(html, "director"), null);
 });
+
+test("a Wikipedia list page is never taken for the game", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({}, {
+    summaries: { List_of_roguelikes: { extract: "This is a list of roguelike video games.", wikibase_item: "Q379504" } },
+  });
+  assert.equal(await _internals.fetchWikiSummary("Tangledeep", fetcher, "PC"), null);
+});
