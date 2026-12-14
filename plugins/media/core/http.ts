@@ -3,7 +3,7 @@
 /** Any fetch: the global one, degoog's proxied one, or a test fake taking a URL string. */
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export const USER_AGENT = "degoog-media/1.4 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+export const USER_AGENT = "degoog-media/1.6 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const HTTP_TIMEOUT_MS = 5 * 1000;
 
@@ -52,6 +52,31 @@ const readResponse = async (response: Response, maxBytes: number, headOnly = fal
   };
 };
 
+/** Wikidata and Wikipedia throttle bursts: a search with six game cards would send them 20+ requests at once. */
+const WIKIMEDIA_HOST = /(?:^|\.)(?:wikidata|wikipedia)\.org$/;
+const WIKIMEDIA_MAX_ACTIVE = 4;
+let wikimediaActive = 0;
+const wikimediaWaiting: (() => void)[] = [];
+
+/** Takes a Wikimedia slot; the release hands it straight to the next waiter, so the limit holds. */
+const wikimediaSlot = async () => {
+  if (wikimediaActive < WIKIMEDIA_MAX_ACTIVE) wikimediaActive++;
+  else await new Promise<void>((resolve) => wikimediaWaiting.push(resolve));
+  return () => {
+    const next = wikimediaWaiting.shift();
+    if (next) next();
+    else wikimediaActive--;
+  };
+};
+
+const isWikimedia = (url: string) => {
+  try {
+    return WIKIMEDIA_HOST.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
 export const httpGet = async (url: string, options: HttpOptions = {}) => {
   const {
     fetcher,
@@ -62,19 +87,25 @@ export const httpGet = async (url: string, options: HttpOptions = {}) => {
   } = options;
   const requestHeaders = { "User-Agent": USER_AGENT, ...headers };
   const send: Fetch = typeof fetcher === "function" ? fetcher : (input, init) => globalThis.fetch(input, init);
-  return withTimeout(
-    (async () =>
-      readResponse(
-        await send(url, {
-          method,
-          headers: requestHeaders,
-          signal: AbortSignal.timeout(timeoutMs),
-        }),
-        maxBytes,
-        method === "HEAD",
-      ))(),
-    timeoutMs,
-  );
+  // The slot is given back when the timeout fires too: a fetch that ignores its abort signal cannot hold it.
+  const release = isWikimedia(url) ? await wikimediaSlot() : null;
+  try {
+    return await withTimeout(
+      (async () =>
+        readResponse(
+          await send(url, {
+            method,
+            headers: requestHeaders,
+            signal: AbortSignal.timeout(timeoutMs),
+          }),
+          maxBytes,
+          method === "HEAD",
+        ))(),
+      timeoutMs,
+    );
+  } finally {
+    release?.();
+  }
 };
 
 export const getJson = async (url: string, options: HttpOptions = {}): Promise<any> => {
