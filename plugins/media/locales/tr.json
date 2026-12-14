@@ -65,6 +65,10 @@
         "label": "Seriyi göster",
         "description": "Oyunun serisini ve serideki numarasını gösterir (Wikidata'dan)."
       },
+      "showCredits": {
+        "label": "Ekibi göster",
+        "description": "Geliştirici, yayıncı, yönetmen, yapımcı ve sanatçıyı listeler (mağazalardan, Wikipedia'dan ve Wikidata'dan)."
+      },
       "pcPlainSearch": {
         "label": "Düz aramalarda PC oyunları",
         "description": "Arama, popüler bir Steam oyununun adıyla birebir aynıysa PC oyun kartı gösterir. Bu tür her arama Steam'e sorulur; düz aramaların yerel kalması için kapat."
@@ -130,7 +134,12 @@
         "compatibilityDuckstation": "DuckStation uyumluluğu",
         "compatibilityAzahar": "Azahar uyumluluğu",
         "compatibilityCemu": "Cemu uyumluluğu",
-        "series": "Seri"
+        "series": "Seri",
+        "developer": "Geliştirici",
+        "publisher": "Yayıncı",
+        "director": "Yönetmen",
+        "producer": "Yapımcı",
+        "artist": "Sanatçı"
       },
       "compat": {
         "unknown": "Bilinmiyor",

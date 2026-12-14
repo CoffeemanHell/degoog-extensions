@@ -12,6 +12,7 @@ import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
+import { infoboxCredits, type Credits, type Role } from "./credits.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
@@ -47,6 +48,42 @@ const seriesLine = (series: Series | null | undefined) =>
 
 /** The game's Wikidata facts feed the detail rows: the description in the meta line and the series line. */
 const wantsFacts = () => state.settings.showDetails;
+
+const wantsCredits = () => state.settings.showDetails && state.settings.showCredits;
+const CREDIT_ROLES: readonly Role[] = ["developer", "publisher", "director", "producer", "artist"];
+const MAX_CREDIT_NAMES = 3;
+
+/** One line per known role: "Developer  CD Projekt Red". */
+const creditLines = (credits: Credits) =>
+  wantsCredits()
+    ? CREDIT_ROLES.flatMap((role) => {
+        const names = credits[role] ?? [];
+        return names.length ? [line(role, esc(names.slice(0, MAX_CREDIT_NAMES).join(", ")))] : [];
+      })
+    : [];
+
+/**
+ * Developer and publisher from the store when it names them, else Wikidata; director, producer
+ * and artist from the English Wikipedia infobox, else Wikidata (which has no artist).
+ */
+const creditsOf = async (
+  store: { developers?: string[]; publishers?: string[] },
+  facts: GameFacts | null,
+  fetcher: Fetch | null,
+  until: number,
+): Promise<Credits> => {
+  if (!wantsCredits()) return {};
+  const infobox = facts?.enwiki ? ((await optional(infoboxCredits(facts.enwiki, fetcher), until)) ?? {}) : {};
+  const wikidata = facts?.credits ?? {};
+  const pick = (...lists: (string[] | undefined)[]) => lists.find((list) => list?.length) ?? [];
+  return {
+    developer: pick(store.developers, wikidata.developer),
+    publisher: pick(store.publishers, wikidata.publisher),
+    director: pick(infobox.director, wikidata.director),
+    producer: pick(infobox.producer, wikidata.producer),
+    artist: pick(infobox.artist),
+  };
+};
 
 /** The Wikipedia summary is wanted for its text, or for the Wikidata item behind the facts. */
 const wantsWiki = () => state.settings.showDescription || wantsFacts();
@@ -217,13 +254,14 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
   ]);
 
   const details = state.settings.showDetails;
+  const credits = await creditsOf(game, facts, fetcher, until);
   return card({
     poster: artwork?.url && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(artwork.url) : "",
     meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), details ? esc(game.tags.join(", ")) : ""])],
     title: game.name,
     href: steamUrl,
     lines: details
-      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...seriesLine(facts?.series)]
+      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body:
@@ -247,14 +285,14 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | und
 };
 
 /** A PC game Steam does not sell (often an older one), from GOG. */
-const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, context?: Ctx): GameTab => ({
+const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, credits: Credits, context?: Ctx): GameTab => ({
   label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
   panel: card({
     poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
     meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""])],
     title: game.title,
     href: game.url,
-    lines: state.settings.showDetails ? seriesLine(facts?.series) : [],
+    lines: state.settings.showDetails ? [...creditLines(credits), ...seriesLine(facts?.series)] : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
   }),
@@ -263,7 +301,8 @@ const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, conte
 const renderGog = async (game: GogGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const language = contentLanguage(context?.locale);
   const wiki = wantsWiki() ? await optional(fetchWikiSummary(game.title, fetcher, "PC", language), until) : null;
-  return gogTab(game, wiki, await factsOf(wiki?.qid, fetcher, language, until), context);
+  const facts = await factsOf(wiki?.qid, fetcher, language, until);
+  return gogTab(game, wiki, facts, await creditsOf(game, facts, fetcher, until), context);
 };
 
 const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
@@ -271,9 +310,9 @@ const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
   return game && (plain.intent || game.reviews >= GOG_MIN_REVIEWS) ? game : null;
 };
 
-type CardExtras = { wiki: Wiki | null; facts: GameFacts | null; emuWiki: string | null; coverUrl: string; region: boolean };
+type CardExtras = { wiki: Wiki | null; facts: GameFacts | null; credits: Credits; emuWiki: string | null; coverUrl: string; region: boolean };
 
-const renderCard = (game: ConsoleCard, { wiki, facts, emuWiki, coverUrl, region }: CardExtras) => {
+const renderCard = (game: ConsoleCard, { wiki, facts, credits, emuWiki, coverUrl, region }: CardExtras) => {
   // A summary read only for the series item does not take over the title link.
   const links = game.links(state.settings.showDescription ? wiki : null, emuWiki);
 
@@ -284,7 +323,7 @@ const renderCard = (game: ConsoleCard, { wiki, facts, emuWiki, coverUrl, region 
     href: links.page,
     // An unknown rating is no data: no line, same as a console with no emulator list.
     lines: state.settings.showDetails
-      ? [...(game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : []), ...seriesLine(facts?.series)]
+      ? [...(game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : []), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: links.more
@@ -322,12 +361,13 @@ const renderTarget = async (
     if (named?.compat) game.compat = named.compat;
     const emuWiki = named?.page ?? emuWikiPage;
     const facts = await factsOf(wiki?.qid, fetcher, language, until);
+    const credits = await creditsOf({}, facts, fetcher, until);
 
     const coverUrl =
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, facts, emuWiki, coverUrl, region }) };
+    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, facts, credits, emuWiki, coverUrl, region }) };
   } catch (error) {
     debug(`could not render ${id}:`, error);
     return null;

@@ -27,6 +27,7 @@ const _internals = {
   ...(await at("render.ts")),
   ...(await at("util/url.ts")),
   ...(await at("series.ts")),
+  ...(await at("credits.ts")),
 };
 
 /* ------------------------------- fixtures -------------------------------- */
@@ -117,7 +118,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const STEAM_APPS = {
   367520: { name: "Hollow Knight", reviews: 509119, year: 2017, deck: 3, tagids: [1628, 1625, 29482],
     platforms: { windows: true, mac: true, steamos_linux: true },
-    descriptions: { english: "Forge your own path in Hollow Knight!", turkish: "Hollow Knight'ta kendi yolunu çiz!" } },
+    descriptions: { english: "Forge your own path in Hollow Knight!", turkish: "Hollow Knight'ta kendi yolunu çiz!" },
+    developers: ["Team Cherry"], publishers: ["Team Cherry"] },
   999: { name: "Hollow Knight Fan Remake", reviews: 50, year: 2020, deck: 0, tagids: [1625],
     platforms: { windows: true, mac: false, steamos_linux: false }, proton: "gold" },
   998: { name: "Hollow Knight Demo", reviews: 20, deck: 0, tagids: [],
@@ -179,7 +181,11 @@ function pcResponse(url, apps) {
         type: app.type,
         // Steam localises names too ("ELDEN RING" stays, others do not); the card must not use it.
         name: language === "english" ? app.name : `${app.name} [${language}]`,
-        basic_info: { short_description: descriptions[language] ?? descriptions.english ?? "" },
+        basic_info: {
+          short_description: descriptions[language] ?? descriptions.english ?? "",
+          developers: (app.developers ?? []).map((name) => ({ name })),
+          publishers: (app.publishers ?? []).map((name) => ({ name })),
+        },
         tagids: app.tagids,
         reviews: { summary_filtered: { review_count: app.reviews } },
         release: app.year ? { steam_release_date: Date.UTC(app.year, 5, 1) / 1000 } : {},
@@ -209,6 +215,8 @@ function fakeFetch({
   wikidataFacts = null, // QID → entity, as for wikidataStub: series, descriptions, credits
   steamQids = {}, // Steam appid → QID (P1733)
   wikidataStatus = 0, // e.g. 429: Wikidata refuses every request
+  infoboxes = {}, // English Wikipedia page → wikitext of its first section
+  infoboxStatus = 0, // e.g. 500: the infobox request fails
 } = {}) {
   const calls = [];
   const urls = [];
@@ -266,6 +274,11 @@ function fakeFetch({
     if (hostname === "www.wikidata.org") return wikidataSitelinks ? wikidata(new URL(url)) : new Response("", { status: 404 });
     if (hostname === "en.wikipedia.org") {
       const params = new URL(url).searchParams;
+      if (params.get("action") === "parse") {
+        if (infoboxStatus) return new Response("", { status: infoboxStatus });
+        const wikitext = infoboxes[params.get("page")];
+        return wikitext ? json({ parse: { title: params.get("page"), wikitext } }) : json({ error: { code: "missingtitle" } });
+      }
       // Only the Turkish Wikipedia has a translation of the article.
       if (params.get("prop") === "langlinks") {
         const links = params.get("lllang") === "tr" ? [{ lang: "tr", "*": "Skate 3 (oyun)" }] : [];
@@ -535,6 +548,8 @@ test("searchPc strict keeps exact, popular matches", async () => {
     deck: 3,
     reviews: 509119,
     description: "Forge your own path in Hollow Knight!",
+    developers: ["Team Cherry"],
+    publishers: ["Team Cherry"],
   });
 });
 
@@ -1450,7 +1465,9 @@ test("no P179 means no series; descriptions stay in their language; a Steam app 
       summaries: { Mario_Kart_Wii: { extract: "Mario Kart Wii is a kart racing video game.", wikibase_item: "Q838707" } },
     },
   );
-  assert.deepEqual(await _internals.gameFacts("Q23013817", fetcher, "tr"), { series: null, description: "" });
+  const facts = await _internals.gameFacts("Q23013817", fetcher, "tr");
+  assert.equal(facts.series, null);
+  assert.equal(facts.description, "");
   assert.equal(await _internals.steamGameQid(292030, fetcher), "Q4267401");
   assert.equal(await _internals.steamGameQid(1, fetcher), null);
   assert.equal((await _internals.fetchWikiSummary("Mario Kart Wii", fetcher, "Wii"))?.qid, "Q838707");
@@ -1459,9 +1476,11 @@ test("no P179 means no series; descriptions stay in their language; a Steam app 
 /* ------------------------------ series line ------------------------------ */
 
 const GAME_FACTS = {
-  Q20: { claims: { P179: [claim("Q21", "1")] }, descriptions: { en: "2017 metroidvania video game" } },
+  Q20: { claims: { P179: [claim("Q21", "1")] }, descriptions: { en: "2017 metroidvania video game" }, sitelinks: { enwiki: "Hollow Knight" } },
   Q21: { labels: { en: "Hollow Knight" }, sitelinks: { enwiki: "Hollow Knight (series)" } },
-  Q1653694: { claims: { P179: [claim("Q31789025", "3")] } },
+  Q1653694: { claims: { P179: [claim("Q31789025", "3")], P178: [claim("Q100")], P57: [claim("Q101")] } },
+  Q100: { labels: { en: "EA Black Box" } },
+  Q101: { labels: { en: "Some Director" } },
   Q31789025: { labels: { en: "Skate" }, sitelinks: { enwiki: "Skate (series)" } },
 };
 const seriesSetup = (settings = {}, options = {}) =>
@@ -1517,4 +1536,61 @@ test("the meta line uses the Wikidata description in the page's language, else s
   await seriesSetup({ showDetails: "false" });
   meta = metaOf((await run("hollow knight")).html);
   assert.doesNotMatch(meta, /metroidvania video game|Metroidvania, Platformer/);
+});
+
+/* --------------------------------- credits --------------------------------- */
+
+test("infobox credits: lists, links, notes and comments are cleaned", () => {
+  const wikitext = [
+    "{{Infobox video game",
+    "| title = Something",
+    "| developer = [[CD Projekt Red]]{{efn|Additional programming by D3T. Ported by [[Saber Interactive]].}}",
+    "| director = {{ubl|Konrad Tomaszkiewicz|Mateusz Kanik}}<ref>{{Refurl|url=https://x|title=y}}</ref>",
+    "| producer = <!-- Blank because of Wikidata -->",
+    "| artist = {{Unbulleted list|Masayoshi Suto|[[Shigenori Soejima]]|Mumon Usuda (''Royal'')}}{{efn|note}}",
+    "| designer = [[Richard Garriott]]<br>[[Chris Roberts (video game developer)|Chris Roberts]]",
+    "| composer = [[Darren Korb]]",
+    "}}",
+    "'''Something''' is a game.",
+  ].join("\n");
+  assert.deepEqual(_internals.parseInfoboxCredits(wikitext), {
+    director: ["Konrad Tomaszkiewicz", "Mateusz Kanik"],
+    artist: ["Masayoshi Suto", "Shigenori Soejima", "Mumon Usuda"],
+  });
+  const plain = "{{Infobox video game\n| director = {{Plainlist|\n* Yasuyuki Oyagi\n* [[Hideki Konno]] (Wii)\n}}\n| artist = Jen Zee, Joanne Tran\n}}";
+  assert.deepEqual(_internals.parseInfoboxCredits(plain), {
+    director: ["Yasuyuki Oyagi", "Hideki Konno"],
+    artist: ["Jen Zee", "Joanne Tran"],
+  });
+  assert.deepEqual(_internals.parseInfoboxCredits("no infobox here"), {});
+});
+
+const INFOBOXES = {
+  "Hollow Knight": "{{Infobox video game\n| director = {{ubl|Ari Gibson|William Pellen|Third Person|Fourth Person}}\n| artist = Ari Gibson\n}}",
+};
+const lineLabels = (html) => [...html.matchAll(/media-label">\{\{ t:plugin-media\.games\.labels\.(\w+) \}\}/g)].map((m) => m[1]);
+const lineValue = (html, key) =>
+  new RegExp(`labels\\.${key} \\}\\}</span> ([^<]*)<`).exec(html)?.[1] ?? null;
+
+test("a game card lists its credits on separate lines after the platforms", async () => {
+  await seriesSetup({}, { infoboxes: INFOBOXES });
+  let { html } = await run("hollow knight");
+  assert.deepEqual(lineLabels(html), ["platforms", "steamDeck", "developer", "publisher", "director", "artist", "series"]);
+  assert.equal(lineValue(html, "developer"), "Team Cherry", "from the store");
+  assert.equal(lineValue(html, "director"), "Ari Gibson, William Pellen, Third Person", "at most three names");
+  assertTranslatable(html);
+  ({ html } = await run("BLUS30464"));
+  assert.equal(lineValue(html, "developer"), "EA Black Box", "a console card takes Wikidata's developer");
+  assert.equal(lineValue(html, "director"), "Some Director", "and its director when the infobox has none");
+});
+
+test("credits follow their toggle and survive a failed infobox", async () => {
+  let fetcher = await seriesSetup({ showCredits: "false" }, { infoboxes: INFOBOXES });
+  let { html } = await run("hollow knight");
+  assert.equal(lineValue(html, "developer"), null);
+  assert.equal(fetcher.urls.filter((u) => /action=parse/.test(u)).length, 0, "no infobox request with credits off");
+  fetcher = await seriesSetup({}, { infoboxStatus: 500 });
+  ({ html } = await run("hollow knight"));
+  assert.equal(lineValue(html, "developer"), "Team Cherry");
+  assert.equal(lineValue(html, "director"), null);
 });

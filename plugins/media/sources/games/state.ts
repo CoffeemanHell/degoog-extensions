@@ -114,6 +114,15 @@ export const SETTINGS_SCHEMA: Field[] = [
     visibleWhen: { key: "showDetails", equals: "true" },
   },
   {
+    key: "showCredits",
+    label: "Show credits",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "List the developer, publisher, director, producer and artist (from the stores, Wikipedia and Wikidata).",
+    visibleWhen: { key: "showDetails", equals: "true" },
+  },
+  {
     key: "pcPlainSearch",
     label: "PC games on plain searches",
     type: "toggle",
@@ -153,6 +162,7 @@ export type Settings = {
   showCompatibility: boolean;
   showCompat: boolean;
   showSeries: boolean;
+  showCredits: boolean;
   pcPlainSearch: boolean;
   pcLooseMatches: boolean;
   pcMinReviews: string;

@@ -41,6 +41,8 @@ export type PcGame = {
   deck: number;
   reviews: number;
   description: string;
+  developers: string[];
+  publishers: string[];
 };
 
 /** How a plain search judges a match: review floor, and whether the query named a game ("… game"). */

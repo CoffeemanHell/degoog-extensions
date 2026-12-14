@@ -12,9 +12,22 @@ type GogProduct = {
   reviewsCount?: number;
   genres?: { name?: string }[];
   coverVertical?: string;
+  developers?: unknown[];
+  publishers?: unknown[];
 };
 
-export type GogGame = { title: string; url: string; year: string; genres: string[]; cover: string; reviews: number };
+export type GogGame = {
+  title: string;
+  url: string;
+  year: string;
+  genres: string[];
+  cover: string;
+  reviews: number;
+  developers: string[];
+  publishers: string[];
+};
+
+const names = (list: unknown[] | undefined) => (list ?? []).flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
 
 /** A Steam miss shows a GOG game only with this many reviews, unless the query said "game". */
 export const GOG_MIN_REVIEWS = 20;
@@ -45,6 +58,8 @@ export const gogGame = (name: string, fetcher: Fetch | null) =>
         // GOG's image CDN serves every .jpg as .webp too, about a quarter smaller.
         cover: /^https:\/\/[\w.-]+\.gog-statics\.com\//.test(product.coverVertical ?? "") ? String(product.coverVertical).replace(/\.jpg$/, ".webp") : "",
         reviews: Number(product.reviewsCount) || 0,
+        developers: names(product.developers),
+        publishers: names(product.publishers),
       };
     },
     TTL.gog,
