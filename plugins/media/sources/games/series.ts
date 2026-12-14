@@ -8,8 +8,8 @@ import { safeUrl } from "./util/url.ts";
 import { wikiCode } from "../../core/locale.ts";
 
 export type Series = { name: string; ordinal: string; url: string };
-/** `wikiUrl`: the game's Wikipedia page, in the page's language, else English; `itchUrl`: its itch.io page (P7294). */
-export type GameFacts = { series: Series | null; description: string; enwiki: string; wikiUrl: string; itchUrl: string; credits: Credits };
+/** `wikiUrl`: the game's Wikipedia page, in the page's language, else English; `itchUrl`: its itch.io page (P7294); `platforms`: P400 items. */
+export type GameFacts = { series: Series | null; description: string; enwiki: string; wikiUrl: string; itchUrl: string; platforms: string[]; credits: Credits };
 
 /** Wikidata properties behind the credits that Wikidata knows (it has no artist property). */
 const CREDIT_PROPERTIES: Readonly<Partial<Record<Role, string>>> = Object.freeze({ developer: "P178", publisher: "P123", director: "P57", producer: "P162" });
@@ -31,6 +31,7 @@ type GameItem = {
   enwiki: string;
   wikiUrl: string;
   itchUrl: string;
+  platforms: string[];
   seriesId: string;
   ordinal: string;
   creditIds: Partial<Record<Role, string[]>>;
@@ -49,6 +50,7 @@ const loadGameItem = async (qid: string, fetcher: Fetch | null, language: string
     enwiki: String(game?.sitelinks?.enwiki?.title ?? ""),
     wikiUrl: site ? wikipediaUrl(site, String(game?.sitelinks?.[site]?.title)) : "",
     itchUrl: safeUrl(game?.claims?.P7294?.[0]?.mainsnak?.datavalue?.value, "itch.io"),
+    platforms: claimIds(game?.claims?.P400),
     seriesId: claim ? String(claimItem(claim)) : "",
     ordinal: claim ? ordinalOf(claim) : "",
     // Only the names a card shows: a long developer list cannot crowd out the director.
@@ -75,7 +77,7 @@ const loadNames = async (ids: string[], fetcher: Fetch | null, language: string)
   );
 };
 
-const NO_FACTS: GameFacts = Object.freeze({ series: null, description: "", enwiki: "", wikiUrl: "", itchUrl: "", credits: {} });
+const NO_FACTS: GameFacts = Object.freeze({ series: null, description: "", enwiki: "", wikiUrl: "", itchUrl: "", platforms: [], credits: {} });
 
 /**
  * Series, short description, enwiki page and credits of a game's Wikidata item, in `language`.
@@ -105,7 +107,7 @@ export const gameFacts = async (qid: string, fetcher: Fetch | null, language: st
           : `https://www.wikidata.org/wiki/${item.seriesId}`,
       }
     : null;
-  return { series, description: item.description, enwiki: item.enwiki, wikiUrl: item.wikiUrl, itchUrl: item.itchUrl, credits };
+  return { series, description: item.description, enwiki: item.enwiki, wikiUrl: item.wikiUrl, itchUrl: item.itchUrl, platforms: item.platforms ?? [], credits };
 };
 
 /** The Wikidata game item whose Steam application ID (P1733) is `appid`. */
