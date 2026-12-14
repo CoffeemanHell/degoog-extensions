@@ -159,3 +159,16 @@ test("a Wikimedia request that never answers gives its slot back at its timeout"
   assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 1000 }), {});
   await Promise.all(stuck);
 });
+
+test("waiting for a Wikimedia slot counts toward the request's timeout", async () => {
+  const hang = () => new Promise(() => {});
+  const stuck = Array.from({ length: 4 }, (_, i) =>
+    getJson(`https://www.wikidata.org/w/api.php?hold=${i}`, { fetcher: hang, timeoutMs: 400 }).catch(() => null),
+  );
+  const ok = async () => new Response("{}", { status: 200 });
+  const started = Date.now();
+  await assert.rejects(getJson("https://www.wikidata.org/w/api.php?late", { fetcher: ok, timeoutMs: 100 }));
+  assert.ok(Date.now() - started < 300, `${Date.now() - started} ms`);
+  await Promise.all(stuck);
+  assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 100 }), {});
+});

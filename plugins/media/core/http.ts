@@ -58,16 +58,33 @@ const WIKIMEDIA_MAX_ACTIVE = 4;
 let wikimediaActive = 0;
 const wikimediaWaiting: (() => void)[] = [];
 
-/** Takes a Wikimedia slot; the release hands it straight to the next waiter, so the limit holds. */
-const wikimediaSlot = async () => {
-  if (wikimediaActive < WIKIMEDIA_MAX_ACTIVE) wikimediaActive++;
-  else await new Promise<void>((resolve) => wikimediaWaiting.push(resolve));
-  return () => {
-    const next = wikimediaWaiting.shift();
-    if (next) next();
-    else wikimediaActive--;
-  };
+const releaseWikimedia = () => {
+  const next = wikimediaWaiting.shift();
+  if (next) next();
+  else wikimediaActive--;
 };
+
+/**
+ * Takes a Wikimedia slot within `waitMs`, else rejects. The release hands the slot straight to the
+ * next waiter, so the limit holds; a waiter that gave up has left the queue and is never handed one.
+ */
+const wikimediaSlot = (waitMs: number) =>
+  new Promise<() => void>((resolve, reject) => {
+    if (wikimediaActive < WIKIMEDIA_MAX_ACTIVE) {
+      wikimediaActive++;
+      resolve(releaseWikimedia);
+      return;
+    }
+    const grant = () => {
+      clearTimeout(timer);
+      resolve(releaseWikimedia);
+    };
+    const timer = setTimeout(() => {
+      wikimediaWaiting.splice(wikimediaWaiting.indexOf(grant), 1);
+      reject(new Error(`timed out after ${waitMs}ms`));
+    }, waitMs);
+    wikimediaWaiting.push(grant);
+  });
 
 const isWikimedia = (url: string) => {
   try {
@@ -87,8 +104,11 @@ export const httpGet = async (url: string, options: HttpOptions = {}) => {
   } = options;
   const requestHeaders = { "User-Agent": USER_AGENT, ...headers };
   const send: Fetch = typeof fetcher === "function" ? fetcher : (input, init) => globalThis.fetch(input, init);
-  // The slot is given back when the timeout fires too: a fetch that ignores its abort signal cannot hold it.
-  const release = isWikimedia(url) ? await wikimediaSlot() : null;
+  // timeoutMs covers the wait for a slot too. The slot is given back when the timeout fires: a fetch
+  // that ignores its abort signal cannot hold it.
+  const deadline = Date.now() + timeoutMs;
+  const release = isWikimedia(url) ? await wikimediaSlot(timeoutMs) : null;
+  const left = Math.max(1, deadline - Date.now());
   try {
     return await withTimeout(
       (async () =>
@@ -96,12 +116,12 @@ export const httpGet = async (url: string, options: HttpOptions = {}) => {
           await send(url, {
             method,
             headers: requestHeaders,
-            signal: AbortSignal.timeout(timeoutMs),
+            signal: AbortSignal.timeout(left),
           }),
           maxBytes,
           method === "HEAD",
         ))(),
-      timeoutMs,
+      left,
     );
   } finally {
     release?.();
