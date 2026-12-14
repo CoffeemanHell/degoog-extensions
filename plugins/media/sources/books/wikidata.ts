@@ -2,13 +2,14 @@ import { wikipediaPageSummary } from "../../core/http.ts";
 import type { Fetch } from "../../core/types.ts";
 import { claimIds, entities, isQid, label, searchItems, wikidata } from "../../core/wikidata.ts";
 import { BOOK_TIMEOUT_MS, env, shorten } from "./env.ts";
+import { wikiCode } from "../../core/locale.ts";
 import { confidentMatch, search, type Doc } from "./openlibrary.ts";
 
 export type Work = { text: string; qid: string };
-export type Facts = { genres: string[]; year: string };
+export type Facts = { genres: string[]; year: string; description: string };
 
 export const NO_WORK: Work = Object.freeze({ text: "", qid: "" });
-export const NO_FACTS: Facts = Object.freeze({ genres: [], year: "" });
+export const NO_FACTS: Facts = Object.freeze({ genres: [], year: "", description: "" });
 const summaryOutcome = (w: Work) => (w.text || w.qid ? "hit" : "miss");
 
 /** Wikidata answers books slower than games: the book timeout, and the plugin's fetch when none is given. */
@@ -63,7 +64,7 @@ async function summaryFromIds(ids: string[], doc: Doc, lang: string, fetcher?: F
       .find((s) => /^\p{Script=Latin}[\p{Script=Latin}'’-]+$/u.test(s)) ?? "";
   // 5-letter prefix tolerates Dostoyevsky/Dostoyevski/Dostotvsky. No Latin name: Wikidata check only.
   const needle = spell(surname).slice(0, 5);
-  const sites = [...new Set([lang, "en"])];
+  const sites = [...new Set([wikiCode(lang), "en"])];
   const items = await entities(ids, { props: "sitelinks", sitefilter: sites.map((l) => `${l}wiki`).join("|") }, wdOptions(fetcher));
   // Sequential on purpose: the book is usually the first hit, and Wikimedia rate-limits bursts.
   for (const id of ids) {
@@ -80,17 +81,22 @@ async function summaryFromIds(ids: string[], doc: Doc, lang: string, fetcher?: F
   return null;
 }
 
-/** Genre labels (P136) in the visitor's language and first publication year (P577), which beats Open Library's reprint years. */
+/**
+ * Genre labels (P136) in the visitor's language, first publication year (P577), which beats Open Library's
+ * reprint years, and the work's short description in the visitor's language only ("1949 novel by George Orwell").
+ */
 export async function workFacts(qid: string, lang: string, fetcher?: Fetch): Promise<Facts> {
   if (!isQid(qid)) return NO_FACTS;
   return env.cached(`facts:${lang}:${qid}`, async () => {
-    const claims = (await wikidata({ action: "wbgetclaims", entity: qid }, wdOptions(fetcher)))?.claims;
+    const work = (await entities([qid], { props: "claims|descriptions", languages: lang }, wdOptions(fetcher)))[qid];
+    const claims = work?.claims as Record<string, any[]> | undefined;
     const year = earliestYear(claims?.P577);
-    const ids = claimIds(claims?.P136).slice(0, 4);
-    if (!ids.length) return { genres: [], year };
+    const description = String(work?.descriptions?.[lang]?.value ?? "").trim();
+    const ids = claimIds(work?.claims?.P136).slice(0, 4);
+    if (!ids.length) return { genres: [], year, description };
     const items = await entities(ids, { props: "labels", languages: `${lang}|en` }, wdOptions(fetcher));
     const genres = ids.map((id) => label(items[id], lang)).filter(Boolean);
-    return { genres, year };
+    return { genres, year, description };
   }, NO_FACTS);
 }
 

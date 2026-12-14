@@ -28,7 +28,9 @@ const _internals = {
   ...(await at("util/url.ts")),
   ...(await at("series.ts")),
   ...(await at("credits.ts")),
+  ...(await at("pc/itch.ts")),
 };
+const { cell: itchCell } = await import("./itch-fixtures.mjs");
 
 /* ------------------------------- fixtures -------------------------------- */
 
@@ -217,6 +219,8 @@ function fakeFetch({
   wikidataStatus = 0, // e.g. 429: Wikidata refuses every request
   infoboxes = {}, // English Wikipedia page → wikitext of its first section
   infoboxStatus = 0, // e.g. 500: the infobox request fails
+  itchPages = {}, // itch.io browse list → page HTML, page 1 first
+  noWikipedia = false, // Wikipedia knows no game
 } = {}) {
   const calls = [];
   const urls = [];
@@ -239,6 +243,11 @@ function fakeFetch({
     if (hang || stalled.includes(hostname) || stalledPaths.some((part) => url.includes(part))) return new Promise(() => {});
     if (delays[hostname]) await new Promise((resolve) => setTimeout(resolve, delays[hostname]));
     if (hostname === "www.gametdb.com") return new Response(TDB_FILES[pathname] ?? PS3_TITLES);
+    if (noWikipedia && hostname.endsWith(".wikipedia.org")) return json({ query: { search: [] } });
+    if (hostname === "itch.io") {
+      const content = itchPages[pathname.split("/").pop()]?.[Number(new URL(url).searchParams.get("page")) - 1] ?? "";
+      return json({ content, num_items: content ? 1 : 0 });
+    }
     if (steamDown && STEAM_HOSTS.has(hostname)) throw new Error("Steam is down");
     const pc = pcResponse(new URL(url), steamApps);
     if (pc) return pc;
@@ -304,6 +313,7 @@ function fakeFetch({
 async function setup({ settings = {}, ...fetchOptions } = {}) {
   const fetcher = fakeFetch(fetchOptions);
   await _internals.clearCaches();
+  _internals.resetItch();
   slot.init({ template, fetch: fetcher });
   slot.configure(settings);
   return fetcher;
@@ -448,7 +458,7 @@ test("escapes upstream data", async () => {
 });
 
 test("a PS3 ID with RPCS3 off renders from the GameTDB list", async () => {
-  const fetcher = await setup({ settings: { showCompatibility: "false", showDescription: "false" } });
+  const fetcher = await setup({ settings: { showCompatibility: "false" }, noWikipedia: true });
   const { html } = await run("BLUS30464");
   assert.equal(nameOf(html), "Skate 3");
   assert.equal(fetcher.to("rpcs3.net"), 0);
@@ -1171,7 +1181,7 @@ test("region variants collapse to one US tab, DS by hint", async () => {
 });
 
 test("one name on Wii U and Switch gives a tab for each", async () => {
-  await setup({ settings: { showDescription: "false" } }); // no Wikipedia page: links fall back to GameTDB
+  await setup({ noWikipedia: true }); // no Wikipedia page: links fall back to GameTDB
   const { html } = await run("the legend of zelda breath of the wild");
   assert.deepEqual(tabLabels(html), ["The Legend of Zelda: Breath of the Wild (Wii U)", "The Legend of Zelda: Breath of the Wild (Switch)"]);
   assert.match(html, /gametdb\.com\/Switch\/AAAAA/);
@@ -1672,4 +1682,67 @@ test("game facts: a long developer list leaves room for the director", async () 
   for (let i = 0; i < 60; i++) entities[`Q${100 + i}`] = { labels: { en: `Studio ${i}` } };
   const facts = await _internals.gameFacts("Q9", wikidataStub(entities), "en");
   assert.deepEqual(facts.credits.director, ["Director Name"]);
+});
+
+/* --------------------- title link, itch.io icon and card --------------------- */
+
+const titleHref = (html) => /href="([^"]*)"[^>]*class="media-title-link"/.exec(html)?.[1] ?? null;
+const itchIcon = (html) => /class="media-game-store media-game-store--itch" href="([^"]*)"/.exec(html)?.[1] ?? null;
+const HOLLOW_ITCH = { id: 7, title: "Hollow Knight", author: "Team Cherry", url: "https://teamcherry.itch.io/hollow-knight", ratings: 900 };
+const CELESTE_ITCH = { id: 8, title: "Celeste", author: "Maddy Makes Games", url: "https://maddymakesgamesinc.itch.io/celeste", ratings: 2713, text: "Climb the mountain." };
+const CELESTE_FAN = { id: 9, title: "Celeste", author: "A Fan", url: "https://fan.itch.io/celeste", ratings: 29 };
+/** Sets up with these itch.io games on the top-rated list, already read. */
+const itchSetup = async (games, options = {}) => {
+  const fetcher = await setup({ itchPages: { "top-rated": [games.map(itchCell).join("")] }, ...options });
+  await _internals.itchIndex(fetcher);
+  await _internals.itchDownloaded();
+  return fetcher;
+};
+
+test("a game's title opens its Wikipedia page, else the store it is sold on", async () => {
+  await seriesSetup();
+  assert.equal(titleHref((await run("hollow knight")).html), "https://en.wikipedia.org/wiki/Hollow_Knight", "Steam card, from the Wikidata item");
+  await seriesSetup({ showDetails: "false", showDescription: "false" });
+  assert.equal(titleHref((await run("hollow knight")).html), "https://en.wikipedia.org/wiki/Hollow_Knight", "details and description off too");
+  await setup();
+  assert.equal(titleHref((await run("hollow knight")).html), "https://store.steampowered.com/app/367520/", "no Wikidata item: the store");
+  await seriesSetup({ showDescription: "false" });
+  assert.equal(titleHref((await run("BLUS30464")).html), "https://en.wikipedia.org/wiki/Skate_3", "console card, description off");
+  await seriesSetup();
+  assert.equal(titleHref((await run("fallout 2")).html), "https://en.wikipedia.org/wiki/Skate_3", "GOG card, from its Wikipedia summary");
+});
+
+test("a Steam card links the same game on itch.io next to the Steam icon", async () => {
+  await itchSetup([HOLLOW_ITCH]);
+  const { html } = await run("hollow knight");
+  assert.equal(itchIcon(html), "https://teamcherry.itch.io/hollow-knight");
+  assert.ok(html.indexOf("media-game-store--steam") < html.indexOf("media-game-store--itch"), "after Steam");
+  assertTranslatable(html);
+  await itchSetup([{ ...HOLLOW_ITCH, author: "Someone Else" }]);
+  assert.equal(itchIcon((await run("hollow knight")).html), null, "another maker: not the same game");
+});
+
+test("Wikidata's itch.io link (P7294) is enough, whoever the author", async () => {
+  const facts = { ...GAME_FACTS, Q20: { ...GAME_FACTS.Q20, claims: { ...GAME_FACTS.Q20.claims, P7294: [{ mainsnak: { datavalue: { value: "https://teamcherry.itch.io/hk" } } }] } } };
+  await itchSetup([], { wikidataFacts: facts, steamQids: { 367520: "Q20" } });
+  assert.equal(itchIcon((await run("hollow knight")).html), "https://teamcherry.itch.io/hk");
+  const bad = { ...facts, Q20: { ...facts.Q20, claims: { P7294: [{ mainsnak: { datavalue: { value: "https://evil.example/hk" } } }] } } };
+  await itchSetup([], { wikidataFacts: bad, steamQids: { 367520: "Q20" } });
+  assert.equal(itchIcon((await run("hollow knight")).html), null, "only an itch.io address");
+});
+
+test("a game only on itch.io gets its own card when it has enough ratings", async () => {
+  await itchSetup([CELESTE_ITCH, CELESTE_FAN]);
+  const { html } = await run("celeste");
+  assert.equal(nameOf(html), "Celeste");
+  assert.equal(itchIcon(html), "https://maddymakesgamesinc.itch.io/celeste", "the most rated one, not the fan game");
+  assert.equal(titleHref(html), "https://maddymakesgamesinc.itch.io/celeste", "no Wikipedia page: itch.io");
+  assert.match(html, /Climb the mountain\./);
+  assertTranslatable(html);
+  await itchSetup([{ ...CELESTE_ITCH, ratings: 99 }]);
+  assert.equal((await run("celeste")).html, "", "fewer than 100 ratings");
+  await itchSetup([{ ...CELESTE_ITCH, ratings: 99 }], { settings: { itchMinRatings: "50" } });
+  assert.equal(nameOf((await run("celeste")).html), "Celeste", "the limit is a setting");
+  await itchSetup([CELESTE_ITCH], { wikidataSitelinks: { enwiki: "Skate 3" }, wikidataPlatform: "Q16338" });
+  assert.equal(titleHref((await run("celeste")).html), "https://maddymakesgamesinc.itch.io/celeste", "Wikidata's game of another name is not this one");
 });

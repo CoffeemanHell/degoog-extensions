@@ -1,6 +1,9 @@
 // Run: bun run test
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile, utimes } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { esc, fill } from "../plugins/media/core/html.ts";
 import { renderTabs } from "../plugins/media/core/tabs.ts";
 import { similarity } from "../plugins/media/core/match.ts";
@@ -171,4 +174,70 @@ test("waiting for a Wikimedia slot counts toward the request's timeout", async (
   assert.ok(Date.now() - started < 300, `${Date.now() - started} ms`);
   await Promise.all(stuck);
   assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 100 }), {});
+});
+
+test("a stored list is zstd on disk and reads back as the same text", async () => {
+  const { readStored, writeStored, storedPath } = await import("../plugins/media/core/disk-store.ts");
+  const text = "SLUS-21621:\n  name: Persona 3\n".repeat(500);
+  await writeStored("roundtrip", text);
+  const bytes = await readFile(storedPath("roundtrip"));
+  assert.deepEqual([...bytes.subarray(0, 4)], [0x28, 0xb5, 0x2f, 0xfd], "zstd frame");
+  assert.ok(bytes.length < text.length / 10, "compressed");
+  const stored = await readStored("roundtrip");
+  assert.equal(stored.text, text);
+  assert.ok(Date.now() - stored.savedAt < 60_000);
+  assert.equal(await readStored("never-written"), null);
+  assert.ok(storedPath("../x").startsWith(join(tmpdir(), "degoog-media-test-")) && !storedPath("../x").includes(".."), "a name cannot leave the folder");
+});
+
+test("a downloaded list is kept on disk: after a restart it loads without the network", async () => {
+  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
+  await clearCaches();
+  const db = createRemoteDb({ name: "disk-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
+  let calls = 0;
+  const online = async () => (calls++, new Response("a\nb"));
+  assert.deepEqual(await db.load(online), ["a", "b"]);
+  assert.equal(calls, 1);
+  db.reset(); // a restart: memory is gone, the disk is not
+  const offline = async () => { throw new Error("no network"); };
+  assert.deepEqual(await db.load(offline), ["a", "b"]);
+});
+
+test("an old list on disk is downloaded again, and kept when the download fails", async () => {
+  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
+  const { storedPath } = await import("../plugins/media/core/disk-store.ts");
+  await clearCaches();
+  const db = createRemoteDb({ name: "stale-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
+  await db.load(async () => new Response("old"));
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+  await utimes(storedPath("stale-test"), twoDaysAgo, twoDaysAgo);
+  db.reset();
+  assert.deepEqual(await db.load(async () => new Response("new")), ["new"], "old file: downloaded again");
+  await utimes(storedPath("stale-test"), twoDaysAgo, twoDaysAgo);
+  db.reset();
+  assert.deepEqual(await db.load(async () => new Response("down", { status: 503 })), ["new"], "download failed: the old list beats nothing");
+});
+
+test("a list still downloading when the caches are cleared does not come back", async () => {
+  const { createRemoteDb, clearCaches } = await import("../plugins/media/sources/games/util/remote-db.ts");
+  const { readStored } = await import("../plugins/media/core/disk-store.ts");
+  await clearCaches();
+  const db = createRemoteDb({ name: "race-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
+  let answer;
+  let started;
+  const begun = new Promise((resolve) => (started = resolve));
+  const slow = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+      started();
+    });
+  const loading = db.load(slow);
+  await begun;
+  const clearing = clearCaches();
+  answer(new Response("old"));
+  await loading;
+  await clearing;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(await readStored("race-test"), null, "nothing written after the clear");
+  assert.deepEqual(await db.load(async () => new Response("new")), ["new"], "the old list is not in memory either");
 });

@@ -26,3 +26,6 @@ docs/superpowers/
 
 # Old prototypes, kept locally only
 archive/
+
+# Lists a live self-test keeps on disk
+cache/

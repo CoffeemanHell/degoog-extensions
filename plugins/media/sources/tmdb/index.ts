@@ -2,11 +2,15 @@ import { language } from "../../core/locale.ts";
 import { createCache } from "../../core/cache.ts";
 import type { Ctx, Fetch, InitCtx, Query, Settings, Source, Tab } from "../../core/types.ts";
 import { api, apiOrNull } from "./api.ts";
+import { optional } from "../../core/http.ts";
+import { description as wikidataDescription } from "../../core/wikidata.ts";
 import { castTerm, confident, hasMediaIntent, keywordPatterns, mediaMatches, NON_MEDIA_PATTERNS, stripKeywords } from "./match.ts";
 import { castPanel, creditsKey, itemPanel, localeInfo, personPanel, tabLabel, type View } from "./render.ts";
 import { DEFAULT_MIN_VOTES, state, TTL, type Opts } from "./state.ts";
 
 const DEFAULT_LANG = "en-US";
+// The description waits only this long after the search began: the whole answer has 9 s.
+const DESCRIPTION_UNTIL_MS = 7500;
 
 const tab = (label: string, html: string, score = 1, ref?: Tab["ref"]): Tab => ({ label, html, score, ref });
 
@@ -22,26 +26,39 @@ type Found = { tabs: Tab[]; complete: boolean };
 const NOTHING: Found = { tabs: [], complete: true };
 
 // A failed details request drops only its own tab; the answer is then marked incomplete and not cached.
-const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found> => {
+// A description that did not come in time keeps its tab but is not cached either, so the next search can get it.
+const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch): Promise<Found> => {
   const translations = view.locale.lang ? ",translations" : "";
+  let late = false;
+  const describe = async (qid: unknown) => {
+    // Past the deadline no request starts; the timeout also bounds the wait for a Wikimedia slot and frees it.
+    const text = Date.now() < until ? await optional(wikidataDescription(qid, view.locale.lang ?? "en", { fetcher: fetch, timeoutMs: until - Date.now() }), until) : null;
+    late ||= text === null;
+    return text ?? "";
+  };
   const tabs = await Promise.all(
     items.map(async (item, rank): Promise<Tab | null> => {
       const mediaType = item.media_type || "movie";
       const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
-      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings}${translations}`, fetch).catch(() => null);
+      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings},external_ids${translations}`, fetch).catch(() => null);
       if (!details) return null;
       const collectionId = state.opts.collection && details?.belongs_to_collection?.id;
-      const collection = collectionId ? await apiOrNull(`collection/${collectionId}`, fetch) : null;
+      // The Wikidata description ("2010 film directed by …") stands in for year and genres; only in the page's language.
+      const [collection, description] = await Promise.all([
+        collectionId ? apiOrNull(`collection/${collectionId}`, fetch) : null,
+        state.opts.details ? describe(details?.external_ids?.wikidata_id) : "",
+      ]);
       // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
-      return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view), 1 - rank / 100, { type: mediaType, id: String(item.id) });
+      return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view, description), 1 - rank / 100, { type: mediaType, id: String(item.id) });
     }),
   );
   const found = tabs.filter((t): t is Tab => t !== null);
-  return { tabs: found, complete: found.length === tabs.length };
+  return { tabs: found, complete: found.length === tabs.length && !late };
 };
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
 const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean): Promise<Found> => {
+  const started = Date.now();
   const cast = castTerm(raw);
   const term = cast ?? raw.trim();
   if (!term) return NOTHING;
@@ -61,7 +78,7 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
     if (html) return { tabs: [tab(person.name || searchTerm, html)], complete: true };
   }
   const items = await mediaMatches(results, searchTerm, hasMediaIntent(raw, patterns), exact, ctx?.fetch);
-  return items.length ? titleTabs(items, view, ctx?.fetch) : NOTHING;
+  return items.length ? titleTabs(items, view, started + DESCRIPTION_UNTIL_MS, ctx?.fetch) : NOTHING;
 };
 
 export const tmdb: Source = {

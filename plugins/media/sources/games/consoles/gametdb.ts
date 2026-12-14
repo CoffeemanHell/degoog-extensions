@@ -58,7 +58,8 @@ export const resolveTdbCard = async (platform: TdbConsole, id: string, fetcher: 
     name,
     compat: null,
     links: (wiki, emuWiki) => {
-      const more = emuWiki || dolphin || wiki?.url || tdbPage;
+      // The title opens Wikipedia; "more" is the emulator's or the database's page.
+      const more = emuWiki || dolphin || tdbPage;
       return { page: wiki?.url || more, more };
     },
   };

@@ -3,7 +3,7 @@
 /** Any fetch: the global one, degoog's proxied one, or a test fake taking a URL string. */
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export const USER_AGENT = "degoog-media/1.6 (degoog search plugin; +https://github.com/degoog-org/degoog)";
+export const USER_AGENT = "degoog-media/1.8 (degoog search plugin; +https://github.com/degoog-org/degoog)";
 
 const HTTP_TIMEOUT_MS = 5 * 1000;
 

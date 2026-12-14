@@ -9,7 +9,8 @@
     "strict": true,
     "noUnusedLocals": true,
     "skipLibCheck": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "types": ["node"]
   },
   "include": ["plugins/media/**/*.ts"]
 }

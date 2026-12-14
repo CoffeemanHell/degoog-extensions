@@ -4,7 +4,7 @@ import { fill } from "./core/html.ts";
 import { withTimeout } from "./core/http.ts";
 import { setBrowserLanguage } from "./core/locale.ts";
 import { renderTabs } from "./core/tabs.ts";
-import type { Ctx, InitCtx, Query, Settings, Source, Tab } from "./core/types.ts";
+import type { Ctx, InitCtx, Query, SettingField, Settings, Source, Tab } from "./core/types.ts";
 import { books, parseIsbn, parseKeywordTitle } from "./sources/books/index.ts";
 import { GAME_SETTINGS, games } from "./sources/games/index.ts";
 import { tmdb } from "./sources/tmdb/index.ts";
@@ -12,6 +12,9 @@ import { DEFAULT_MIN_VOTES } from "./sources/tmdb/state.ts";
 
 // Order breaks score ties. Fallback sources run only when the others found nothing.
 const SOURCES: Source[] = [tmdb, games, books];
+/** The setting that turns each source's cards on or off. */
+const SOURCE_TOGGLES: Readonly<Record<string, string>> = Object.freeze({ tmdb: "showMovies", books: "showBooks", games: "showGames" });
+let active: Source[] = SOURCES;
 const MAX_TABS = 6;
 // A slow extend (Wikidata) keeps going in the background and fills its cache; degoog's slot timeout is 10 s.
 const EXTEND_WAIT_MS = 3000;
@@ -20,6 +23,20 @@ const BUDGET_MS = 9000;
 const EMPTY = Object.freeze({ title: "", html: "" });
 
 let template = "{{content}}";
+
+const isOff = (value: unknown) => value === false || value === "false";
+
+/** A category's on/off switch; its other settings show only while it is on. */
+const categoryToggle = (key: string, label: string, fieldset: string, description: string): SettingField => ({
+  key, label, type: "toggle", default: "true", fieldset, description,
+});
+
+/** Shows a field only while its category is on, keeping the field's own rule. */
+const inCategory = (field: SettingField, fieldset: string, toggle: string): SettingField => ({
+  ...field,
+  fieldset,
+  visibleWhen: [...[field.visibleWhen ?? []].flat(), { key: toggle, equals: "true" }],
+});
 
 const toQuery = (raw: string): Query => {
   const isbn = parseIsbn(raw);
@@ -38,7 +55,7 @@ const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
   const deadline = Date.now() + BUDGET_MS;
   let budgetTimer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<null>((resolve) => (budgetTimer = setTimeout(resolve, BUDGET_MS, null)));
-  const wanted = SOURCES.filter((s) => s.wants(q));
+  const wanted = active.filter((s) => s.wants(q));
   const only = wanted.find((s) => s.exclusive?.(q));
   const wanting = only ? [only] : wanted;
   let tabs = await collect(wanting.filter((s) => !s.fallback), q, ctx, t, deadline);
@@ -50,7 +67,7 @@ const compose = async (q: Query, ctx: Ctx, t: unknown): Promise<Tab[]> => {
 };
 
 const extend = async (tabs: Tab[], ctx: Ctx): Promise<Tab[]> => {
-  const extenders = SOURCES.filter((s) => s.extend);
+  const extenders = active.filter((s) => s.extend);
   if (!tabs.length || !extenders.length) return tabs;
   const extra = await within(Promise.all(extenders.map((s) => s.extend!(tabs[0], ctx))), EXTEND_WAIT_MS, []);
   return [tabs[0], ...extra.filter((tab): tab is Tab => tab !== null), ...tabs.slice(1)];
@@ -67,22 +84,26 @@ export const slot = {
 
   settingsSchema: [
     {
+      key: "browserLanguage",
+      label: "Use browser language",
+      type: "toggle",
+      fieldset: "General",
+      default: "true",
+      description:
+        "Show overviews, taglines and biographies in the visitor's browser language when TMDB has them.",
+    },
+    categoryToggle("showMovies", "Show movie and TV cards", "Movies & TV", "Movie, TV and person cards from TMDB."),
+    ...([
+    {
       key: "apiKey",
       label: "API Key",
       type: "password",
+      default: "",
       required: true,
       secret: true,
       placeholder: "Free at themoviedb.org",
       description:
         "Key is needed in order to get cast photos, filmography, movie/TV search. Get one at https://www.themoviedb.org/settings/api",
-    },
-    {
-      key: "browserLanguage",
-      label: "Use browser language",
-      type: "toggle",
-      default: "true",
-      description:
-        "Show overviews, taglines and biographies in the visitor's browser language when TMDB has them.",
     },
     {
       key: "details",
@@ -129,7 +150,10 @@ export const slot = {
       description:
         "Hide movies and TV shows with fewer TMDB votes than this, so obscure titles that only share a name stay out. Words like \"movie\" or \"series\" in the query skip this check. Upcoming titles always show. 0 shows everything.",
     },
-    ...GAME_SETTINGS,
+    ] as SettingField[]).map((field) => inCategory(field, "Movies & TV", "showMovies")),
+    categoryToggle("showBooks", "Show book cards", "Books", "Book cards for ISBNs and \"X book\" searches, and the novel a film is based on."),
+    categoryToggle("showGames", "Show game cards", "Games", "PC and console game cards."),
+    ...GAME_SETTINGS.map((field) => inCategory(field, field.fieldset === "PC" ? "Games · PC" : "Games", "showGames")),
   ],
 
   init(ctx: InitCtx) {
@@ -140,11 +164,12 @@ export const slot = {
   configure(settings: Settings) {
     setBrowserLanguage(settings?.browserLanguage);
     for (const source of SOURCES) source.configure?.(settings);
+    active = SOURCES.filter((source) => !isOff(settings?.[SOURCE_TOGGLES[source.id]]));
   },
 
   trigger(query: string) {
     const q = toQuery(query.trim());
-    return SOURCES.some((s) => s.wants(q));
+    return active.some((s) => s.wants(q));
   },
 
   async execute(this: { t?: unknown }, query: string, ctx: Ctx) {
