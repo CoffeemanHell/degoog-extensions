@@ -81,7 +81,7 @@ const wikimediaSlot = (waitMs: number) =>
     };
     const timer = setTimeout(() => {
       wikimediaWaiting.splice(wikimediaWaiting.indexOf(grant), 1);
-      reject(new Error(`timed out after ${waitMs}ms`));
+      reject(Object.assign(new Error(`timed out after ${waitMs}ms`), { queued: true }));
     }, waitMs);
     wikimediaWaiting.push(grant);
   });
@@ -131,7 +131,8 @@ export const httpGet = async (url: string, options: HttpOptions = {}) => {
     noteAnswer(host, response.status >= 500);
     return response;
   } catch (error) {
-    noteAnswer(host, true);
+    // A wait in our own Wikimedia queue never reached the host.
+    if (!(error as { queued?: boolean })?.queued) noteAnswer(host, true);
     throw error;
   }
 };

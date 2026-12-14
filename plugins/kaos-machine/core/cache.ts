@@ -34,7 +34,7 @@ export const createStore = (useCache: UseCache | null | undefined, ns: string, d
   };
 };
 
-export const isEntry = (value: unknown): value is { value: unknown; fetchedAt?: number; freshUntil?: number } =>
+export const isEntry = (value: unknown): value is { value: unknown; fetchedAt?: number; freshUntil?: number; staleUntil?: number } =>
   value !== null && typeof value === "object" && "value" in value;
 
 const inflight = new WeakMap<Store, Map<string, Promise<unknown>>>();
@@ -47,7 +47,8 @@ export const forgetInflight = (store: Store) => inflight.delete(store);
  * Stored as { value } because degoog's cache returns null on a miss, so "nothing found" stays cacheable;
  * the TTL is ttl.error when load throws, else ttl[outcome(value)] (ttl.miss for null).
  * A found answer is kept STALE_KEEP_MS longer: past its TTL it is looked up again, and when that fails
- * (the source is down) the stale answer is given and kept for ttl.error before the next try.
+ * (the source is down) the stale answer is given and kept for ttl.error before the next try. Its last day
+ * (staleUntil) is set when it was found: failed refreshes never keep it longer.
  */
 export const cachedIn = async <T>(
   store: Store,
@@ -59,6 +60,7 @@ export const cachedIn = async <T>(
   const hit = await store.get(key).catch(() => null);
   if (isEntry(hit) && (hit.freshUntil ?? Infinity) >= Date.now()) return (hit.value ?? null) as T | null;
   const stale = isEntry(hit) ? (hit.value as T) : null;
+  const staleDeadline = isEntry(hit) ? hit.staleUntil : undefined;
   let running = inflight.get(store);
   if (!running) {
     running = new Map();
@@ -69,21 +71,23 @@ export const cachedIn = async <T>(
   const task = (async () => {
     let value: T | null = stale;
     let ms = ttl.error;
-    let found = stale !== null;
+    let staleUntil = stale === null ? undefined : staleDeadline;
     try {
       const loaded = (await load()) ?? null;
       const kind = loaded === null ? "miss" : outcome(loaded);
+      ms = ttl[kind];
       // An "error" outcome (a source failed on the way) keeps the stale answer, like a throw.
       if (kind !== "error" || stale === null) {
         value = loaded;
-        found = kind === "hit";
+        staleUntil = kind === "hit" ? Date.now() + ms + STALE_KEEP_MS : undefined;
       }
-      ms = ttl[kind];
     } catch (error) {
       debug(`lookup failed for ${key}${stale === null ? "" : " (stale answer given)"}:`, error);
     }
-    const keep = found && ms > 0 ? ms + STALE_KEEP_MS : ms;
-    if (ms > 0) await store.set(key, { value, freshUntil: Date.now() + ms }, keep).catch(() => {});
+    const now = Date.now();
+    const freshUntil = Math.min(now + ms, staleUntil ?? Infinity);
+    const keep = staleUntil === undefined ? ms : staleUntil - now;
+    if (ms > 0 && keep > 0) await store.set(key, { value, freshUntil, staleUntil }, keep).catch(() => {});
     return value;
   })().finally(() => running.delete(key));
   running.set(key, task);

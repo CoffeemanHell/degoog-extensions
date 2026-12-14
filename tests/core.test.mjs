@@ -142,6 +142,13 @@ test("when a source is down, the last answer it gave stands in", async () => {
   await cachedIn(fresh, "k", async () => "old", ttl);
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(await cachedIn(fresh, "k", async () => "new", ttl), "new", "a working source replaces a stale answer");
+  const kept = createStore(null, "deadline", 1000);
+  await cachedIn(kept, "k", async () => "old", ttl);
+  const { staleUntil } = await kept.get("k");
+  assert.equal(typeof staleUntil, "number", "a found answer carries its last day as a stand-in");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await cachedIn(kept, "k", down, ttl);
+  assert.equal((await kept.get("k")).staleUntil, staleUntil, "a failed refresh does not keep the stale answer longer");
 });
 
 test("a host that keeps failing is skipped for a while; one answer clears it", async () => {
@@ -214,6 +221,17 @@ test("waiting for a Wikimedia slot counts toward the request's timeout", async (
   await Promise.all(stuck);
   forgetHostFailures(); // four timeouts in a row mark the host as down; this checks the slots were given back
   assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 100 }), {});
+});
+
+test("waiting in the Wikimedia queue is not a failure of the host", async () => {
+  const hang = () => new Promise(() => {});
+  const stuck = Array.from({ length: 4 }, (_, i) =>
+    getJson(`https://www.wikidata.org/w/api.php?busy=${i}`, { fetcher: hang, timeoutMs: 300 }).catch(() => null),
+  );
+  const ok = async () => new Response("{}", { status: 200 });
+  for (let i = 0; i < 3; i++) await assert.rejects(getJson(`https://en.wikipedia.org/w?${i}`, { fetcher: ok, timeoutMs: 20 }));
+  await Promise.all(stuck);
+  assert.deepEqual(await getJson("https://en.wikipedia.org/w?after", { fetcher: ok, timeoutMs: 100 }), {}, "Wikipedia itself never failed");
 });
 
 test("a stored list is zstd on disk and reads back as the same text", async () => {
