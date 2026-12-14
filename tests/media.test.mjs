@@ -231,6 +231,8 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
   assert.match(castCard, /imdb-cast-character">Forrest/);
   // The initial is its own element under the photo: it shows when the photo fails in every engine (Safari draws no ::after on a broken img).
   assert.match(castCard, /<div class="imdb-cast-photo-wrap"><span class="imdb-cast-initial">T<\/span><img [^>]*class="imdb-cast-photo"/);
+  // Sharp on a 2x screen: the photo tile is about 100 px wide, the poster 100 px.
+  assert.match(castCard, /image\.tmdb\.org\/t\/p\/h632\/hanks\.jpg/);
   assertNoInlineScript(castCard);
 });
 
@@ -302,6 +304,27 @@ test("a slow TMDB chain is cut at the slot budget, not at degoog's timeout", asy
   }
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(result, "answered within 9.5 s");
+});
+
+test("a title with its year finds the film of that year", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache, signProxyUrl: (url) => url });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const redlines = [
+    { id: 1, media_type: "movie", title: "Redline", release_date: "2007-04-13", popularity: 9, vote_count: 400 },
+    { id: 2, media_type: "movie", title: "Redline", release_date: "2009-10-09", popularity: 8, vote_count: 600, poster_path: "/redline.jpg" },
+  ];
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("/search/multi")) return json({ results: u.searchParams.get("query") === "redline" ? redlines : [] });
+    if (u.pathname.endsWith("/movie/2")) return json({ ...redlines[1], credits: { cast: [] } });
+    if (u.pathname.endsWith("/movie/1")) return json({ ...redlines[0], credits: { cast: [] } });
+    return json({});
+  };
+  const { html } = await slot.execute("redline 2009", { fetch });
+  assert.match(html, /media-title">Redline/);
+  assert.match(html, /image\.tmdb\.org\/t\/p\/w342\/redline\.jpg/, "the 2009 film, with a sharp poster");
+  assert.doesNotMatch(html, /media-tab-label/, "only the film of that year");
 });
 
 test("each category can be turned off on its own", async () => {
