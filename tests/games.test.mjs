@@ -165,6 +165,8 @@ function pcResponse(url, apps) {
   const { hostname, pathname, searchParams } = url;
   if (hostname === "store.steampowered.com" && pathname === "/api/storesearch/") {
     const term = searchParams.get("term").toLowerCase();
+    // Like Steam's own search: a spaced dash in the term finds nothing.
+    if (/\s[–—-]\s/.test(term)) return json({ total: 0, items: [] });
     const items = Object.entries(apps)
       .filter(([, app]) => app.name.toLowerCase().includes(term))
       .map(([id, app]) => ({ type: "app", id: Number(id), name: app.name }));
@@ -511,6 +513,11 @@ test("replacing the API key clears cached artwork, the first key does not", asyn
 });
 
 /* ----------------------------- PC providers ------------------------------ */
+
+test("the full name with its edition after a dash still finds the Steam game", async () => {
+  await setup({ steamApps: { 1989270: pcApp("Slay the Princess — The Pristine Cut", 5000, 2023) } });
+  assert.match((await run("Slay the Princess — The Pristine Cut")).html, /media-game-store--steam/);
+});
 
 test("pcMatchKey strips marks and edition suffixes", () => {
   const { pcMatchKey } = _internals;

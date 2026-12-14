@@ -191,7 +191,10 @@ export const searchPc = async (
   fetcher: Fetch | null,
   { plain, language = "english" }: { plain: Plain; language?: string },
 ): Promise<PcGame[]> => {
-  const found = (await steamSearch(title, fetcher)) ?? [];
+  // Steam's search finds nothing for a term with a spaced dash ("Slay the Princess — The Pristine Cut"):
+  // it gets the name without its edition, and any other spaced dash as a space.
+  const term = stripEdition(title.trim()).replaceAll(/\s[–—-]\s/g, " ");
+  const found = (await steamSearch(term, fetcher)) ?? [];
   const ranked = found
     .map((app) => ({ ...app, similarity: pcSimilarity(title, app.name) }))
     .filter((app) => app.similarity >= (state.settings.pcLooseMatches ? PC_MIN_SIMILARITY : 1))
