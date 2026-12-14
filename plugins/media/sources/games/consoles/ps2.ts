@@ -73,7 +73,7 @@ export const resolvePs2Card = async (id: string, fetcher: Fetch | null): Promise
     platform: "ps2",
     region: regionOf("ps2", id, info.region),
     name: info.name || id,
-    compat: state.settings.showCompat
+    compat: state.settings.showCompatibility
       ? {
           labelKey: "compatibilityPcsx2",
           tone: PCSX2_TONES[Number(info.compat)] ?? "unknown",
