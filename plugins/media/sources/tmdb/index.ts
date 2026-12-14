@@ -61,9 +61,10 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
  * that year's films and series are kept. Tried only when the whole term matched nothing ("Blade Runner 2049").
  */
 const datedMatches = async (term: string, intent: boolean, exact: boolean, fetch?: Fetch) => {
-  const dated = /^(.+?)\s+\(?((?:18|19|20)\d{2})\)?$/.exec(term);
-  if (!dated) return [];
-  const [, title, year] = dated;
+  const dated = /\s\(?((?:18|19|20)\d{2})\)?$/.exec(term);
+  const title = dated ? term.slice(0, dated.index).trim() : "";
+  if (!dated || !title) return [];
+  const year = dated[1];
   const results: any[] = (await api(`search/multi?query=${encodeURIComponent(title)}`, fetch))?.results || [];
   const ofYear = results.filter((r) => String(r.release_date || r.first_air_date || "").startsWith(year));
   return mediaMatches(ofYear, title, intent, exact, fetch);
