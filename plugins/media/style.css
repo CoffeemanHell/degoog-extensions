@@ -569,12 +569,16 @@ a.imdb-cast-card:hover .imdb-cast-name {
 }
 
 .media-result a.media-game-os,
-.media-result a.media-game-os:visited {
+.media-result a.media-game-os:visited,
+.media-result a.media-game-engine,
+.media-result a.media-game-engine:visited {
   color: var(--text-primary);
 }
 
 .media-result a.media-game-os:hover,
-.media-result a.media-game-os:focus-visible {
+.media-result a.media-game-os:focus-visible,
+.media-result a.media-game-engine:hover,
+.media-result a.media-game-engine:focus-visible {
   text-decoration: underline;
 }
 

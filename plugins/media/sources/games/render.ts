@@ -282,7 +282,7 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
 /** "Engine  REDengine 3", linked to the game's PCGamingWiki page; no line when the page names none. */
 const engineLine = (appid: number, engines: string[] | null) =>
   engines?.length
-    ? [line("engine", `<a href="${esc(pcgwUrl(appid))}" target="_blank" rel="noopener noreferrer">${esc(engines.join(", "))}</a>`)]
+    ? [line("engine", `<a class="media-game-engine" href="${esc(pcgwUrl(appid))}" target="_blank" rel="noopener noreferrer">${esc(engines.join(", "))}</a>`)]
     : [];
 
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number, alsoOn: Console[] = []) => {
