@@ -2,6 +2,7 @@ import { language } from "../../core/locale.ts";
 import { createCache } from "../../core/cache.ts";
 import type { Ctx, Fetch, InitCtx, Query, Settings, Source, Tab } from "../../core/types.ts";
 import { api, apiOrNull } from "./api.ts";
+import { description as wikidataDescription } from "../../core/wikidata.ts";
 import { castTerm, confident, hasMediaIntent, keywordPatterns, mediaMatches, NON_MEDIA_PATTERNS, stripKeywords } from "./match.ts";
 import { castPanel, creditsKey, itemPanel, localeInfo, personPanel, tabLabel, type View } from "./render.ts";
 import { DEFAULT_MIN_VOTES, state, TTL, type Opts } from "./state.ts";
@@ -28,12 +29,16 @@ const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found
     items.map(async (item, rank): Promise<Tab | null> => {
       const mediaType = item.media_type || "movie";
       const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
-      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings}${translations}`, fetch).catch(() => null);
+      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings},external_ids${translations}`, fetch).catch(() => null);
       if (!details) return null;
       const collectionId = state.opts.collection && details?.belongs_to_collection?.id;
-      const collection = collectionId ? await apiOrNull(`collection/${collectionId}`, fetch) : null;
+      // The Wikidata description ("2010 film directed by …") stands in for year and genres; only in the page's language.
+      const [collection, description] = await Promise.all([
+        collectionId ? apiOrNull(`collection/${collectionId}`, fetch) : null,
+        state.opts.details ? wikidataDescription(details?.external_ids?.wikidata_id, view.locale.lang ?? "en", { fetcher: fetch }).catch(() => "") : "",
+      ]);
       // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
-      return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view), 1 - rank / 100, { type: mediaType, id: String(item.id) });
+      return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view, description), 1 - rank / 100, { type: mediaType, id: String(item.id) });
     }),
   );
   const found = tabs.filter((t): t is Tab => t !== null);

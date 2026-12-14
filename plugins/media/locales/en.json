@@ -75,6 +75,18 @@
       "pcMinReviews": {
         "label": "Minimum Steam reviews",
         "description": "A plain search only shows games with at least this many Steam reviews."
+      },
+      "showMovies": {
+        "label": "Show movie and TV cards",
+        "description": "Movie, TV and person cards from TMDB."
+      },
+      "showBooks": {
+        "label": "Show book cards",
+        "description": "Book cards for ISBNs and \"X book\" searches, and the novel a film is based on."
+      },
+      "showGames": {
+        "label": "Show game cards",
+        "description": "PC and console game cards."
       }
     },
     "template": {

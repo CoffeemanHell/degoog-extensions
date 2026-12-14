@@ -76,6 +76,18 @@
       "pcMinReviews": {
         "label": "En az Steam incelemesi",
         "description": "Düz aramada yalnızca en az bu kadar Steam incelemesi olan oyunlar gösterilir."
+      },
+      "showMovies": {
+        "label": "Film ve dizi kartlarını göster",
+        "description": "TMDB'den film, dizi ve kişi kartları."
+      },
+      "showBooks": {
+        "label": "Kitap kartlarını göster",
+        "description": "ISBN ve \"X kitap\" aramaları için kitap kartları, bir filmin uyarlandığı roman."
+      },
+      "showGames": {
+        "label": "Oyun kartlarını göster",
+        "description": "PC ve konsol oyun kartları."
       }
     },
     "template": {

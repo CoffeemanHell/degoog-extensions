@@ -40,3 +40,19 @@ export interface Source {
   extend?(top: Tab, ctx: Ctx): Promise<Tab | null>;
   fallback?: boolean;
 }
+
+/** A degoog settings field (the subset this plugin uses); several visibleWhen rules must all hold. */
+type VisibleWhen = { key: string; equals: string };
+export type SettingField = {
+  key: string;
+  label: string;
+  type: string;
+  default?: string;
+  fieldset?: string;
+  description?: string;
+  placeholder?: string;
+  required?: boolean;
+  secret?: boolean;
+  min?: string;
+  visibleWhen?: VisibleWhen | VisibleWhen[];
+};

@@ -158,3 +158,27 @@ test("a book without a Wikipedia summary is a miss, not a day-long hit", async (
   assert.ok(work, "summary lookup was cached");
   assert.equal(work[1], 6 * 60 * 60 * 1000);
 });
+
+test("a book's meta line uses its Wikidata description in the page's language", async () => {
+  const json = (d) => new Response(JSON.stringify(d));
+  const fetch = async (url) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    if (hostname === "openlibrary.org" && pathname === "/search.json") {
+      return json({ docs: [{ key: "/works/OL2W", title: "Nineteen Eighty-Four", first_publish_year: 1949, author_name: ["George Orwell"], number_of_pages_median: 328, subject: ["Dystopia"] }] });
+    }
+    if (hostname === "www.wikidata.org" && searchParams.get("list") === "search") return json({ query: { search: [{ title: "Q208460" }] } });
+    if (hostname === "www.wikidata.org" && searchParams.get("action") === "wbgetentities") {
+      if (searchParams.get("props") === "sitelinks") return json({ entities: { Q208460: { sitelinks: { enwiki: { title: "Nineteen Eighty-Four" } } } } });
+      return json({ entities: { Q208460: {
+        descriptions: { en: { value: "1949 dystopian novel by George Orwell" } },
+        claims: { P577: [{ mainsnak: { datavalue: { value: { time: "+1949-06-08T00:00:00Z" } } } }] },
+      } } });
+    }
+    if (hostname === "en.wikipedia.org") return json({ type: "standard", extract: "Nineteen Eighty-Four is a novel by George Orwell." });
+    return json({});
+  };
+  books.init({});
+  const [tab] = await books.tabs({ raw: "9780451524935", isbn: "9780451524935", bookTitle: null }, { fetch, locale: "en-US" });
+  assert.match(tab.html, /media-meta">328 \{\{ t:plugin-media\.labels\.pages \}\} · 1949 dystopian novel by George Orwell</);
+  assert.doesNotMatch(tab.html, /Dystopia</);
+});

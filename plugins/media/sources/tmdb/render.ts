@@ -141,17 +141,20 @@ const collectionLink = (details: any, collection: any, itemId: number) => {
   return `<a href="https://www.themoviedb.org/collection/${esc(ref.id)}" target="_blank" rel="noopener" class="tmdb-collection">${esc(text)}</a>`;
 };
 
-/** "1991 · R · 1h 58m · Crime, Thriller": year, plus details when that setting is on; the tab label names the type. */
-const metaLine = (item: any, details: any, mediaType: string, locale: Locale) => {
+/**
+ * "1991 · R · 1h 58m · Crime, Thriller": year, plus details when that setting is on; the tab label names the type.
+ * A Wikidata description ("2010 film directed by …") replaces the year and the genres.
+ */
+const metaLine = (item: any, details: any, mediaType: string, locale: Locale, description: string) => {
   const status = details?.status && details.status !== "Released" ? details.status : "";
   const genres = (details?.genres || []).map((g: any) => g.name).join(", ");
   const extra = state.opts.details
-    ? [esc(certification(details, mediaType, locale.region)), length(details, mediaType), esc(status), esc(genres)]
+    ? [esc(certification(details, mediaType, locale.region)), length(details, mediaType), esc(status), esc(description || genres)]
     : [];
-  return [esc(year(item) || year(details)), ...extra].filter(Boolean).join(" · ");
+  return [description ? "" : esc(year(item) || year(details)), ...extra].filter(Boolean).join(" · ");
 };
 
-export const itemPanel = (item: any, details: any, mediaType: string, collection: any, { locale }: View) => {
+export const itemPanel = (item: any, details: any, mediaType: string, collection: any, { locale }: View, description = "") => {
   const opts = state.opts;
   const title = item.title || item.name || details?.title || details?.name || "";
   const original = item.original_title || item.original_name || details?.original_title || details?.original_name || "";
@@ -161,7 +164,7 @@ export const itemPanel = (item: any, details: any, mediaType: string, collection
   const people = `${cast.length} ${cast.length === 1 ? "person" : "people"}`;
   return card({
     poster: imgUrl(item.poster_path || details?.poster_path, POSTER_SIZE),
-    meta: [metaLine(item, details, mediaType, locale)],
+    meta: [metaLine(item, details, mediaType, locale, description)],
     title,
     href: item.id ? `https://www.themoviedb.org/${mediaType}/${item.id}` : undefined,
     lines: [

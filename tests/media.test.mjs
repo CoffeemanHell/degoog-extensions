@@ -290,3 +290,64 @@ test("a slow TMDB chain is cut at the slot budget, not at degoog's timeout", asy
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(result, "answered within 9.5 s");
 });
+
+test("each category can be turned off on its own", async () => {
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", showBooks: "false" });
+  const { html } = await slot.execute("the silence of the lambs", { fetch: adaptationFetch() });
+  assert.match(html, /media-title/);
+  assert.doesNotMatch(html, /\(Book/, "books off: no book tab under the film");
+  slot.configure({ showBooks: "false", pcPlainSearch: "false" });
+  assert.equal(slot.trigger("1984 book"), false);
+
+  slot.configure({ showGames: "false" });
+  assert.equal(slot.trigger("BLUS30464"), false);
+  assert.equal(slot.trigger("1984 book"), true);
+
+  slot.configure({ apiKey: "test-key", showMovies: "false", pcPlainSearch: "false" });
+  assert.equal(slot.trigger("dune"), false);
+  slot.configure({});
+});
+
+test("settings come in groups: general, movies and TV, books, games", () => {
+  const groups = new Set(["General", "Movies & TV", "Books", "Games", "Games · PC"]);
+  const toggles = { "Movies & TV": "showMovies", Books: "showBooks", Games: "showGames", "Games · PC": "showGames" };
+  for (const field of slot.settingsSchema) {
+    assert.ok(groups.has(field.fieldset), `${field.key} has a group`);
+    const toggle = toggles[field.fieldset];
+    if (!toggle || field.key === toggle) continue;
+    const rules = [field.visibleWhen].flat();
+    assert.ok(rules.some((rule) => rule?.key === toggle && rule.equals === "true"), `${field.key} hides with ${toggle}`);
+  }
+  for (const key of ["showMovies", "showBooks", "showGames"]) {
+    assert.equal(slot.settingsSchema.find((field) => field.key === key)?.default, "true", key);
+  }
+});
+
+test("a film's meta line uses its Wikidata description in the page's language", async () => {
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const item = { id: 27205, media_type: "movie", title: "Inception", release_date: "2010-07-15", popularity: 90, vote_count: 9000 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "api.themoviedb.org") {
+      if (u.pathname.endsWith("/search/multi")) return json({ results: [item] });
+      assert.match(u.searchParams.get("append_to_response"), /external_ids/);
+      return json({ ...item, runtime: 148, genres: [{ name: "Action" }], credits: { cast: [] }, external_ids: { wikidata_id: "Q25188" } });
+    }
+    if (u.hostname === "www.wikidata.org" && u.searchParams.get("action") === "wbgetentities") {
+      assert.equal(u.searchParams.get("ids"), "Q25188");
+      const language = u.searchParams.get("languages");
+      return json({ entities: { Q25188: { descriptions: language === "en" ? { en: { value: "2010 film directed by Christopher Nolan" } } : {} } } });
+    }
+    return json({});
+  };
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  let { html } = await slot.execute("inception", { fetch, locale: "en-US" });
+  assert.match(html, /media-meta">2\{\{ t:media-slot\.template\.hoursShort \}\} 28\{\{ t:media-slot\.template\.minutesShort \}\} · 2010 film directed by Christopher Nolan</);
+  assert.doesNotMatch(html, /Action/);
+
+  ({ html } = await slot.execute("inception", { fetch, locale: "tr-TR" }));
+  assert.match(html, /media-meta">2010 · 2\{\{ t:media-slot\.template\.hoursShort \}\} 28\{\{ t:media-slot\.template\.minutesShort \}\} · Action</, "no Turkish description: year and genres stay");
+  slot.configure({});
+});

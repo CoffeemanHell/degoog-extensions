@@ -76,6 +76,18 @@
       "pcMinReviews": {
         "label": "Minimum Steam reviews",
         "description": "A plain search only shows games with at least this many Steam reviews."
+      },
+      "showMovies": {
+        "label": "Mostra schede di film e serie",
+        "description": "Schede di film, serie TV e persone da TMDB."
+      },
+      "showBooks": {
+        "label": "Mostra schede dei libri",
+        "description": "Schede dei libri per ISBN e ricerche \"X libro\", e il romanzo da cui è tratto un film."
+      },
+      "showGames": {
+        "label": "Mostra schede dei giochi",
+        "description": "Schede dei giochi per PC e console."
       }
     },
     "template": {

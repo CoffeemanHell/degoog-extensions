@@ -35,3 +35,10 @@ export const entities = async (ids: string[], params: Record<string, string>, op
 /** An item's label in `language`, else English, else "". */
 export const label = (entity: Entity | undefined, language: string) =>
   String(entity?.labels?.[language]?.value ?? entity?.labels?.en?.value ?? "").trim();
+
+/** An item's short description in `language` only ("2010 film directed by Christopher Nolan"), else "". */
+export const description = async (qid: unknown, language: string, options?: HttpOptions): Promise<string> => {
+  if (!isQid(qid)) return "";
+  const item = (await entities([qid], { props: "descriptions", languages: language }, options))[qid];
+  return String(item?.descriptions?.[language]?.value ?? "").trim();
+};
