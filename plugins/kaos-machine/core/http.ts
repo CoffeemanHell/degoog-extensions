@@ -81,7 +81,7 @@ const wikimediaSlot = (waitMs: number) =>
     };
     const timer = setTimeout(() => {
       wikimediaWaiting.splice(wikimediaWaiting.indexOf(grant), 1);
-      reject(new Error(`timed out after ${waitMs}ms`));
+      reject(Object.assign(new Error(`timed out after ${waitMs}ms`), { queued: true }));
     }, waitMs);
     wikimediaWaiting.push(grant);
   });
@@ -94,7 +94,50 @@ const isWikimedia = (url: string) => {
   }
 };
 
+/**
+ * A host that failed BREAK_AFTER times in a row (no answer, or 5xx) is skipped for BREAK_MS: during an
+ * outage a search does not wait out every timeout, and the host is not flooded. Any answer resets the count.
+ */
+const BREAK_AFTER = 3;
+const BREAK_MS = 60 * 1000;
+const hostFailures = new Map<string, { count: number; until: number }>();
+
+/** Tests fail the same hosts on purpose, one test after another. */
+export const forgetHostFailures = () => hostFailures.clear();
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+};
+
+const noteAnswer = (host: string, failed: boolean) => {
+  if (!failed) {
+    hostFailures.delete(host);
+    return;
+  }
+  const count = (hostFailures.get(host)?.count ?? 0) + 1;
+  hostFailures.set(host, { count, until: count >= BREAK_AFTER ? Date.now() + BREAK_MS : 0 });
+};
+
 export const httpGet = async (url: string, options: HttpOptions = {}) => {
+  const host = hostOf(url);
+  const broken = hostFailures.get(host);
+  if (broken && broken.until > Date.now()) throw new Error(`${host} skipped after ${broken.count} failures in a row`);
+  try {
+    const response = await sendRequest(url, options);
+    noteAnswer(host, response.status >= 500);
+    return response;
+  } catch (error) {
+    // A wait in our own Wikimedia queue never reached the host.
+    if (!(error as { queued?: boolean })?.queued) noteAnswer(host, true);
+    throw error;
+  }
+};
+
+const sendRequest = async (url: string, options: HttpOptions) => {
   const {
     fetcher,
     method = "GET",
