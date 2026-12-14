@@ -20,7 +20,7 @@ export type Row = { id: string; platform: Console; name: string; region: Region 
 
 export type Compat = { labelKey: string; tone: string; url: string };
 
-export type Wiki = { extract: string; url: string; title?: string };
+export type Wiki = { extract: string; url: string; title?: string; qid?: string };
 
 /** What a console resolver knows about one title ID, before rendering. */
 export type ConsoleCard = {

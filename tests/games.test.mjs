@@ -26,6 +26,7 @@ const _internals = {
   ...(await at("wiki.ts")),
   ...(await at("render.ts")),
   ...(await at("util/url.ts")),
+  ...(await at("series.ts")),
 };
 
 /* ------------------------------- fixtures -------------------------------- */
@@ -1327,4 +1328,118 @@ test("accents do not hide a game: pokemon finds Pokémon", async () => {
   await setup({ settings: { showDescription: "false" } });
   assert.equal(nameOf((await run("pokemon sword nintendo switch")).html), "Pokémon Sword");
   assert.equal(_internals.normalizeName("Ōkami"), "okami");
+});
+
+/* ------------------------------ series, facts ------------------------------ */
+
+const claim = (id, ordinal) => ({
+  mainsnak: { datavalue: { value: { id } } },
+  qualifiers: ordinal ? { P1545: [{ datavalue: { value: ordinal } }] } : {},
+});
+
+/**
+ * Wikidata answers from `entities` (QID → { claims, labels, descriptions, sitelinks }, plain strings
+ * for labels/descriptions/sitelinks) and `searchHits` (srsearch → QIDs); Wikipedia summaries from `summaries`.
+ */
+function wikidataStub(entities, { searchHits = {}, summaries = {} } = {}) {
+  const fetcher = async (url) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    fetcher.urls.push(url);
+    if (hostname === "www.wikidata.org" && searchParams.get("action") === "wbgetentities") {
+      const languages = (searchParams.get("languages") ?? "").split("|");
+      const sites = (searchParams.get("sitefilter") ?? "").split("|");
+      const values = (map = {}, keys) =>
+        Object.fromEntries(Object.entries(map).filter(([key]) => keys.includes(key)).map(([key, value]) => [key, { value }]));
+      const result = Object.fromEntries(
+        searchParams.get("ids").split("|").map((id) => {
+          const entity = entities[id] ?? {};
+          return [id, {
+            id,
+            claims: entity.claims ?? {},
+            labels: values(entity.labels, languages),
+            descriptions: values(entity.descriptions, languages),
+            sitelinks: Object.fromEntries(
+              Object.entries(entity.sitelinks ?? {}).filter(([site]) => sites.includes(site)).map(([site, title]) => [site, { site, title }]),
+            ),
+          }];
+        }),
+      );
+      return json({ entities: result });
+    }
+    if (hostname === "www.wikidata.org" && searchParams.get("list") === "search") {
+      return json({ query: { search: (searchHits[searchParams.get("srsearch")] ?? []).map((title) => ({ title })) } });
+    }
+    if (hostname.endsWith(".wikipedia.org") && pathname.endsWith("/api.php")) {
+      return json({ query: { search: Object.keys(summaries).map((page) => ({ title: page.replaceAll("_", " ") })) } });
+    }
+    if (hostname.endsWith(".wikipedia.org") && pathname.includes("/page/summary/")) {
+      const summary = summaries[decodeURIComponent(pathname.split("/").pop())];
+      return summary ? json(summary) : new Response("", { status: 404 });
+    }
+    return new Response("", { status: 404 });
+  };
+  fetcher.urls = [];
+  return fetcher;
+}
+
+test("a game's series and entry number come from Wikidata P179 and P1545", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({
+    Q4267401: { claims: { P179: [claim("Q18935909", "3")] }, descriptions: { en: "2015 action role-playing video game" } },
+    Q18935909: { labels: { en: "The Witcher" }, sitelinks: { enwiki: "The Witcher (video game series)" } },
+  });
+  const facts = await _internals.gameFacts("Q4267401", fetcher, "en");
+  assert.deepEqual(facts.series, {
+    name: "The Witcher", ordinal: "3", url: "https://en.wikipedia.org/wiki/The_Witcher_(video_game_series)",
+  });
+  assert.equal(facts.description, "2015 action role-playing video game");
+});
+
+test("of several series claims the numbered one wins; no number keeps the name", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({
+    Q15225985: { claims: { P179: [claim("Q119857452"), claim("Q1083352", "5")] } },
+    Q1083352: { labels: { en: "Persona" }, sitelinks: { enwiki: "Persona (series)" } },
+    Q119857452: { labels: { en: "Megami Tensei" } },
+    Q2521832: { claims: { P179: [claim("Q952606")] } },
+    Q952606: { labels: { en: "Ultima" } },
+  });
+  assert.deepEqual((await _internals.gameFacts("Q15225985", fetcher, "en")).series, {
+    name: "Persona", ordinal: "5", url: "https://en.wikipedia.org/wiki/Persona_(series)",
+  });
+  assert.deepEqual((await _internals.gameFacts("Q2521832", fetcher, "en")).series, {
+    name: "Ultima", ordinal: "", url: "https://www.wikidata.org/wiki/Q952606",
+  });
+});
+
+test("a series label falls back to English, then to the sitelink title; trwiki link wins for tr", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub({
+    Q838707: { claims: { P179: [claim("Q188196", "6")] } },
+    Q188196: { labels: { en: "Mario Kart" }, sitelinks: { enwiki: "Mario Kart", trwiki: "Mario Kart" } },
+    Q1: { claims: { P179: [claim("Q2")] } },
+    Q2: { sitelinks: { enwiki: "Some Series" } },
+    Q3: { claims: { P179: [claim("Q4")] } },
+    Q4: {},
+  });
+  assert.deepEqual((await _internals.gameFacts("Q838707", fetcher, "tr")).series, {
+    name: "Mario Kart", ordinal: "6", url: "https://tr.wikipedia.org/wiki/Mario_Kart",
+  });
+  assert.equal((await _internals.gameFacts("Q1", fetcher, "en")).series?.name, "Some Series");
+  assert.equal((await _internals.gameFacts("Q3", fetcher, "en")).series, null, "a series with no name gives no line");
+});
+
+test("no P179 means no series; descriptions stay in their language; a Steam app id finds its item", async () => {
+  await _internals.clearCaches();
+  const fetcher = wikidataStub(
+    { Q23013817: { descriptions: { en: "2016 indie farming simulation role-playing video game" } } },
+    {
+      searchHits: { "haswbstatement:P1733=292030": ["Q4267401"] },
+      summaries: { Mario_Kart_Wii: { extract: "Mario Kart Wii is a kart racing video game.", wikibase_item: "Q838707" } },
+    },
+  );
+  assert.deepEqual(await _internals.gameFacts("Q23013817", fetcher, "tr"), { series: null, description: "" });
+  assert.equal(await _internals.steamGameQid(292030, fetcher), "Q4267401");
+  assert.equal(await _internals.steamGameQid(1, fetcher), null);
+  assert.equal((await _internals.fetchWikiSummary("Mario Kart Wii", fetcher, "Wii"))?.qid, "Q838707");
 });

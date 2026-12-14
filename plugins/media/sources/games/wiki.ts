@@ -49,9 +49,12 @@ const getWikipediaSummary = async (title: string, fetcher: Fetch | null, languag
   const base = wikiBase(language);
   const data = await wikipediaPageSummary(language, title, { fetcher });
   if (!data?.extract || data.type === "disambiguation") return null;
+  const qid = String(data.wikibase_item ?? "");
   return {
     extract: String(data.extract),
     url: safeUrl(data.content_urls?.desktop?.page, `${language}.wikipedia.org`) || `${base}/wiki/${wikiSlug(title)}`,
+    // The game's Wikidata item: its series, description and credits come from there.
+    ...(/^Q\d+$/.test(qid) ? { qid } : {}),
   };
 };
 
