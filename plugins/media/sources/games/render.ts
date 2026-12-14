@@ -267,7 +267,8 @@ const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
 type CardExtras = { wiki: Wiki | null; facts: GameFacts | null; emuWiki: string | null; coverUrl: string; region: boolean };
 
 const renderCard = (game: ConsoleCard, { wiki, facts, emuWiki, coverUrl, region }: CardExtras) => {
-  const links = game.links(wiki, emuWiki);
+  // A summary read only for the series item does not take over the title link.
+  const links = game.links(state.settings.showDescription ? wiki : null, emuWiki);
 
   return card({
     poster: coverUrl,
