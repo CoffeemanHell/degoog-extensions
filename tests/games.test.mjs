@@ -1740,6 +1740,13 @@ test("a game's title opens its Wikipedia page, else the store it is sold on", as
   assert.match(titleHref((await run("fallout 2")).html), /^https:\/\/www\.gog\.com\//, "Wikipedia's only hit is another game: the store");
 });
 
+test("the other platforms also come from Wikidata (P400), PC systems and the card's own left out", async () => {
+  const platforms = ["Q1406", "Q388", "Q63184502", "Q13361286", "Q5014725", "Q999999"].map((id) => ({ mainsnak: { datavalue: { value: { id } } } }));
+  const facts = { ...GAME_FACTS, Q20: { ...GAME_FACTS.Q20, claims: { ...GAME_FACTS.Q20.claims, P400: platforms } } };
+  await seriesSetup({}, { wikidataFacts: facts });
+  assert.equal(alsoOn((await run("hollow knight")).html), "PS4 · Xbox One · PS5", "oldest first; Windows, Linux and an unknown item are not named");
+});
+
 test("a Steam app's Wikidata item is the game, not an edition of it", async () => {
   const edition = { Q21: { claims: { P31: [{ mainsnak: { datavalue: { value: { id: "Q60997816" } } } }] } } };
   await seriesSetup({}, { wikidataFacts: { ...GAME_FACTS, ...edition }, steamQids: { 367520: ["Q21", "Q20"] } });
