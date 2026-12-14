@@ -9,6 +9,9 @@ export type Credits = Partial<Record<Role, string[]>>;
 /** The roles read from the English Wikipedia infobox; developer and publisher come from the stores. */
 const INFOBOX_ROLES = ["director", "producer", "artist"] as const;
 
+/** Names shown per role; the Wikidata lookup asks for no more than these. */
+export const MAX_CREDIT_NAMES = 3;
+
 const LIST_TEMPLATE = /^(ubl|ubil|unbulleted list|unbulleted|plainlist|plain list|flatlist|hlist|bulleted list)$/i;
 
 /** indexOf for calls with a growing start: a needle that is gone stays gone, so a whole scan stays linear. */
@@ -22,7 +25,8 @@ const finder = (lower: string, needle: string) => {
 
 /** Drops each span from `open` to the end endIn finds; an unclosed one stays. One pass: regexes backtracked on many unclosed tags. */
 const withoutSpans = (text: string, open: string, endIn: (lower: string) => (from: number) => number) => {
-  const lower = text.toLowerCase();
+  // ASCII only: toLowerCase turns "İ" into two code units, and the offsets would no longer fit `text`.
+  const lower = text.replaceAll(/[A-Z]+/g, (letters) => letters.toLowerCase());
   const opening = finder(lower, open);
   const endAfter = endIn(lower);
   let out = "";
@@ -108,17 +112,31 @@ const unlinked = (value: string) =>
     })
     .join("");
 
+/** Templates, innermost first, in one pass: a list becomes lines, anything else (efn, notes) goes; an unclosed one stays. */
+const withoutTemplates = (value: string) => {
+  const outer: string[] = [];
+  let text = "";
+  for (let i = 0; i < value.length; i++) {
+    const pair = value.slice(i, i + 2);
+    if (pair === "{{") {
+      outer.push(text);
+      text = "";
+      i++;
+    } else if (pair === "}}" && outer.length) {
+      const [name, ...args] = text.split("|");
+      text = outer.pop() + (LIST_TEMPLATE.test(name.trim()) ? `\n${args.join("\n")}\n` : "");
+      i++;
+    } else {
+      text += value[i];
+    }
+  }
+  while (outer.length) text = outer.pop() + "{{" + text;
+  return text;
+};
+
 /** "{{ubl|[[Shigenori Soejima]]|Mumon Usuda (''Royal'')}}{{efn|…}}" → ["Shigenori Soejima", "Mumon Usuda"]. */
 const namesIn = (value: string) => {
-  let text = unlinked(value);
-  // Innermost templates first: a list becomes lines, anything else (efn, notes) goes.
-  for (let previous = ""; previous !== text; ) {
-    previous = text;
-    text = text.replace(/\{\{([^{}]*)\}\}/g, (_, body: string) => {
-      const [name, ...args] = body.split("|");
-      return LIST_TEMPLATE.test(name.trim()) ? `\n${args.join("\n")}\n` : "";
-    });
-  }
+  const text = withoutTemplates(unlinked(value));
   const names = text.split(/\n|<br\s*\/?>|,/i).map((item) =>
     item
       .replace(/\([^()]*\)/g, "") // "(Wii)", "(''Royal'')": platform and edition notes
