@@ -142,6 +142,7 @@
         "genre": "Genre",
         "platforms": "Platforms",
         "steamDeck": "Steam Deck",
+        "engine": "Engine",
         "compatibilityDuckstation": "DuckStation compatibility",
         "compatibilityAzahar": "Azahar compatibility",
         "compatibilityCemu": "Cemu compatibility",

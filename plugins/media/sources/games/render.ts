@@ -14,6 +14,7 @@ import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
+import { pcgwEngines, pcgwUrl } from "./pc/pcgw.ts";
 import { infoboxCredits, MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 
 const EXTERNAL_ICON =
@@ -34,11 +35,28 @@ const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
 /** Consoles from oldest to newest: the order of a card's "also on" line, and the newest gives the card. */
 const CONSOLE_ORDER: readonly Console[] = ["ps1", "ps2", "gc", "ds", "wii", "ps3", "3ds", "wiiu", "ps4", "switch"];
 
-/** The other platforms of the same game, as plain text on the left of the card's bottom row. */
-const alsoOnText = (platforms: Console[]) =>
-  platforms.length ? `<span class="media-game-also">${t("alsoOn")} ${platforms.map((p) => SHORT_NAMES[p]).join(" · ")}</span>` : "";
+/** Platforms Wikidata lists a game on (P400), oldest first; PC systems are left out, the card names them. */
+const PLATFORM_ITEMS: readonly (readonly [string, string])[] = [
+  ["Q10677", "PS1"], ["Q10680", "PS2"], ["Q182172", "GameCube"], ["Q132020", "Xbox"], ["Q170323", "DS"], ["Q48263", "Xbox 360"],
+  ["Q8079", "Wii"], ["Q10683", "PS3"], ["Q203597", "3DS"], ["Q56942", "Wii U"], ["Q5014725", "PS4"], ["Q13361286", "Xbox One"],
+  ["Q19610114", "Switch"], ["Q63184502", "PS5"], ["Q98973368", "Xbox Series X/S"], ["Q48493", "iOS"], ["Q94", "Android"],
+];
+const PLATFORM_NAMES = new Map(PLATFORM_ITEMS);
 
-const linksRow = (alsoOn: Console[], links: string) => `<div class="media-game-links">${alsoOnText(alsoOn)}${links}</div>`;
+/**
+ * The game's other platforms: consoles found in the lists, and what Wikidata lists, less the card's own.
+ * shortcut: a platform missing from PLATFORM_ITEMS is not named; add its item when one shows up.
+ */
+const otherPlatforms = (found: Console[], facts: GameFacts | null, own = "") => {
+  const names = new Set([...found.map((platform) => SHORT_NAMES[platform]), ...(facts?.platforms ?? []).flatMap((id) => PLATFORM_NAMES.get(id) ?? [])]);
+  names.delete(own);
+  return PLATFORM_ITEMS.map(([, name]) => name).filter((name) => names.has(name));
+};
+
+/** The other platforms of the same game, as plain text on the left of the card's bottom row. */
+const alsoOnText = (names: string[]) => (names.length ? `<span class="media-game-also">${t("alsoOn")} ${names.join(" · ")}</span>` : "");
+
+const linksRow = (alsoOn: string[], links: string) => `<div class="media-game-links">${alsoOnText(alsoOn)}${links}</div>`;
 
 const line = (labelKey: string, valueHtml: string) =>
   `<div class="media-line">${labelled(t("labels." + labelKey), valueHtml)}</div>`;
@@ -261,14 +279,21 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
   return `${linux} ${os("macOS", platforms.mac)} ${os("Windows", platforms.windows)}`;
 };
 
+/** "Engine  REDengine 3", linked to the game's PCGamingWiki page; no line when the page names none. */
+const engineLine = (appid: number, engines: string[] | null) =>
+  engines?.length
+    ? [line("engine", `<a href="${esc(pcgwUrl(appid))}" target="_blank" rel="noopener noreferrer">${esc(engines.join(", "))}</a>`)]
+    : [];
+
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number, alsoOn: Console[] = []) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
   const language = contentLanguage(context?.locale);
   const factsTask = optional(steamGameQid(game.appid, fetcher), until).then((qid) => pcFactsOf(qid, fetcher, language, until));
-  const [artwork, proton, gog, { facts, credits, itch }] = await Promise.all([
+  const [artwork, proton, gog, engines, { facts, credits, itch }] = await Promise.all([
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
+    state.settings.showDetails ? optional(pcgwEngines(game.appid, fetcher), until) : null,
     // Credits start as soon as the facts are in, not after the cover and the other lookups.
     factsTask.then(async (facts) => {
       const [credits, itch] = await Promise.all([creditsOf(game, facts, fetcher, until), itchLinkOf(game.name, game, facts, fetcher, until)]);
@@ -283,11 +308,11 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
     title: game.name,
     href: facts?.wikiUrl || steamUrl,
     lines: details
-      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...creditLines(credits), ...seriesLine(facts?.series)]
+      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...engineLine(game.appid, engines), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body: linksRow(
-      alsoOn,
+      otherPlatforms(alsoOn, facts),
       `${storeLink(steamUrl, "steam", "viewSteam")}${gog ? storeLink(gog, "gog", "viewGog") : ""}${itch ? storeLink(itch, "itch", "viewItch") : ""}`,
     ),
   });
@@ -318,7 +343,7 @@ const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, credi
     href: wiki?.url || facts?.wikiUrl || game.url,
     lines: state.settings.showDetails ? [...creditLines(credits), ...seriesLine(facts?.series)] : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
-    body: linksRow(alsoOn, `${storeLink(game.url, "gog", "viewGog")}${itch ? storeLink(itch, "itch", "viewItch") : ""}`),
+    body: linksRow(otherPlatforms(alsoOn, facts), `${storeLink(game.url, "gog", "viewGog")}${itch ? storeLink(itch, "itch", "viewItch") : ""}`),
   }),
 });
 
@@ -342,7 +367,7 @@ const itchTab = (game: ItchGame, wiki: Wiki | null, facts: GameFacts | null, cre
       ? [...(game.platforms.length ? [line("platforms", esc(game.platforms.join(", ")))] : []), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(wiki?.extract || game.text) : "",
-    body: linksRow(alsoOn, storeLink(game.url, "itch", "viewItch")),
+    body: linksRow(otherPlatforms(alsoOn, facts), storeLink(game.url, "itch", "viewItch")),
   }),
 });
 
@@ -382,7 +407,8 @@ const renderCard = (game: ConsoleCard, { wiki, facts, credits, emuWiki, coverUrl
       const more = links.more
         ? `<a class="media-game-more" href="${esc(links.more)}" target="_blank" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`
         : "";
-      return alsoOn.length ? linksRow(alsoOn, more) : more;
+      const others = otherPlatforms(alsoOn, facts, SHORT_NAMES[game.platform]);
+      return others.length ? linksRow(others, more) : more;
     })(),
   });
 };

@@ -199,6 +199,16 @@ function pcResponse(url, apps) {
     });
     return json({ response: { store_items } });
   }
+  if (hostname === "www.pcgamingwiki.com" && pathname === "/api/appid.php") {
+    const engines = apps[searchParams.get("appid")]?.engines;
+    if (!engines) return new Response("", { status: 404 });
+    const links = engines.map((name) => `<a href="/wiki/Engine:${name}" title="Engine:${name}"></a><a href="/wiki/Engine:${name}" title="Engine:${name}">${name}</a>`);
+    return new Response(
+      `<table><tr><th class="template-infobox-header" colspan="2">Engines</th></tr><tr><td class="template-infobox-info">${links.join("")}</td></tr>` +
+        `<tr><th class="template-infobox-header" colspan="2">Middleware</th></tr><tr><td><a href="/wiki/Middleware:Wwise" title="Engine:Wwise">Wwise</a></td></tr></table>`,
+      { headers: { "content-type": "text/html" } },
+    );
+  }
   if (hostname === "www.protondb.com") {
     const tier = apps[/(\d+)\.json$/.exec(pathname)?.[1]]?.proton;
     return tier ? json({ tier, total: 10 }) : new Response("", { status: 404 });
@@ -649,6 +659,16 @@ test("platforms are alphabetical and Proton links to ProtonDB", async () => {
   assert.match(remake, /<a [^>]*href="https:\/\/www\.protondb\.com\/app\/999"[^>]*>Linux \(Proton Gold\)<\/a>/);
   assert.doesNotMatch(panelOf(html, "Hollow Knight"), /protondb\.com/, "native Linux needs no Proton");
   assert.doesNotMatch(remake, /gog\.com/, "not sold on GOG");
+});
+
+test("a Steam card names the game's engines from PCGamingWiki, linked to its page", async () => {
+  await setup({ settings: ALL_PC, steamApps: { 1145360: pcApp("Hades", 270000, 2020, { engines: ["MonoGame", "The Forge"] }), 1145361: pcApp("Hades Demo", 9000, 2020), 1145362: pcApp("Hades Novel", 8000, 2021, { engines: ["Ren&#39;Py"] }) } });
+  const html = await pcHtml("hades");
+  const hades = panelOf(html, "Hades");
+  assert.match(hades, /labels\.engine \}\}.*?<a [^>]*href="https:\/\/www\.pcgamingwiki\.com\/api\/appid\.php\?appid=1145360"[^>]*>MonoGame, The Forge<\/a>/s);
+  assert.doesNotMatch(hades, /Wwise/, "only the Engines row");
+  assert.doesNotMatch(panelOf(html, "Hades Demo"), /labels\.engine/, "no page, no line");
+  assert.match(panelOf(html, "Hades Novel"), />Ren&#39;Py<\/a>/, "the page's own escape is not escaped twice");
 });
 
 test("ProtonDB 404 shows Linux ✗", async () => {
@@ -1738,6 +1758,13 @@ test("a game's title opens its Wikipedia page, else the store it is sold on", as
   assert.equal(titleHref((await run("BLUS30464")).html), "https://en.wikipedia.org/wiki/Skate_3", "console card, description off");
   await seriesSetup();
   assert.match(titleHref((await run("fallout 2")).html), /^https:\/\/www\.gog\.com\//, "Wikipedia's only hit is another game: the store");
+});
+
+test("the other platforms also come from Wikidata (P400), PC systems and the card's own left out", async () => {
+  const platforms = ["Q1406", "Q388", "Q63184502", "Q13361286", "Q5014725", "Q999999"].map((id) => ({ mainsnak: { datavalue: { value: { id } } } }));
+  const facts = { ...GAME_FACTS, Q20: { ...GAME_FACTS.Q20, claims: { ...GAME_FACTS.Q20.claims, P400: platforms } } };
+  await seriesSetup({}, { wikidataFacts: facts });
+  assert.equal(alsoOn((await run("hollow knight")).html), "PS4 · Xbox One · PS5", "oldest first; Windows, Linux and an unknown item are not named");
 });
 
 test("a Steam app's Wikidata item is the game, not an edition of it", async () => {
