@@ -8,7 +8,7 @@ import { esc, fill } from "../plugins/kaos-machine/core/html.ts";
 import { renderTabs } from "../plugins/kaos-machine/core/tabs.ts";
 import { similarity } from "../plugins/kaos-machine/core/match.ts";
 import { createCache } from "../plugins/kaos-machine/core/cache.ts";
-import { getJson } from "../plugins/kaos-machine/core/http.ts";
+import { forgetHostFailures, getJson } from "../plugins/kaos-machine/core/http.ts";
 
 test("esc escapes markup and template braces", () => {
   assert.equal(esc('<a href="x">{{t}}</a>\''), "&lt;a href=&quot;x&quot;&gt;&#123;&#123;t}}&lt;/a&gt;&#39;");
@@ -124,6 +124,45 @@ test("one cache for every source: shared in-flight loads, null is a miss, the me
   assert.deepEqual(await store.get("n599"), { value: 599 });
 });
 
+test("when a source is down, the last answer it gave stands in", async () => {
+  const { cachedIn, createStore } = await import("../plugins/kaos-machine/core/cache.ts");
+  const store = createStore(null, "stale", 1000);
+  const ttl = { hit: 20, miss: 1000, error: 1000 };
+  const down = async () => {
+    throw new Error("down");
+  };
+  assert.equal(await cachedIn(store, "k", async () => "old", ttl), "old");
+  await new Promise((resolve) => setTimeout(resolve, 30)); // past its hit TTL: stale
+  assert.equal(await cachedIn(store, "k", down, ttl), "old", "the source failed: the stale answer");
+  let loads = 0;
+  assert.equal(await cachedIn(store, "k", async () => (loads++, "new"), ttl), "old", "not asked again before the error TTL");
+  assert.equal(loads, 0);
+  assert.equal(await cachedIn(store, "never", down, ttl), null, "nothing stored: nothing to stand in");
+  const fresh = createStore(null, "refresh", 1000);
+  await cachedIn(fresh, "k", async () => "old", ttl);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(await cachedIn(fresh, "k", async () => "new", ttl), "new", "a working source replaces a stale answer");
+});
+
+test("a host that keeps failing is skipped for a while; one answer clears it", async () => {
+  let calls = 0;
+  const failing = async () => {
+    calls++;
+    throw new Error("down");
+  };
+  for (let i = 0; i < 3; i++) await assert.rejects(getJson("https://down.example/a", { fetcher: failing }));
+  await assert.rejects(getJson("https://down.example/b", { fetcher: failing }), /skipped/);
+  assert.equal(calls, 3, "the fourth request never left");
+  const json = async () => new Response("{}", { status: 200 });
+  assert.deepEqual(await getJson("https://up.example/", { fetcher: json }), {}, "other hosts are not affected");
+  const flaky = async (url) => (url.endsWith("/ok") ? json() : failing());
+  await assert.rejects(getJson("https://flaky.example/x", { fetcher: flaky }));
+  await assert.rejects(getJson("https://flaky.example/x", { fetcher: flaky }));
+  await getJson("https://flaky.example/ok", { fetcher: flaky });
+  await assert.rejects(getJson("https://flaky.example/x", { fetcher: flaky }));
+  await assert.rejects(getJson("https://flaky.example/x", { fetcher: flaky }), /down/, "an answer in between starts the count again");
+});
+
 test("a cache reset drops in-flight loads, so the next lookup runs fresh", async () => {
   const { cachedIn, createStore, forgetInflight } = await import("../plugins/kaos-machine/core/cache.ts");
   const store = createStore(null, "r", 1000);
@@ -173,6 +212,7 @@ test("waiting for a Wikimedia slot counts toward the request's timeout", async (
   await assert.rejects(getJson("https://www.wikidata.org/w/api.php?late", { fetcher: ok, timeoutMs: 100 }));
   assert.ok(Date.now() - started < 300, `${Date.now() - started} ms`);
   await Promise.all(stuck);
+  forgetHostFailures(); // four timeouts in a row mark the host as down; this checks the slots were given back
   assert.deepEqual(await getJson("https://www.wikidata.org/w/api.php?after", { fetcher: ok, timeoutMs: 100 }), {});
 });
 
