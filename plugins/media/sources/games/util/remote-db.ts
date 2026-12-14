@@ -85,7 +85,7 @@ export const createRemoteDb = <T>({ name, urls, parse, empty, shared = false }: 
     if (fetched) {
       keep(fetched.value, Date.now());
       await writeStored(name, fetched.text);
-      if (shared) {
+      if (shared && current()) {
         const entry = { value: fetched.value, fetchedAt: loadedAt };
         await safely(() => getCache(`db-${name}`).set("data", entry, DB_TTL_MS));
       }

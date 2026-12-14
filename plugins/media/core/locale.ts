@@ -15,6 +15,9 @@ export const wikiLanguage = (locale: unknown) => {
   return match ? match[1].toLowerCase() : "en";
 };
 
+/** Wikipedia's code for a language: Norwegian Bokmål's wiki is "no", not "nb". */
+export const wikiCode = (language: string) => (language === "nb" ? "no" : language);
+
 /** The language for fetched text (Wikipedia, Wikidata): the visitor's, or English with the setting off. */
 export const contentLanguage = (locale: unknown) => (language.browser ? wikiLanguage(locale) : "en");
 

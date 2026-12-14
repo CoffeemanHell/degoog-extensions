@@ -351,3 +351,25 @@ test("a film's meta line uses its Wikidata description in the page's language", 
   assert.match(html, /media-meta">2010 · 2\{\{ t:media-slot\.template\.hoursShort \}\} 28\{\{ t:media-slot\.template\.minutesShort \}\} · Action</, "no Turkish description: year and genres stay");
   slot.configure({});
 });
+
+test("a slow Wikidata description does not cost the film its card", { timeout: 15000 }, async () => {
+  const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
+  const item = { id: 27205, media_type: "movie", title: "Inception", release_date: "2010-07-15", popularity: 90, vote_count: 9000 };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "www.wikidata.org") return new Promise(() => {});
+    if (u.pathname.endsWith("/search/multi")) return json({ results: [item] });
+    // Details take most of the time, so a full wait for Wikidata would pass the 9 s budget.
+    await new Promise((resolve) => setTimeout(resolve, 4500));
+    return json({ ...item, runtime: 148, genres: [{ name: "Action" }], credits: { cast: [] }, external_ids: { wikidata_id: "Q25188" } });
+  };
+  slot.init({ template: "{{content}}", useCache: memoryCache });
+  slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
+  try {
+    const { html } = await slot.execute("inception", { fetch, locale: "en-US" });
+    assert.match(html, /Inception/);
+    assert.match(html, /media-meta">2010 · /, "year and genres stand in for the description");
+  } finally {
+    slot.configure({});
+  }
+});

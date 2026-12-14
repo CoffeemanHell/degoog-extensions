@@ -60,6 +60,27 @@ test("a failed download keeps the list that was there", async () => {
   }
 });
 
+test("a page that fails part way keeps the whole list that was there", async () => {
+  resetItch();
+  await clearStored();
+  await itchIndex(itchFetch({ "top-rated": [cell(CELESTE), cell(FAN)] }).fetch);
+  await itchDownloaded();
+  resetItch();
+  const later = itchFetch({ "top-rated": [cell({ ...FAN, id: 4, title: "Newcomer" })] }).fetch;
+  const pageTwoDown = async (url) => (url.includes("page=2") ? new Response("busy", { status: 503 }) : later(url));
+  const realNow = Date.now;
+  Date.now = () => realNow() + 2 * 24 * 3600 * 1000;
+  try {
+    await itchIndex(pageTwoDown);
+    await itchDownloaded();
+    assert.equal((await itchGames("Celeste", pageTwoDown)).length, 2, "the old list stays whole");
+    assert.equal((await itchGames("Newcomer", pageTwoDown)).length, 0, "half a list is not kept");
+    assert.equal(JSON.parse((await readStored("itch-games")).text).length, 2, "nor written to disk");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test("an itch.io author is the same maker as a store's developer only when the names agree", () => {
   assert.ok(sameMaker("Maddy Makes Games", ["Maddy Makes Games Inc."]));
   assert.ok(sameMaker("Coolom Games", ["CoolomGames"]));

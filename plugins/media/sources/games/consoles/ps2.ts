@@ -81,8 +81,8 @@ export const resolvePs2Card = async (id: string, fetcher: Fetch | null): Promise
         }
       : null,
     links: (wiki, emuWiki) => {
-      const page = emuWiki || wiki?.url || PCSX2_COMPAT_URL;
-      return { page, more: page };
+      const more = emuWiki || PCSX2_COMPAT_URL;
+      return { page: wiki?.url || more, more };
     },
   };
 };

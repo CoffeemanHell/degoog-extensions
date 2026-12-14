@@ -2,12 +2,15 @@ import { language } from "../../core/locale.ts";
 import { createCache } from "../../core/cache.ts";
 import type { Ctx, Fetch, InitCtx, Query, Settings, Source, Tab } from "../../core/types.ts";
 import { api, apiOrNull } from "./api.ts";
+import { optional } from "../../core/http.ts";
 import { description as wikidataDescription } from "../../core/wikidata.ts";
 import { castTerm, confident, hasMediaIntent, keywordPatterns, mediaMatches, NON_MEDIA_PATTERNS, stripKeywords } from "./match.ts";
 import { castPanel, creditsKey, itemPanel, localeInfo, personPanel, tabLabel, type View } from "./render.ts";
 import { DEFAULT_MIN_VOTES, state, TTL, type Opts } from "./state.ts";
 
 const DEFAULT_LANG = "en-US";
+// The description waits only this long after the search began: the whole answer has 9 s.
+const DESCRIPTION_UNTIL_MS = 7500;
 
 const tab = (label: string, html: string, score = 1, ref?: Tab["ref"]): Tab => ({ label, html, score, ref });
 
@@ -23,7 +26,7 @@ type Found = { tabs: Tab[]; complete: boolean };
 const NOTHING: Found = { tabs: [], complete: true };
 
 // A failed details request drops only its own tab; the answer is then marked incomplete and not cached.
-const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found> => {
+const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch): Promise<Found> => {
   const translations = view.locale.lang ? ",translations" : "";
   const tabs = await Promise.all(
     items.map(async (item, rank): Promise<Tab | null> => {
@@ -35,7 +38,9 @@ const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found
       // The Wikidata description ("2010 film directed by …") stands in for year and genres; only in the page's language.
       const [collection, description] = await Promise.all([
         collectionId ? apiOrNull(`collection/${collectionId}`, fetch) : null,
-        state.opts.details ? wikidataDescription(details?.external_ids?.wikidata_id, view.locale.lang ?? "en", { fetcher: fetch }).catch(() => "") : "",
+        state.opts.details
+          ? optional(wikidataDescription(details?.external_ids?.wikidata_id, view.locale.lang ?? "en", { fetcher: fetch }), until).then((text) => text ?? "")
+          : "",
       ]);
       // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
       return tab(tabLabel(item, mediaType), itemPanel(item, details, mediaType, collection, view, description), 1 - rank / 100, { type: mediaType, id: String(item.id) });
@@ -47,6 +52,7 @@ const titleTabs = async (items: any[], view: View, fetch?: Fetch): Promise<Found
 
 // exact: only a same-title film or person counts (for "X book" queries, where a book was asked for).
 const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean): Promise<Found> => {
+  const started = Date.now();
   const cast = castTerm(raw);
   const term = cast ?? raw.trim();
   if (!term) return NOTHING;
@@ -66,7 +72,7 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
     if (html) return { tabs: [tab(person.name || searchTerm, html)], complete: true };
   }
   const items = await mediaMatches(results, searchTerm, hasMediaIntent(raw, patterns), exact, ctx?.fetch);
-  return items.length ? titleTabs(items, view, ctx?.fetch) : NOTHING;
+  return items.length ? titleTabs(items, view, started + DESCRIPTION_UNTIL_MS, ctx?.fetch) : NOTHING;
 };
 
 export const tmdb: Source = {

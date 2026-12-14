@@ -2,6 +2,7 @@ import { wikipediaPageSummary } from "../../core/http.ts";
 import type { Fetch } from "../../core/types.ts";
 import { claimIds, entities, isQid, label, searchItems, wikidata } from "../../core/wikidata.ts";
 import { BOOK_TIMEOUT_MS, env, shorten } from "./env.ts";
+import { wikiCode } from "../../core/locale.ts";
 import { confidentMatch, search, type Doc } from "./openlibrary.ts";
 
 export type Work = { text: string; qid: string };
@@ -63,7 +64,7 @@ async function summaryFromIds(ids: string[], doc: Doc, lang: string, fetcher?: F
       .find((s) => /^\p{Script=Latin}[\p{Script=Latin}'’-]+$/u.test(s)) ?? "";
   // 5-letter prefix tolerates Dostoyevsky/Dostoyevski/Dostotvsky. No Latin name: Wikidata check only.
   const needle = spell(surname).slice(0, 5);
-  const sites = [...new Set([lang, "en"])];
+  const sites = [...new Set([wikiCode(lang), "en"])];
   const items = await entities(ids, { props: "sitelinks", sitefilter: sites.map((l) => `${l}wiki`).join("|") }, wdOptions(fetcher));
   // Sequential on purpose: the book is usually the first hit, and Wikimedia rate-limits bursts.
   for (const id of ids) {

@@ -1743,4 +1743,6 @@ test("a game only on itch.io gets its own card when it has enough ratings", asyn
   assert.equal((await run("celeste")).html, "", "fewer than 100 ratings");
   await itchSetup([{ ...CELESTE_ITCH, ratings: 99 }], { settings: { itchMinRatings: "50" } });
   assert.equal(nameOf((await run("celeste")).html), "Celeste", "the limit is a setting");
+  await itchSetup([CELESTE_ITCH], { wikidataSitelinks: { enwiki: "Skate 3" }, wikidataPlatform: "Q16338" });
+  assert.equal(titleHref((await run("celeste")).html), "https://maddymakesgamesinc.itch.io/celeste", "Wikidata's game of another name is not this one");
 });

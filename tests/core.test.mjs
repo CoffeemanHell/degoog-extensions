@@ -224,9 +224,15 @@ test("a list still downloading when the caches are cleared does not come back", 
   await clearCaches();
   const db = createRemoteDb({ name: "race-test", urls: ["https://example.test/list.txt"], parse: (t) => t.split("\n"), empty: () => [] });
   let answer;
-  const slow = () => new Promise((resolve) => (answer = resolve));
+  let started;
+  const begun = new Promise((resolve) => (started = resolve));
+  const slow = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+      started();
+    });
   const loading = db.load(slow);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await begun;
   const clearing = clearCaches();
   answer(new Response("old"));
   await loading;

@@ -118,21 +118,14 @@ const readList = async (list: string, fetcher: Fetch | null): Promise<Row[]> => 
   const rows: Row[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     if (page > 1) await wait(PAGE_DELAY_MS);
+    // A page that fails throws: half a list must not replace a whole one.
     const response = await httpGet(`https://itch.io/games/${list}?page=${page}&format=json`, {
       fetcher,
       timeoutMs: PAGE_TIMEOUT_MS,
       headers: { Accept: "application/json" },
-    }).catch((error: unknown) => {
-      debug(`itch.io ${list} page ${page}:`, error);
-      return null;
     });
-    if (!response?.ok) break;
-    let content: unknown;
-    try {
-      content = (JSON.parse(response.text) as { content?: unknown }).content;
-    } catch {
-      break;
-    }
+    if (!response.ok) throw new Error(`itch.io ${list} page ${page}: HTTP ${response.status}`);
+    const content = (JSON.parse(response.text) as { content?: unknown }).content;
     // A page with no game is past the list's end.
     if (typeof content !== "string" || !/class="game_cell[\s"]/.test(content)) break;
     rows.push(...parseItchPage(content));
@@ -154,7 +147,10 @@ let epoch = 0;
 
 const refresh = async (fetcher: Fetch | null) => {
   const started = epoch;
-  const rows = await download(fetcher);
+  const rows = await download(fetcher).catch((error: unknown) => {
+    debug("itch.io list:", error);
+    return [];
+  });
   // resetItch() ran meanwhile: this list belongs to before it.
   if (started !== epoch) return;
   if (!rows.length) {

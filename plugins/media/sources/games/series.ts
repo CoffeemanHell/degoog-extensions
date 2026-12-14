@@ -5,6 +5,7 @@ import { wikiSlug } from "./wiki.ts";
 import { MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 import type { Fetch } from "./types.ts";
 import { safeUrl } from "./util/url.ts";
+import { wikiCode } from "../../core/locale.ts";
 
 export type Series = { name: string; ordinal: string; url: string };
 /** `wikiUrl`: the game's Wikipedia page, in the page's language, else English; `itchUrl`: its itch.io page (P7294). */
@@ -38,7 +39,7 @@ type GameItem = {
 const wikipediaUrl = (site: string, page: string) => `https://${site.slice(0, -"wiki".length)}.wikipedia.org/wiki/${wikiSlug(page)}`;
 
 const loadGameItem = async (qid: string, fetcher: Fetch | null, language: string): Promise<GameItem> => {
-  const sites = [...new Set([`${language}wiki`, "enwiki"])];
+  const sites = [...new Set([`${wikiCode(language)}wiki`, "enwiki"])];
   const game = (await entities([qid], { props: "claims|descriptions|sitelinks", languages: language, sitefilter: sites.join("|") }, { fetcher }))[qid];
   const claim = seriesClaim(game);
   const site = sites.find((key) => game?.sitelinks?.[key]?.title) ?? "";
@@ -64,7 +65,7 @@ type Name = { label: string; site: string; page: string };
 
 /** Label and Wikipedia page (page's language, else English) of each item, in one request. */
 const loadNames = async (ids: string[], fetcher: Fetch | null, language: string): Promise<Record<string, Name>> => {
-  const sites = [...new Set([`${language}wiki`, "enwiki"])];
+  const sites = [...new Set([`${wikiCode(language)}wiki`, "enwiki"])];
   const items = await entities(ids, { props: "labels|sitelinks", languages: [...new Set([language, "en"])].join("|"), sitefilter: sites.join("|") }, { fetcher });
   return Object.fromEntries(
     ids.map((id) => {
