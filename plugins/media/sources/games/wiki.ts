@@ -89,11 +89,12 @@ type Entities = Record<string, { sitelinks?: Record<string, { title?: string }> 
 const wikidataGameSummary = async (title: string, hint: string, fetcher: Fetch | null, language: string) => {
   const platform = WIKIDATA_PLATFORMS[hint];
   if (!platform) return null;
+  const platformStatement = platform.split("|").map((item) => "P400=" + item).join("|");
   try {
     const search = new URLSearchParams({
       action: "query",
       list: "search",
-      srsearch: `haswbstatement:P31=Q7889 haswbstatement:${platform.split("|").map((item) => `P400=${item}`).join("|")} ${title}`,
+      srsearch: `haswbstatement:P31=Q7889 haswbstatement:${platformStatement} ${title}`,
       srlimit: "3",
       format: "json",
     });
