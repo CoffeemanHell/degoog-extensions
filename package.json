@@ -15,7 +15,7 @@
       "path": "plugins/media",
       "name": "Media",
       "description": "Movie, TV, book and game cards in one slot. TMDB (API key needed) with the source novel as a tab; books for an ISBN or \"1984 book\"; PC games from Steam, GOG or itch.io and console games (PS1-PS4, GameCube, Wii, Wii U, DS, 3DS, Switch) with emulator compatibility where it is known.",
-      "version": "1.10.2",
+      "version": "1.10.3",
       "type": "slot"
     }
   ],

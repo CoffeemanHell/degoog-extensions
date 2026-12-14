@@ -14,7 +14,7 @@ import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
-import { pcgwEngines, pcgwUrl } from "./pc/pcgw.ts";
+import { pcgwEngines, type Engine } from "./pc/pcgw.ts";
 import { infoboxCredits, MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 
 const EXTERNAL_ICON =
@@ -279,10 +279,15 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
   return `${linux} ${os("macOS", platforms.mac)} ${os("Windows", platforms.windows)}`;
 };
 
-/** "Engine  REDengine 3", linked to the game's PCGamingWiki page; no line when the page names none. */
-const engineLine = (appid: number, engines: string[] | null) =>
+/** "Engine  REDengine 3", each name linked to its engine's PCGamingWiki page; no line when the page names none. */
+const engineLine = (engines: Engine[] | null) =>
   engines?.length
-    ? [line("engine", `<a class="media-game-engine" href="${esc(pcgwUrl(appid))}" target="_blank" rel="noopener noreferrer">${esc(engines.join(", "))}</a>`)]
+    ? [
+        line(
+          "engine",
+          engines.map(({ name, url }) => `<a class="media-game-engine" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`).join(", "),
+        ),
+      ]
     : [];
 
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number, alsoOn: Console[] = []) => {
@@ -308,7 +313,7 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
     title: game.name,
     href: facts?.wikiUrl || steamUrl,
     lines: details
-      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...engineLine(game.appid, engines), ...creditLines(credits), ...seriesLine(facts?.series)]
+      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...engineLine(engines), ...creditLines(credits), ...seriesLine(facts?.series)]
       : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body: linksRow(
