@@ -70,7 +70,7 @@
       },
       "pcPlainSearch": {
         "label": "PC games on plain searches",
-        "description": "Show a PC game card when a search is exactly a popular Steam game's name. Every such search asks Steam; turn off to keep plain searches local."
+        "description": "Show a game card when a search is a game's name: a popular Steam or GOG game, or a console game (\"mario kart wii\"). Name searches ask Steam. Off: only title IDs (BLUS30464, RMCE01) open a game card."
       },
       "pcLooseMatches": {
         "label": "Similar names on plain searches",

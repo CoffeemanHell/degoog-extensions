@@ -71,7 +71,7 @@
       },
       "pcPlainSearch": {
         "label": "Düz aramalarda PC oyunları",
-        "description": "Arama, popüler bir Steam oyununun adıyla birebir aynıysa PC oyun kartı gösterir. Bu tür her arama Steam'e sorulur; düz aramaların yerel kalması için kapat."
+        "description": "Arama bir oyunun adıysa oyun kartı gösterir: popüler bir Steam veya GOG oyunu ya da bir konsol oyunu (\"mario kart wii\"). İsimle aramalar Steam'e sorulur. Kapalıyken yalnız oyun kimlikleri (BLUS30464, RMCE01) kart açar."
       },
       "pcLooseMatches": {
         "label": "Düz aramalarda benzer adlar",
