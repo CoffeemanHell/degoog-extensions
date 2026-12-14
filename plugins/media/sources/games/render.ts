@@ -498,28 +498,38 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
   const same = plain.hinted
     ? []
     : found.filter(({ rows, list }) => rows.length && !list).map(({ platform }) => platform).sort((a, b) => CONSOLE_ORDER.indexOf(a) - CONSOLE_ORDER.indexOf(b));
-  const lead = pcHasIt ? null : same.at(-1) ?? null;
-  const joined = same.filter((platform) => platform !== lead);
+  // No PC game: the newest console that gives a card leads; an older one is tried if it fails.
+  const consolePanel = async (): Promise<GameTab[]> => {
+    for (const platform of [...same].reverse()) {
+      const rows = found.find((search) => search.platform === platform)?.rows ?? [];
+      const others = same.filter((other) => other !== platform);
+      const panel = await renderPsResult(platform, rows, fetcher, context, until, others).catch(() => "");
+      if (panel) return [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }];
+    }
+    return [];
+  };
   // Steam's games, else the one GOG or itch.io game.
   const pcPanels = async (): Promise<GameTab[]> => {
-    const alsoOn = pcHasIt ? joined : [];
+    const alsoOn = pcHasIt ? same : [];
     if (gog) return [await renderGog(gog, fetcher, context, until, alsoOn)];
     if (itch) return [await renderItch(itch, fetcher, context, until, alsoOn)];
     return pcTabs(pcGames.slice(0, MAX_TABS), fetcher, context, until, { key: exact, platforms: alsoOn });
   };
-  const [psTabs, pcAll] = await Promise.all([
+  const [psTabs, leadTab, pcAll] = await Promise.all([
     Promise.all(
       found.map(async ({ platform, rows, list }): Promise<GameTab[]> => {
-        if (list && rows.length) return renderHintedResults(platform, rows, { title, key }, fetcher, context, until);
-        if (joined.includes(platform) || !rows.length) return [];
-        const alsoOn = platform === lead ? joined : [];
-        const panel = await renderPsResult(platform, rows, fetcher, context, until, alsoOn).catch(() => "");
+        if (!rows.length || same.includes(platform)) return [];
+        if (list) return renderHintedResults(platform, rows, { title, key }, fetcher, context, until);
+        // A hinted search of one exact name: that console's card, alone.
+        const panel = await renderPsResult(platform, rows, fetcher, context, until).catch(() => "");
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
+    pcHasIt ? [] : consolePanel(),
     pcPanels(),
   ]);
   // A hinted search has no PC tabs; it may fill the media slot's six.
   const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;
-  return [...pcAll.slice(0, Math.max(0, max - psTabs.length)), ...psTabs].slice(0, max);
+  const consoleTabs = [...leadTab, ...psTabs];
+  return [...pcAll.slice(0, Math.max(0, max - consoleTabs.length)), ...consoleTabs].slice(0, max);
 };

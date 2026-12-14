@@ -1,5 +1,5 @@
 import { cached } from "./util/cache.ts";
-import { normalizeName, safeUrl } from "./util/url.ts";
+import { safeUrl } from "./util/url.ts";
 import { getJson, httpGet, wikipediaPageSummary } from "../../core/http.ts";
 import { entities as wikidataEntities, isQid, searchItems } from "../../core/wikidata.ts";
 import { TTL, debug } from "./state.ts";
@@ -22,6 +22,9 @@ const withoutQualifier = (title: string) => {
 };
 
 /** `onlyExact`: no near names; for a small game a near name is usually another game. */
+/** Letters and digits of any script, accents dropped: "大神!" and "大神" share a key, "Pokémon" is "pokemon". */
+const matchKey = (name: string) => name.normalize("NFKD").toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+
 const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch | null, onlyExact = false): Promise<string[]> => {
   const query = new URLSearchParams({
     action: "query",
@@ -42,10 +45,10 @@ const searchWikipediaTitles = async (title: string, hint: string, fetcher: Fetch
     );
     if (exact.length || onlyExact) return exact;
     // No exact title: only a page whose name holds the game's, or the other way round ("2024 in video games" never).
-    const key = normalizeName(title);
+    const key = matchKey(title);
     return titles
       .filter((candidate) => {
-        const name = normalizeName(withoutQualifier(candidate));
+        const name = matchKey(withoutQualifier(candidate));
         return !!name && !!key && (name.includes(key) || key.includes(name));
       })
       .slice(0, 3);
