@@ -1626,3 +1626,35 @@ test("infobox credits: unclosed refs and comments do not stall the parser", () =
 test("infobox credits: a link shows the text after its first pipe, like Wikipedia", () => {
   assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = [[A|B|C]]\n}}"), { artist: ["B|C"] });
 });
+
+test("infobox credits: offsets survive letters that grow when lowercased (İ)", () => {
+  const text = "{{Infobox video game\n| director = Ali İnce<ref>note</ref>, Bora\n}}";
+  assert.deepEqual(_internals.parseInfoboxCredits(text), { director: ["Ali İnce", "Bora"] });
+});
+
+test("infobox credits: deeply nested templates do not stall the parser", () => {
+  const started = Date.now();
+  const nested = "{{efn|".repeat(20000) + "x" + "}}".repeat(20000);
+  assert.deepEqual(_internals.parseInfoboxCredits("{{Infobox video game\n| artist = Jen Zee" + nested + "\n}}"), { artist: ["Jen Zee"] });
+  assert.ok(Date.now() - started < 500, `${Date.now() - started} ms`);
+});
+
+test("game facts: a failed names request keeps the description and the enwiki page", async () => {
+  await _internals.clearCaches();
+  const stub = wikidataStub({
+    Q9: { claims: { P179: [claim("Q8", "2")], P57: [claim("Q7")] }, descriptions: { en: "1999 video game" }, sitelinks: { enwiki: "Nine" } },
+  });
+  const fetcher = async (url) => (new URL(url).searchParams.get("props") === "labels|sitelinks" ? new Response("", { status: 429 }) : stub(url));
+  const facts = await _internals.gameFacts("Q9", fetcher, "en");
+  assert.equal(facts.description, "1999 video game");
+  assert.equal(facts.enwiki, "Nine");
+});
+
+test("game facts: a long developer list leaves room for the director", async () => {
+  await _internals.clearCaches();
+  const developers = Array.from({ length: 60 }, (_, i) => claim(`Q${100 + i}`));
+  const entities = { Q9: { claims: { P178: developers, P57: [claim("Q7")] } }, Q7: { labels: { en: "Director Name" } } };
+  for (let i = 0; i < 60; i++) entities[`Q${100 + i}`] = { labels: { en: `Studio ${i}` } };
+  const facts = await _internals.gameFacts("Q9", wikidataStub(entities), "en");
+  assert.deepEqual(facts.credits.director, ["Director Name"]);
+});

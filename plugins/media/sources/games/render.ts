@@ -12,7 +12,7 @@ import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
 import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
-import { infoboxCredits, type Credits, type Role } from "./credits.ts";
+import { infoboxCredits, MAX_CREDIT_NAMES, type Credits, type Role } from "./credits.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
@@ -51,7 +51,6 @@ const wantsFacts = () => state.settings.showDetails;
 
 const wantsCredits = () => state.settings.showDetails && state.settings.showCredits;
 const CREDIT_ROLES: readonly Role[] = ["developer", "publisher", "director", "producer", "artist"];
-const MAX_CREDIT_NAMES = 3;
 
 /** One line per known role: "Developer  CD Projekt Red". */
 const creditLines = (credits: Credits) =>
@@ -246,15 +245,16 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
   const language = contentLanguage(context?.locale);
-  const [artwork, proton, gog, facts] = await Promise.all([
+  const factsTask = wantsFacts() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : Promise.resolve(null);
+  const [artwork, proton, gog, { facts, credits }] = await Promise.all([
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
-    wantsFacts() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : null,
+    // Credits start as soon as the facts are in, not after the cover and the other lookups.
+    factsTask.then(async (facts) => ({ facts, credits: await creditsOf(game, facts, fetcher, until) })),
   ]);
 
   const details = state.settings.showDetails;
-  const credits = await creditsOf(game, facts, fetcher, until);
   return card({
     poster: artwork?.url && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(artwork.url) : "",
     meta: [t("platform.pc"), ...describedMeta(facts, [esc(game.year), details ? esc(game.tags.join(", ")) : ""])],
@@ -352,16 +352,19 @@ const renderTarget = async (
       if (artwork?.title) game.name = artwork.title;
     }
     const language = contentLanguage(context?.locale);
-    const [artwork, wiki, emuWikiPage, named] = await Promise.all([
+    const wikiTask = wantsWiki() ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : Promise.resolve(null);
+    const [artwork, { wiki, facts, credits }, emuWikiPage, named] = await Promise.all([
       artworkTask,
-      wantsWiki() ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
+      // Facts and credits start as soon as the summary names the Wikidata item.
+      wikiTask.then(async (wiki) => {
+        const facts = await factsOf(wiki?.qid, fetcher, language, until);
+        return { wiki, facts, credits: await creditsOf({}, facts, fetcher, until) };
+      }),
       optional(findEmulatorWikiPage(game.platform, game.name, fetcher), until),
       platform.compat ? optional(platform.compat(game.name, fetcher), until) : null,
     ]);
     if (named?.compat) game.compat = named.compat;
     const emuWiki = named?.page ?? emuWikiPage;
-    const facts = await factsOf(wiki?.qid, fetcher, language, until);
-    const credits = await creditsOf({}, facts, fetcher, until);
 
     const coverUrl =
       artwork?.url && typeof context?.signProxyUrl === "function"
