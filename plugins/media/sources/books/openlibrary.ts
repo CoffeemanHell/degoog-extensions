@@ -67,10 +67,15 @@ export function confidentMatch(typed: string, doc: Doc, work: { qid?: string } |
   return sim >= 1 || (sim >= 0.9 && (doc.edition_count ?? 0) >= POPULAR_EDITIONS);
 }
 
-export const search = (params: Record<string, string>, fetcher?: Fetch): Promise<Doc[]> => {
-  const path = `/search.json?${new URLSearchParams({ ...params, fields: FIELDS })}`;
-  return env.cached(`search:${path}`, async () => (await get(`${API}${path}`, fetcher))?.docs ?? [], []);
-};
+const searchPath = (params: Record<string, string>) => `/search.json?${new URLSearchParams({ ...params, fields: FIELDS })}`;
+
+/** Uncached; throws when Open Library fails, so a caller can tell "no such book" from "no answer". */
+export const searchDocs = async (params: Record<string, string>, fetcher?: Fetch): Promise<Doc[]> =>
+  (await get(`${API}${searchPath(params)}`, fetcher))?.docs ?? [];
+
+/** Cached; a failure gives []. */
+export const search = (params: Record<string, string>, fetcher?: Fetch): Promise<Doc[]> =>
+  env.cached(`search:${searchPath(params)}`, () => searchDocs(params, fetcher), []);
 
 /** Edition cover from Inventaire (its entities merge Wikidata): an absolute image URL or "". */
 export async function fetchInventaireCover(isbn: string | null | undefined, fetcher?: Fetch): Promise<string> {

@@ -105,6 +105,19 @@ function assertNoInlineScript(html) {
   assert.doesNotMatch(html, /style="[^"]*display\s*:\s*none/);
 }
 
+test("an Open Library failure is not kept as 'this film has no book'", async () => {
+  // Records how long each entry is kept.
+  const kept = new Map();
+  slot.init({ template: "{{content}}", useCache: () => ({ get: async () => null, set: async (k, v, ms) => void kept.set(k, ms) }) });
+  slot.configure({ apiKey: "test-key" });
+  const working = adaptationFetch();
+  const fetch = async (url) => (new URL(url).hostname === "openlibrary.org" ? new Response("busy", { status: 503 }) : working(url));
+  await slot.execute("the silence of the lambs", { fetch });
+  const source = [...kept].find(([key]) => key.includes("based-on:P4947:274"));
+  assert.ok(source, "the lookup's answer is cached");
+  assert.ok(source[1] <= 5 * 60 * 1000, `kept for ${source[1]} ms: an error, retried in minutes, not a 6-hour miss`);
+});
+
 test("no 'based on' link means no book tab", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache });
   slot.configure({ apiKey: "test-key" });
