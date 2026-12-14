@@ -206,6 +206,9 @@ function fakeFetch({
   stalledPaths = [], delays = {}, // URL parts that never answer; ms of delay per host
   wikidataSitelinks = null, // e.g. { enwiki: "Skate 3" }: Wikidata knows the game with these pages
   wikidataPlatform = "Q10683", // the P400 item Wikidata lists the game on (PS3)
+  wikidataFacts = null, // QID → entity, as for wikidataStub: series, descriptions, credits
+  steamQids = {}, // Steam appid → QID (P1733)
+  wikidataStatus = 0, // e.g. 429: Wikidata refuses every request
 } = {}) {
   const calls = [];
   const urls = [];
@@ -251,6 +254,15 @@ function fakeFetch({
         ? json({ data: sgdbGames })
         : json({ data: [{ url: "https://cdn2.steamgriddb.com/grid/cover.png" }] });
     }
+    if (hostname === "www.wikidata.org" && wikidataStatus) return new Response("", { status: wikidataStatus });
+    if (hostname === "www.wikidata.org" && wikidataFacts) {
+      const params = new URL(url).searchParams;
+      const factsRequest = /claims|labels/.test(params.get("props") ?? "") || /P1733=/.test(params.get("srsearch") ?? "");
+      if (factsRequest) {
+        const hits = Object.fromEntries(Object.entries(steamQids).map(([appid, qid]) => [`haswbstatement:P1733=${appid}`, [qid]]));
+        return wikidataStub(wikidataFacts, { searchHits: hits })(url);
+      }
+    }
     if (hostname === "www.wikidata.org") return wikidataSitelinks ? wikidata(new URL(url)) : new Response("", { status: 404 });
     if (hostname === "en.wikipedia.org") {
       const params = new URL(url).searchParams;
@@ -261,7 +273,7 @@ function fakeFetch({
       }
       return pathname.endsWith("/api.php")
         ? json({ query: { search: [{ title: "Skate 3" }] } })
-        : json({ extract: "Skate 3 is a skateboarding video game." });
+        : json({ extract: "Skate 3 is a skateboarding video game.", wikibase_item: "Q1653694" });
     }
     if (hostname === "tr.wikipedia.org" && pathname.endsWith("/Skate_3_(oyun)")) {
       return json({ extract: "Skate 3, bir kaykay video oyunudur." });
@@ -1442,4 +1454,51 @@ test("no P179 means no series; descriptions stay in their language; a Steam app 
   assert.equal(await _internals.steamGameQid(292030, fetcher), "Q4267401");
   assert.equal(await _internals.steamGameQid(1, fetcher), null);
   assert.equal((await _internals.fetchWikiSummary("Mario Kart Wii", fetcher, "Wii"))?.qid, "Q838707");
+});
+
+/* ------------------------------ series line ------------------------------ */
+
+const GAME_FACTS = {
+  Q20: { claims: { P179: [claim("Q21", "1")] } },
+  Q21: { labels: { en: "Hollow Knight" }, sitelinks: { enwiki: "Hollow Knight (series)" } },
+  Q1653694: { claims: { P179: [claim("Q31789025", "3")] } },
+  Q31789025: { labels: { en: "Skate" }, sitelinks: { enwiki: "Skate (series)" } },
+};
+const seriesSetup = (settings = {}, options = {}) =>
+  setup({ settings, wikidataFacts: GAME_FACTS, steamQids: { 367520: "Q20" }, ...options });
+const seriesText = (html) => /class="media-game-series"[^>]*>([^<]*)</.exec(html)?.[1] ?? null;
+const factRequests = (fetcher) => fetcher.urls.filter((u) => /wikidata\.org/.test(u) && /props=claims|P1733/.test(decodeURIComponent(u))).length;
+
+test("every game card names its series and entry number", async () => {
+  await seriesSetup();
+  let { html } = await run("hollow knight");
+  assert.equal(seriesText(html), "Hollow Knight · #1", "Steam card");
+  assert.match(html, /href="https:\/\/en\.wikipedia\.org\/wiki\/Hollow_Knight_\(series\)"/);
+  assertTranslatable(html);
+  ({ html } = await run("fallout 2"));
+  assert.equal(seriesText(html), "Skate · #3", "GOG card, from its Wikipedia summary's item");
+  ({ html } = await run("BLUS30464"));
+  assert.equal(seriesText(html), "Skate · #3", "console card");
+  assertTranslatable(html);
+});
+
+test("the series line follows its toggles and costs nothing when off", async () => {
+  let fetcher = await seriesSetup({ showSeries: "false" });
+  assert.equal(seriesText((await run("hollow knight")).html), null);
+  assert.equal(factRequests(fetcher), 0, "no Wikidata request with the series off");
+  fetcher = await seriesSetup({ showDetails: "false" });
+  assert.equal(seriesText((await run("BLUS30464")).html), null);
+  assert.equal(factRequests(fetcher), 0, "no Wikidata request with the details off");
+  await seriesSetup({ showDescription: "false" });
+  const { html } = await run("BLUS30464");
+  assert.equal(seriesText(html), "Skate · #3", "the summary is still read for its item");
+  assert.doesNotMatch(html, /skateboarding video game/, "but its text is not shown");
+});
+
+test("a Wikidata outage keeps the card and its description", async () => {
+  await seriesSetup({}, { wikidataStatus: 429 });
+  const { html } = await run("BLUS30464");
+  assert.equal(nameOf(html), "Skate 3");
+  assert.match(html, /Skate 3 is a skateboarding video game\./);
+  assert.equal(seriesText(html), null);
 });

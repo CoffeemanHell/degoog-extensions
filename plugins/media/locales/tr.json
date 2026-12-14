@@ -61,6 +61,10 @@
         "label": "PCSX2 uyumluluğunu göster",
         "description": "PS2 oyunları için PCSX2 uyumluluk derecesini gösterir."
       },
+      "showSeries": {
+        "label": "Seriyi göster",
+        "description": "Oyunun serisini ve serideki numarasını gösterir (Wikidata'dan)."
+      },
       "pcPlainSearch": {
         "label": "Düz aramalarda PC oyunları",
         "description": "Arama, popüler bir Steam oyununun adıyla birebir aynıysa PC oyun kartı gösterir. Bu tür her arama Steam'e sorulur; düz aramaların yerel kalması için kapat."
@@ -125,7 +129,8 @@
         "steamDeck": "Steam Deck",
         "compatibilityDuckstation": "DuckStation uyumluluğu",
         "compatibilityAzahar": "Azahar uyumluluğu",
-        "compatibilityCemu": "Cemu uyumluluğu"
+        "compatibilityCemu": "Cemu uyumluluğu",
+        "series": "Seri"
       },
       "compat": {
         "unknown": "Bilinmiyor",

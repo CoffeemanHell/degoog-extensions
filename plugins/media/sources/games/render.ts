@@ -11,6 +11,7 @@ import { pcMatchKey, searchPc, steamLanguage } from "./pc/steam.ts";
 import { CARD_TIMEOUT_MS, I18N_NAMESPACE, MAX_TABS, debug, state } from "./state.ts";
 import type { Console, ConsoleCard, Ctx, Fetch, PcGame, Plain, Platform, Region, Row, Target, Wiki } from "./types.ts";
 import { fetchWikiSummary, findEmulatorWikiPage } from "./wiki.ts";
+import { gameFacts, steamGameQid, type GameFacts, type Series } from "./series.ts";
 
 const EXTERNAL_ICON =
   '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>';
@@ -29,6 +30,26 @@ const SHORT_NAMES: Readonly<Record<Console, string>> = Object.freeze({
 
 const line = (labelKey: string, valueHtml: string) =>
   `<div class="media-line">${labelled(t("labels." + labelKey), valueHtml)}</div>`;
+
+const wantsSeries = () => state.settings.showDetails && state.settings.showSeries;
+
+/** "Series  The Witcher · #3", linked to the series' page; no line without a series. */
+const seriesLine = (series: Series | null | undefined) =>
+  series
+    ? [
+        line(
+          "series",
+          `<a class="media-game-series" href="${esc(series.url)}" target="_blank" rel="noopener noreferrer">` +
+            `${esc(series.name)}${series.ordinal ? ` · #${esc(series.ordinal)}` : ""}</a>`,
+        ),
+      ]
+    : [];
+
+/** The Wikipedia summary is wanted for its text, or for the Wikidata item behind the series line. */
+const wantsWiki = () => state.settings.showDescription || wantsSeries();
+
+const factsOf = (qid: string | null | undefined, fetcher: Fetch | null, language: string, until: number) =>
+  wantsSeries() && qid ? optional(gameFacts(qid, fetcher, language), until) : Promise.resolve(null);
 
 const compatBadge = ({ tone, url }: { tone: string; url: string }) => {
   const className = `media-game-compat media-game-compat--${tone}`;
@@ -180,10 +201,12 @@ const renderOsList = ({ appid, platforms }: PcGame, proton: string | null) => {
 
 const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
   const steamUrl = `https://store.steampowered.com/app/${game.appid}/`;
-  const [artwork, proton, gog] = await Promise.all([
+  const language = contentLanguage(context?.locale);
+  const [artwork, proton, gog, facts] = await Promise.all([
     state.settings.showCover ? optional(resolveSteamArtwork(game.appid, fetcher), until) : null,
     state.settings.showDetails && !game.platforms.linux ? optional(protonTier(game.appid, fetcher), until) : null,
     optional(gogUrl(game.name, fetcher), until),
+    wantsSeries() ? optional(steamGameQid(game.appid, fetcher), until).then((qid) => factsOf(qid, fetcher, language, until)) : null,
   ]);
 
   const details = state.settings.showDetails;
@@ -192,7 +215,9 @@ const renderPcCard = async (game: PcGame, fetcher: Fetch | null, context: Ctx | 
     meta: [t("platform.pc"), esc(game.year), details ? esc(game.tags.join(", ")) : ""],
     title: game.name,
     href: steamUrl,
-    lines: details ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck))] : [],
+    lines: details
+      ? [line("platforms", renderOsList(game, proton)), line("steamDeck", renderDeckStatus(game.deck)), ...seriesLine(facts?.series)]
+      : [],
     plot: state.settings.showDescription ? esc(game.description) : "",
     body:
       `<div class="media-game-links">${storeLink(steamUrl, "steam", "viewSteam")}` +
@@ -215,27 +240,33 @@ const pcTabs = async (games: PcGame[], fetcher: Fetch | null, context: Ctx | und
 };
 
 /** A PC game Steam does not sell (often an older one), from GOG. */
-const gogTab = (game: GogGame, wiki: Wiki | null, context?: Ctx): GameTab => ({
+const gogTab = (game: GogGame, wiki: Wiki | null, facts: GameFacts | null, context?: Ctx): GameTab => ({
   label: game.year ? `${game.title} (PC, ${game.year})` : `${game.title} (PC)`,
   panel: card({
     poster: state.settings.showCover && game.cover && typeof context?.signProxyUrl === "function" ? context.signProxyUrl(game.cover) : "",
     meta: [t("platform.pc"), esc(game.year), state.settings.showDetails ? esc(game.genres.join(", ")) : ""],
     title: game.title,
     href: game.url,
-    lines: [],
+    lines: state.settings.showDetails ? seriesLine(facts?.series) : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: `<div class="media-game-links">${storeLink(game.url, "gog", "viewGog")}</div>`,
   }),
 });
+
+const renderGog = async (game: GogGame, fetcher: Fetch | null, context: Ctx | undefined, until: number) => {
+  const language = contentLanguage(context?.locale);
+  const wiki = wantsWiki() ? await optional(fetchWikiSummary(game.title, fetcher, "PC", language), until) : null;
+  return gogTab(game, wiki, await factsOf(wiki?.qid, fetcher, language, until), context);
+};
 
 const findGog = async (title: string, fetcher: Fetch | null, plain: Plain) => {
   const game = await gogGame(title, fetcher).catch(() => null);
   return game && (plain.intent || game.reviews >= GOG_MIN_REVIEWS) ? game : null;
 };
 
-type CardExtras = { wiki: Wiki | null; emuWiki: string | null; coverUrl: string; region: boolean };
+type CardExtras = { wiki: Wiki | null; facts: GameFacts | null; emuWiki: string | null; coverUrl: string; region: boolean };
 
-const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: CardExtras) => {
+const renderCard = (game: ConsoleCard, { wiki, facts, emuWiki, coverUrl, region }: CardExtras) => {
   const links = game.links(wiki, emuWiki);
 
   return card({
@@ -244,7 +275,9 @@ const renderCard = (game: ConsoleCard, { wiki, emuWiki, coverUrl, region }: Card
     title: game.name,
     href: links.page,
     // An unknown rating is no data: no line, same as a console with no emulator list.
-    lines: state.settings.showDetails && game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : [],
+    lines: state.settings.showDetails
+      ? [...(game.compat && game.compat.tone !== "unknown" ? [line(game.compat.labelKey, compatBadge(game.compat))] : []), ...seriesLine(facts?.series)]
+      : [],
     plot: state.settings.showDescription ? esc(wiki?.extract) : "",
     body: links.more
       ? `<a class="media-game-more" href="${esc(links.more)}" target="_blank" rel="noopener noreferrer">${t("viewPage")} ${EXTERNAL_ICON}</a>`
@@ -274,18 +307,19 @@ const renderTarget = async (
     const language = contentLanguage(context?.locale);
     const [artwork, wiki, emuWikiPage, named] = await Promise.all([
       artworkTask,
-      state.settings.showDescription ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
+      wantsWiki() ? optional(fetchWikiSummary(game.name, fetcher, platform.wikiHint, language), until) : null,
       optional(findEmulatorWikiPage(game.platform, game.name, fetcher), until),
       platform.compat ? optional(platform.compat(game.name, fetcher), until) : null,
     ]);
     if (named?.compat) game.compat = named.compat;
     const emuWiki = named?.page ?? emuWikiPage;
+    const facts = await factsOf(wiki?.qid, fetcher, language, until);
 
     const coverUrl =
       artwork?.url && typeof context?.signProxyUrl === "function"
         ? context.signProxyUrl(artwork.url)
         : "";
-    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, emuWiki, coverUrl, region }) };
+    return { label: `${game.name} (${SHORT_NAMES[game.platform]})`, panel: renderCard(game, { wiki, facts, emuWiki, coverUrl, region }) };
   } catch (error) {
     debug(`could not render ${id}:`, error);
     return null;
@@ -356,9 +390,7 @@ export const renderNameSearch = async ({ platforms, title, key, whole }: NameSea
         return panel ? [{ label: `${rows[0].name} (${SHORT_NAMES[platform]})`, panel }] : [];
       }),
     ).then((tabs) => tabs.flat()),
-    gog
-      ? [gogTab(gog, state.settings.showDescription ? await optional(fetchWikiSummary(gog.title, fetcher, "PC", contentLanguage(context?.locale)), until) : null, context)]
-      : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
+    gog ? [await renderGog(gog, fetcher, context, until)] : pcTabs((await pcSearch).slice(0, MAX_TABS), fetcher, context, until),
   ]);
   // A hinted search has no PC tabs; it may fill the media slot's six.
   const max = plain.hinted ? HINTED_MAX_TABS : MAX_TABS;

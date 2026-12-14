@@ -105,6 +105,15 @@ export const SETTINGS_SCHEMA: Field[] = [
     visibleWhen: { key: "showDetails", equals: "true" },
   },
   {
+    key: "showSeries",
+    label: "Show series",
+    type: "toggle",
+    default: "true",
+    fieldset: "Content",
+    description: "Name the game's series and its entry number (from Wikidata).",
+    visibleWhen: { key: "showDetails", equals: "true" },
+  },
+  {
     key: "pcPlainSearch",
     label: "PC games on plain searches",
     type: "toggle",
@@ -143,6 +152,7 @@ export type Settings = {
   showDetails: boolean;
   showCompatibility: boolean;
   showCompat: boolean;
+  showSeries: boolean;
   pcPlainSearch: boolean;
   pcLooseMatches: boolean;
   pcMinReviews: string;
