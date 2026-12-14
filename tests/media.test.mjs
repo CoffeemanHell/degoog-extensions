@@ -231,8 +231,8 @@ test("a person shows their filmography, 'X cast' shows the cast", async () => {
   assert.match(castCard, /imdb-cast-character">Forrest/);
   // The initial is its own element under the photo: it shows when the photo fails in every engine (Safari draws no ::after on a broken img).
   assert.match(castCard, /<div class="imdb-cast-photo-wrap"><span class="imdb-cast-initial">T<\/span><img [^>]*class="imdb-cast-photo"/);
-  // Sharp on a 2x screen: the photo tile is about 100 px wide, the poster 100 px.
-  assert.match(castCard, /image\.tmdb\.org\/t\/p\/h632\/hanks\.jpg/);
+  // The best image TMDB has: its sized files are heavily compressed.
+  assert.match(castCard, /image\.tmdb\.org\/t\/p\/original\/hanks\.jpg/);
   assertNoInlineScript(castCard);
 });
 
@@ -326,7 +326,7 @@ test("a title with its year finds the film of that year", async () => {
   };
   const { html } = await slot.execute("redline 2009", { fetch });
   assert.match(html, /media-title">Redline/);
-  assert.match(html, /image\.tmdb\.org\/t\/p\/w342\/redline\.jpg/, "the 2009 film, with a sharp poster");
+  assert.match(html, /image\.tmdb\.org\/t\/p\/original\/redline\.jpg/, "the 2009 film, with a sharp poster");
   assert.doesNotMatch(html, /media-tab-label/, "only the film of that year");
 });
 
