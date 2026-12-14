@@ -3,7 +3,7 @@ import type { Fetch } from "../../core/types.ts";
 import { claimIds, entities, isQid, label, searchItems, wikidata } from "../../core/wikidata.ts";
 import { BOOK_TIMEOUT_MS, env, shorten } from "./env.ts";
 import { wikiCode } from "../../core/locale.ts";
-import { confidentMatch, search, type Doc } from "./openlibrary.ts";
+import { confidentMatch, searchDocs, type Doc } from "./openlibrary.ts";
 
 export type Work = { text: string; qid: string };
 export type Facts = { genres: string[]; year: string; description: string };
@@ -110,7 +110,7 @@ const TMDB_PROP: Record<string, string> = { movie: "P4947", tv: "P4983" };
 export async function sourceBook(mediaType: string, tmdbId: string, fetcher?: Fetch): Promise<{ doc: Doc; qid: string } | null> {
   const prop = TMDB_PROP[mediaType];
   if (!prop || !/^\d+$/.test(tmdbId)) return null;
-  return env.cached(`source:${prop}:${tmdbId}`, async () => {
+  return env.cached(`based-on:${prop}:${tmdbId}`, async () => {
     const [film] = await searchItems(`haswbstatement:${prop}=${tmdbId}`, 1, wdOptions(fetcher));
     if (!film) return null;
     const basedOn = claimIds((await wikidata({ action: "wbgetclaims", entity: film, property: "P144" }, wdOptions(fetcher)))?.claims?.P144).slice(0, 3);
@@ -125,9 +125,12 @@ export async function sourceBook(mediaType: string, tmdbId: string, fetcher?: Fe
   }, null);
 }
 
-/** Open Library doc of a Wikidata work: by its Open Library id (P648), else an exact English-title search. */
+/**
+ * Open Library doc of a Wikidata work: by its Open Library id (P648), else an exact English-title search.
+ * An Open Library failure throws: sourceBook's cache then keeps it as an error for minutes, not as "no book".
+ */
 async function openLibraryDocOf(entity: any, fetcher?: Fetch): Promise<Doc | null> {
-  const first = async (params: Record<string, string>) => (await search({ ...params, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
+  const first = async (params: Record<string, string>) => (await searchDocs({ ...params, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
   const olid = (entity.claims.P648 ?? []).map((c: any) => c?.mainsnak?.datavalue?.value).find((v: unknown) => typeof v === "string" && /^OL\d+[MW]$/.test(v));
   const byId = olid ? await first({ q: olid.endsWith("W") ? `key:/works/${olid}` : `edition_key:${olid}` }) : null;
   if (byId) return byId;
