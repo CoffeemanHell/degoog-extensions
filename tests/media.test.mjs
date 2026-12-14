@@ -310,15 +310,16 @@ test("a title with its year finds the film of that year", async () => {
   slot.init({ template: "{{content}}", useCache: memoryCache, signProxyUrl: (url) => url });
   slot.configure({ apiKey: "test-key", pcPlainSearch: "false" });
   const json = (d) => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
-  const redlines = [
-    { id: 1, media_type: "movie", title: "Redline", release_date: "2007-04-13", popularity: 9, vote_count: 400 },
-    { id: 2, media_type: "movie", title: "Redline", release_date: "2009-10-09", popularity: 8, vote_count: 600, poster_path: "/redline.jpg" },
-  ];
+  // The 2009 anime: its TMDB date is the 2010 release, and a plain "redline" search does not list it on page one.
+  const anime = { id: 71883, title: "Redline", release_date: "2010-10-09", popularity: 8, vote_count: 600, poster_path: "/redline.jpg" };
+  const live = { id: 16392, media_type: "movie", title: "Redline", release_date: "2007-04-13", popularity: 9, vote_count: 400 };
   const fetch = async (url) => {
     const u = new URL(url);
-    if (u.pathname.endsWith("/search/multi")) return json({ results: u.searchParams.get("query") === "redline" ? redlines : [] });
-    if (u.pathname.endsWith("/movie/2")) return json({ ...redlines[1], credits: { cast: [] } });
-    if (u.pathname.endsWith("/movie/1")) return json({ ...redlines[0], credits: { cast: [] } });
+    const q = u.searchParams;
+    if (u.pathname.endsWith("/search/multi")) return json({ results: q.get("query") === "redline" ? [live] : [] });
+    if (u.pathname.endsWith("/search/movie")) return json({ results: q.get("query") === "redline" && q.get("year") === "2009" ? [anime] : [] });
+    if (u.pathname.endsWith("/search/tv")) return json({ results: [] });
+    if (u.pathname.endsWith("/movie/71883")) return json({ ...anime, credits: { cast: [] } });
     return json({});
   };
   const { html } = await slot.execute("redline 2009", { fetch });
