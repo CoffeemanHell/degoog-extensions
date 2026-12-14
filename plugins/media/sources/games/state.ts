@@ -88,11 +88,11 @@ export const SETTINGS_SCHEMA: Field[] = [
   },
   {
     key: "showCompatibility",
-    label: "Show emulator compatibility (RPCS3, PCSX2, ShadPS4, DuckStation, Azahar, Cemu)",
+    label: "Show emulator compatibility",
     type: "toggle",
     default: "true",
     fieldset: "Content",
-    description: "Show emulator compatibility for PS1, PS2, PS3, PS4, 3DS and Wii U games. Games with no data show no line.",
+    description: "RPCS3, PCSX2, ShadPS4, DuckStation, Azahar and Cemu compatibility for PS1, PS2, PS3, PS4, 3DS and Wii U games. Games with no data show no line.",
     visibleWhen: { key: "showDetails", equals: "true" },
   },
   {

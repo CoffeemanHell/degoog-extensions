@@ -54,8 +54,8 @@
         "description": "Ayrıntı satırlarını (uyumluluk, tür, platformlar) oyun adının altında listeler."
       },
       "showCompatibility": {
-        "label": "Emülatör uyumluluğunu göster (RPCS3, PCSX2, ShadPS4, DuckStation, Azahar, Cemu)",
-        "description": "PS1, PS2, PS3, PS4, 3DS ve Wii U oyunları için emülatör uyumluluğunu gösterir. Verisi olmayan oyunlarda satır görünmez."
+        "label": "Emülatör uyumluluğunu göster",
+        "description": "PS1, PS2, PS3, PS4, 3DS ve Wii U oyunları için RPCS3, PCSX2, ShadPS4, DuckStation, Azahar ve Cemu uyumluluğunu gösterir. Verisi olmayan oyunlarda satır görünmez."
       },
       "showSeries": {
         "label": "Seriyi göster",
