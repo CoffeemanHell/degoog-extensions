@@ -666,12 +666,15 @@ test("PC tab first, PlayStation tabs after", async () => {
   await setup({ steamApps: { 2161700: { name: "Persona 3 Reload", reviews: 30000, year: 2024, deck: 3, tagids: [],
     platforms: { windows: true, mac: false, steamos_linux: false } } } });
   const html = await pcHtml("persona 3");
-  assert.deepEqual(tabLabels(html), ["Persona 3 Reload (PC, 2024)", "Persona 3 (PS2)", "Persona 3 (PS3)"]);
+  assert.deepEqual(tabLabels(html), ["Persona 3 Reload (PC, 2024)", "Persona 3 (PS3)"], "another name: the consoles join each other, not the PC game");
+  assert.equal(alsoOn(html), "PS2");
 });
 
 test("Steam failing keeps PS results", async () => {
   await setup({ steamDown: true });
-  assert.match(await pcHtml("persona 3"), /SLUS-21621/);
+  const html = await pcHtml("persona 3");
+  assert.match(html, /BLUS31000/);
+  assert.equal(alsoOn(html), "PS2");
 });
 
 test("two tab blocks never share radio names", async () => {
@@ -801,10 +804,11 @@ const PERSONA_ON_STEAM = {
 test("plain search adds exact PlayStation matches as tabs", async () => {
   await setup({ steamApps: PERSONA_ON_STEAM, settings: { showDescription: "false" } });
   const { html } = await run("persona 3");
-  assert.deepEqual(tabLabels(html), ["Persona 3 (PC, 2024)", "Persona 3 (PS2)", "Persona 3 (PS3)"]);
-  const ps2 = html.split('class="media-tab-panel"')[2] ?? "";
-  assert.match(ps2, /SLUS-21621/);
-  assert.doesNotMatch(ps2, /SLPM-66445/, "\"Persona 3 [Japan]\" is not the exact name");
+  assert.deepEqual(tabLabels(html), [], "one game, one card: no tab bar");
+  assert.equal(nameOf(html), "Persona 3");
+  assert.match(html, /media-game-store--steam/, "the PC card");
+  assert.equal(alsoOn(html), "PS2 · PS3", "the consoles are a line on it, oldest first");
+  assert.doesNotMatch(html, /SLUS-21621/, "no console card behind it");
   assertTranslatable(html);
 });
 
@@ -828,11 +832,12 @@ test("plain search finds PS3 games in the local GameTDB list, with no platform w
   assert.deepEqual(fetcher.rpcs3NameSearches(), [], "only title-id requests reach rpcs3.net");
 });
 
-test("a console-only name on several platforms gives one tab per platform", async () => {
+test("a console-only name on several platforms is one card, the others named on it", async () => {
   await setup();
   const { html } = await run("persona 3");
-  const tabs = [...html.matchAll(/class="media-tab-label"[^>]*>([^<]*)/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ["Persona 3 (PS2)", "Persona 3 (PS3)"]);
+  assert.deepEqual(tabLabels(html), []);
+  assert.match(html, /BLUS31000/, "the newest console's card");
+  assert.equal(alsoOn(html), "PS2");
 });
 
 test("a PC match adds PS3 tabs from the local list too, not from rpcs3.net search", async () => {
@@ -1180,11 +1185,13 @@ test("region variants collapse to one US tab, DS by hint", async () => {
   assert.match((await run("mario kart 7")).html, /<span class="media-game-id">AMKE<\/span>/, "3DS by exact name");
 });
 
-test("one name on Wii U and Switch gives a tab for each", async () => {
+test("one name on Wii U and Switch is one card: the newest console's, the other a line on it", async () => {
   await setup({ noWikipedia: true }); // no Wikipedia page: links fall back to GameTDB
   const { html } = await run("the legend of zelda breath of the wild");
-  assert.deepEqual(tabLabels(html), ["The Legend of Zelda: Breath of the Wild (Wii U)", "The Legend of Zelda: Breath of the Wild (Switch)"]);
+  assert.deepEqual(tabLabels(html), []);
   assert.match(html, /gametdb\.com\/Switch\/AAAAA/);
+  assert.equal(alsoOn(html), "Wii U");
+  assertTranslatable(html);
   assert.equal(tabLabels((await run("breath of the wild nintendo switch")).html).length, 0, "single card has no tab bar");
   assert.match((await run("breath of the wild nintendo switch")).html, /AAAAA/);
 });
@@ -1313,7 +1320,8 @@ test("a stalled GOG does not cost the console fallback", async () => {
 test("a stalled Azahar list keeps the PC card and the 3DS card", { timeout: 15000 }, async () => {
   await setup({ steamApps: { 1: pcApp("Mario Kart 7", 5000, 2011) }, stalledPaths: ["/azahar-emu/"], settings: { showDescription: "false" } });
   const { html } = await run("mario kart 7");
-  assert.deepEqual(tabLabels(html), ["Mario Kart 7 (PC, 2011)", "Mario Kart 7 (3DS)"]);
+  assert.equal(nameOf(html), "Mario Kart 7");
+  assert.equal(alsoOn(html), "3DS");
   assert.deepEqual(compatLines(html), [], "no Azahar line without its list");
 });
 
@@ -1334,7 +1342,8 @@ test("a slow Steam match and a stalled RPCS3 keep the PC card and the PS3 card",
     settings: { showDescription: "false" },
   });
   const { html } = await run("skate 3");
-  assert.deepEqual(tabLabels(html), ["Skate 3 (PC, 2010)", "Skate 3 (PS3)"]);
+  assert.equal(nameOf(html), "Skate 3");
+  assert.equal(alsoOn(html), "PS3");
   assert.deepEqual(compatLines(html), [], "no RPCS3 line without its answer");
 });
 
@@ -1545,7 +1554,7 @@ test("the meta line uses the Wikidata description in the page's language, else s
   await seriesSetup();
   let meta = metaOf((await run("hollow knight")).html);
   assert.match(meta, /2017 metroidvania video game/);
-  assert.doesNotMatch(meta, /Metroidvania, Platformer/, "the description replaces the Steam tags");
+  assert.match(meta, /2017 metroidvania video game · Metroidvania, Platformer/, "the genres stay next to the description");
   assert.doesNotMatch(meta, /· 2017 ·/, "and the separate year");
   await seriesSetup();
   meta = metaOf((await slot.execute("hollow knight", { ...context, locale: "tr-TR" })).html);
@@ -1686,6 +1695,8 @@ test("game facts: a long developer list leaves room for the director", async () 
 
 /* --------------------- title link, itch.io icon and card --------------------- */
 
+/** The other platforms named on a card ("PS2 · PS3"), or null. */
+const alsoOn = (html) => /class="media-game-also">[^<]*?\}\} ([^<]*)</.exec(html)?.[1] ?? null;
 const titleHref = (html) => /href="([^"]*)"[^>]*class="media-title-link"/.exec(html)?.[1] ?? null;
 const itchIcon = (html) => /class="media-game-store media-game-store--itch" href="([^"]*)"/.exec(html)?.[1] ?? null;
 const HOLLOW_ITCH = { id: 7, title: "Hollow Knight", author: "Team Cherry", url: "https://teamcherry.itch.io/hollow-knight", ratings: 900 };

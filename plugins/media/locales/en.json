@@ -178,7 +178,8 @@
       },
       "viewSteam": "Steam",
       "viewGog": "GOG (DRM-free)",
-      "viewItch": "itch.io"
+      "viewItch": "itch.io",
+      "alsoOn": "Also on"
     }
   }
 }
