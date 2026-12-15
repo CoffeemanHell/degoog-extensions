@@ -28,7 +28,7 @@ const keywordPattern = (list: string) => {
     .map((w) => w.trim())
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replace(/\s+/g, String.raw`\s+`));
+    .map((w) => w.split(/\s+/).map((part) => RegExp.escape(part)).join(String.raw`\s+`));
   return words.length ? new RegExp(String.raw`(?<![\p{L}\p{N}])(${words.join("|")})(?![\p{L}\p{N}])`, "iu") : null;
 };
 
