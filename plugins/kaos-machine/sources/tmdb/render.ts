@@ -2,6 +2,7 @@ import { translator } from "../../core/locale.ts";
 import { accordion, card, labelled, titleLink } from "../../core/card.ts";
 import { esc } from "../../core/html.ts";
 import { state } from "./state.ts";
+import type { TmdbCollection, TmdbCredit, TmdbCredits, TmdbDetails, TmdbItem, TmdbRating, TmdbTranslations } from "./types.ts";
 
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
 // The best TMDB has: its sized WebP files are heavily compressed (w342 about 40 KB, the original poster 1.6 MB).
@@ -21,11 +22,13 @@ export const localeInfo = (locale?: string): Locale => {
   return { lang, region: m?.[2]?.toUpperCase() || DEFAULT_REGION };
 };
 
-const localized = (details: any, field: string, locale: Locale): string => {
+type TextField = keyof NonNullable<NonNullable<TmdbTranslations["translations"]>[number]["data"]>;
+
+const localized = (details: TmdbDetails | null, field: TextField, locale: Locale): string => {
   if (!locale.lang) return details?.[field] || "";
-  const matches = (details?.translations?.translations || []).filter((tr: any) => tr.iso_639_1 === locale.lang && tr.data?.[field]);
-  const match = matches.find((tr: any) => tr.iso_3166_1 === locale.region) || matches[0];
-  return match?.data[field] || details?.[field] || "";
+  const matches = (details?.translations?.translations || []).filter((tr) => tr.iso_639_1 === locale.lang && tr.data?.[field]);
+  const match = matches.find((tr) => tr.iso_3166_1 === locale.region) || matches[0];
+  return match?.data?.[field] || details?.[field] || "";
 };
 
 const imgUrl = (path: unknown, size: string) => {
@@ -34,20 +37,20 @@ const imgUrl = (path: unknown, size: string) => {
   return state.signProxy(`${IMAGE_BASE}/${size}${p.startsWith("/") ? p : "/" + p}`);
 };
 
-const year = (item: any) => String(item?.release_date || item?.first_air_date || "").slice(0, 4);
+const year = (item?: TmdbItem | null) => String(item?.release_date || item?.first_air_date || "").slice(0, 4);
 export const creditsKey = (mediaType: string) => (mediaType === "tv" ? "aggregate_credits" : "credits");
 const castHeading = (mediaType: string) => t(mediaType === "tv" ? "seriesCast" : "topBilledCast");
 const formatDate = (iso: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso));
 
-export const tabLabel = (item: any, mediaType: string) => {
+export const tabLabel = (item: TmdbItem, mediaType: string) => {
   const title = item.title || item.name || "";
   const y = year(item);
   const type = mediaType === "tv" ? "TV" : "Movie";
   return y ? `${title} (${type}, ${y})` : `${title} (${type})`;
 };
 
-const castStrip = (cast: any[]) =>
+const castStrip = (cast: TmdbCredit[]) =>
   cast
     .slice(0, 24)
     .map((c) => {
@@ -65,9 +68,9 @@ const castStrip = (cast: any[]) =>
     })
     .join("");
 
-const castBlock = (cast: any[]) => `<div class="imdb-cast-scroll"><div class="imdb-cast-strip">${castStrip(cast)}</div></div>`;
+const castBlock = (cast: TmdbCredit[]) => `<div class="imdb-cast-scroll"><div class="imdb-cast-strip">${castStrip(cast)}</div></div>`;
 
-const movieCards = (movies: any[]) =>
+const movieCards = (movies: TmdbItem[]) =>
   movies
     .slice(0, 30)
     .map((m) => {
@@ -80,11 +83,11 @@ const movieCards = (movies: any[]) =>
     })
     .join("");
 
-const seasons = (details: any, tmdbId: number) => {
-  const list = (details?.seasons || []).filter((s: any) => s.season_number > 0);
+const seasons = (details: TmdbDetails, tmdbId: number | undefined) => {
+  const list = (details?.seasons || []).filter((s) => (s.season_number ?? 0) > 0);
   if (!list.length) return "";
   const items = list
-    .map((s: any) => {
+    .map((s) => {
       const eps = s.episode_count || 0;
       const meta = [String(s.air_date || "").slice(0, 4), `${eps} episode${eps !== 1 ? "s" : ""}`].filter(Boolean).join(" · ");
       const poster = imgUrl(s.poster_path, POSTER_SIZE);
@@ -100,15 +103,15 @@ const seasons = (details: any, tmdbId: number) => {
   return accordion("Seasons", `${list.length} seasons`, items);
 };
 
-const certification = (details: any, mediaType: string, region: string) => {
-  const certOf = (r: any) => (mediaType === "tv" ? r?.rating : r?.release_dates?.find((d: any) => d.certification)?.certification);
-  const results: any[] = (mediaType === "tv" ? details?.content_ratings : details?.release_dates)?.results || [];
+const certification = (details: TmdbDetails, mediaType: string, region: string) => {
+  const certOf = (r?: TmdbRating) => (mediaType === "tv" ? r?.rating : r?.release_dates?.find((d) => d.certification)?.certification);
+  const results = (mediaType === "tv" ? details?.content_ratings : details?.release_dates)?.results || [];
   return certOf(results.find((r) => r.iso_3166_1 === region)) || certOf(results.find((r) => r.iso_3166_1 === DEFAULT_REGION)) || "";
 };
 
 const plural = (n: number, word: string) => `${n} ${t(n === 1 ? word : word + "s")}`;
 
-const length = (details: any, mediaType: string) => {
+const length = (details: TmdbDetails, mediaType: string) => {
   if (mediaType === "tv") {
     const s = details?.number_of_seasons;
     const e = details?.number_of_episodes;
@@ -120,12 +123,12 @@ const length = (details: any, mediaType: string) => {
   return h ? `${h}${t("hoursShort")} ${total % 60}${t("minutesShort")}` : `${total}${t("minutesShort")}`;
 };
 
-const crew = (details: any, mediaType: string) => {
+const crew = (details: TmdbDetails, mediaType: string) => {
   const byJob = (jobs: string[]) =>
-    [...new Set((details?.credits?.crew || []).filter((c: any) => jobs.includes(c.job)).map((c: any) => c.name))].slice(0, 3).join(", ");
+    [...new Set((details?.credits?.crew || []).filter((c) => jobs.includes(c.job ?? "")).map((c) => c.name))].slice(0, 3).join(", ");
   const parts =
     mediaType === "tv"
-      ? [[t("createdBy"), (details?.created_by || []).map((c: any) => c.name).slice(0, 3).join(", ")]]
+      ? [[t("createdBy"), (details?.created_by || []).map((c) => c.name).slice(0, 3).join(", ")]]
       : [[t("director"), byJob(["Director"])], [t("writer"), byJob(["Screenplay", "Writer"])]];
   return parts
     .filter(([, names]) => names)
@@ -133,7 +136,7 @@ const crew = (details: any, mediaType: string) => {
     .join(" · ");
 };
 
-const collectionLink = (details: any, collection: any, itemId: number) => {
+const collectionLink = (details: TmdbDetails, collection: TmdbCollection | null, itemId: number | undefined) => {
   const ref = details?.belongs_to_collection;
   if (!ref?.id) return "";
   const name = collection?.name || ref.name || "";
@@ -147,20 +150,20 @@ const collectionLink = (details: any, collection: any, itemId: number) => {
  * "1991 · R · 1h 58m · Crime, Thriller": year, plus details when that setting is on; the tab label names the type.
  * A Wikidata description ("2010 film directed by …") replaces the year and the genres.
  */
-const metaLine = (item: any, details: any, mediaType: string, locale: Locale, description: string) => {
+const metaLine = (item: TmdbItem, details: TmdbDetails, mediaType: string, locale: Locale, description: string) => {
   const status = details?.status && details.status !== "Released" ? details.status : "";
-  const genres = (details?.genres || []).map((g: any) => g.name).join(", ");
+  const genres = (details?.genres || []).map((g) => g.name).join(", ");
   const extra = state.opts.details
     ? [esc(certification(details, mediaType, locale.region)), length(details, mediaType), esc(status), esc(description || genres)]
     : [];
   return [description ? "" : esc(year(item) || year(details)), ...extra].filter(Boolean).join(" · ");
 };
 
-export const itemPanel = (item: any, details: any, mediaType: string, collection: any, { locale }: View, description = "") => {
+export const itemPanel = (item: TmdbItem, details: TmdbDetails, mediaType: string, collection: TmdbCollection | null, { locale }: View, description = "") => {
   const opts = state.opts;
   const title = item.title || item.name || details?.title || details?.name || "";
   const original = item.original_title || item.original_name || details?.original_title || details?.original_name || "";
-  const cast: any[] = details?.[creditsKey(mediaType)]?.cast || [];
+  const cast = details?.[creditsKey(mediaType)]?.cast || [];
   const tagline = opts.details ? localized(details, "tagline", locale) : "";
   const crewHtml = opts.crew ? crew(details, mediaType) : "";
   const people = `${cast.length} ${cast.length === 1 ? "person" : "people"}`;
@@ -183,7 +186,7 @@ export const itemPanel = (item: any, details: any, mediaType: string, collection
 };
 
 /** "X cast": a compact card for the first movie or show, with its cast. */
-export const castPanel = (item: any, mediaType: string, cast: any[]) =>
+export const castPanel = (item: TmdbItem, mediaType: string, cast: TmdbCredit[]) =>
   card({
     compact: true,
     poster: imgUrl(item.poster_path, POSTER_SIZE),
@@ -194,22 +197,22 @@ export const castPanel = (item: any, mediaType: string, cast: any[]) =>
   });
 
 /** A person's credits in their department (cast for actors), newest first: movies, then shows, at most 30. */
-export const filmography = (info: any, person: any) => {
+export const filmography = (info: TmdbDetails | null, person: TmdbItem) => {
   const dept = info?.known_for_department || person.known_for_department || "Acting";
-  const inDept = (c: any) => c.department === dept;
+  const inDept = (c: TmdbCredit) => c.department === dept;
   const useCrew = dept !== "Acting" && [info?.movie_credits, info?.tv_credits].some((l) => l?.crew?.some(inDept));
-  const credits = (list: any) => {
-    const seen = new Set();
-    return ((useCrew ? list?.crew?.filter(inDept) : list?.cast) || []).filter((c: any) => !seen.has(c.id) && seen.add(c.id));
+  const credits = (list?: TmdbCredits) => {
+    const seen = new Set<number | undefined>();
+    return ((useCrew ? list?.crew?.filter(inDept) : list?.cast) || []).filter((c) => !seen.has(c.id) && seen.add(c.id));
   };
-  const date = (c: any) => c.first_air_date || c.release_date || "";
-  const movies = credits(info?.movie_credits).map((c: any) => ({ ...c, media_type: "movie" })).filter((c: any) => c.title && c.release_date);
-  const shows = credits(info?.tv_credits).map((c: any) => ({ ...c, media_type: "tv" })).filter((c: any) => c.name && date(c));
-  const newest = (a: any, b: any) => date(b).localeCompare(date(a));
+  const date = (c: TmdbItem) => c.first_air_date || c.release_date || "";
+  const movies = credits(info?.movie_credits).map((c) => ({ ...c, media_type: "movie" })).filter((c) => c.title && c.release_date);
+  const shows = credits(info?.tv_credits).map((c) => ({ ...c, media_type: "tv" })).filter((c) => c.name && date(c));
+  const newest = (a: TmdbItem, b: TmdbItem) => date(b).localeCompare(date(a));
   return { dept, items: [...movies.sort(newest), ...shows.sort(newest)].slice(0, 30) };
 };
 
-export const personPanel = (info: any, person: any, name: string, { locale, dateLocale }: View) => {
+export const personPanel = (info: TmdbDetails | null, person: TmdbItem, name: string, { locale, dateLocale }: View) => {
   const { dept, items } = filmography(info, person);
   if (!items.length) return null;
   const href = `https://www.themoviedb.org/person/${person.id}`;

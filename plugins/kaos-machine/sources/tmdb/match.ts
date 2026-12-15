@@ -2,6 +2,7 @@ import { similarity, type Weights } from "../../core/match.ts";
 import type { Fetch } from "../../core/types.ts";
 import { apiOrNull } from "./api.ts";
 import { state } from "./state.ts";
+import type { TmdbItem, TmdbTranslations } from "./types.ts";
 
 export const TMDB_WEIGHTS: Weights = { exact: 1, prefix: 0.9, partialMax: 0.9 };
 const MAX_TABS = 5;
@@ -40,11 +41,13 @@ const MEDIA_KEYWORDS = keywordPattern(
 const patternsByTranslator = new WeakMap<object, { languages: number; patterns: RegExp[] }>();
 
 /** English keywords plus the kaos-machine-slot.keywords of every locale degoog loaded; rebuilt only when that set grows. */
-export const keywordPatterns = (t: any): RegExp[] => {
-  const banks = Object.values(t?.translations || {});
+type Translator = { translations?: Record<string, Record<string, { keywords?: string } | undefined> | undefined> };
+
+export const keywordPatterns = (t: unknown): RegExp[] => {
+  const banks = Object.values((t as Translator | undefined)?.translations || {});
   const known = t && typeof t === "object" ? patternsByTranslator.get(t) : undefined;
   if (known?.languages === banks.length) return known.patterns;
-  const lists = banks.map((bank: any) => bank?.["kaos-machine-slot"]?.keywords).filter(Boolean);
+  const lists = banks.map((bank) => bank?.["kaos-machine-slot"]?.keywords).filter(Boolean);
   const patterns = [keywordPattern(lists.join(",")), MEDIA_KEYWORDS].filter((p): p is RegExp => p !== null);
   if (t && typeof t === "object") patternsByTranslator.set(t, { languages: banks.length, patterns });
   return patterns;
@@ -55,12 +58,12 @@ export const hasMediaIntent = (query: string, patterns: RegExp[]) => patterns.so
 export const stripKeywords = (query: string, patterns: RegExp[]) =>
   patterns.reduce((q, p) => q.replace(new RegExp(p.source, `${p.flags}g`), ""), query).replace(/\s{2,}/g, " ").trim();
 
-const titlesOf = (r: any): string[] => [r.title || r.name, r.original_title || r.original_name].filter(Boolean);
+const titlesOf = (r: TmdbItem): string[] => [r.title || r.name, r.original_title || r.original_name].filter((t): t is string => Boolean(t));
 
-export const confident = (query: string, result: any, mediaIntent: boolean, exact = false) => {
+export const confident = (query: string, result: TmdbItem | undefined, mediaIntent: boolean, exact = false) => {
   if (!result) return false;
   const loose = !state.opts.exactTitle && !exact;
-  const sim = similarity(query, result.title || result.name, TMDB_WEIGHTS);
+  const sim = similarity(query, result.title || result.name || "", TMDB_WEIGHTS);
   const pop = result.popularity || 0;
   return (
     (sim >= 1 && pop >= 5) ||
@@ -71,13 +74,13 @@ export const confident = (query: string, result: any, mediaIntent: boolean, exac
   );
 };
 
-const allTitles = async (r: any, fetch?: Fetch) => {
-  const data = await apiOrNull(`${r.media_type}/${r.id}/translations`, fetch);
-  return [r.original_title, r.original_name, ...(data?.translations || []).map((tr: any) => tr.data?.title || tr.data?.name)].filter(Boolean);
+const allTitles = async (r: TmdbItem, fetch?: Fetch) => {
+  const data = await apiOrNull<TmdbTranslations>(`${r.media_type}/${r.id}/translations`, fetch);
+  return [r.original_title, r.original_name, ...(data?.translations || []).map((tr) => tr.data?.title || tr.data?.name)].filter(Boolean);
 };
 
 /** Movies and shows whose title matches, exact titles first, then by popularity; at most MAX_TABS, no duplicates. */
-export const mediaMatches = async (results: any[], term: string, mediaIntent: boolean, exact: boolean, fetch?: Fetch) => {
+export const mediaMatches = async (results: TmdbItem[], term: string, mediaIntent: boolean, exact: boolean, fetch?: Fetch) => {
   const media = results.filter((r) => r.media_type === "movie" || r.media_type === "tv");
   const today = new Date().toISOString().slice(0, 10);
   let matches = media
@@ -88,7 +91,7 @@ export const mediaMatches = async (results: any[], term: string, mediaIntent: bo
     const titles = await Promise.all(candidates.map((r) => allTitles(r, fetch)));
     matches = candidates.filter((r, i) => titles[i].some((title) => confident(term, { ...r, title }, true, exact)));
   }
-  const isExact = (r: any) => titlesOf(r).some((title) => similarity(term, title, TMDB_WEIGHTS) >= 1);
+  const isExact = (r: TmdbItem) => titlesOf(r).some((title) => similarity(term, title, TMDB_WEIGHTS) >= 1);
   const seen = new Set<string>();
   return matches
     .toSorted((a, b) => Number(isExact(b)) - Number(isExact(a)) || (b.popularity || 0) - (a.popularity || 0))

@@ -1,6 +1,6 @@
 import { wikipediaPageSummary } from "../../core/http.ts";
 import type { Fetch } from "../../core/types.ts";
-import { claimIds, entities, isQid, label, searchItems, wikidata } from "../../core/wikidata.ts";
+import { claimIds, entities, isQid, label, searchItems, wikidata, type Claim, type Entity } from "../../core/wikidata.ts";
 import { BOOK_TIMEOUT_MS, env, shorten } from "./env.ts";
 import { wikiCode } from "../../core/locale.ts";
 import { confidentMatch, searchDocs, type Doc } from "./openlibrary.ts";
@@ -21,9 +21,9 @@ export const spell = (s: string) => fold(s).replaceAll("kh", "h").replace(/[yj]/
 
 
 /** Earliest publication year (P577) of a Wikidata work: "+1972-00-00T00:00:00Z" → "1972". */
-export function earliestYear(claims: any[] | undefined): string {
+export function earliestYear(claims: Claim[] | undefined): string {
   const years = (claims ?? [])
-    .map((c) => /^\+(\d{3,4})-/.exec(c?.mainsnak?.datavalue?.value?.time ?? "")?.[1])
+    .map((c) => /^\+(\d{3,4})-/.exec((c?.mainsnak?.datavalue?.value as { time?: string } | undefined)?.time ?? "")?.[1])
     .filter(Boolean)
     .map(Number);
   return years.length ? String(Math.min(...years)) : "";
@@ -129,12 +129,13 @@ export async function sourceBook(mediaType: string, tmdbId: string, fetcher?: Fe
  * Open Library doc of a Wikidata work: by its Open Library id (P648), else an exact English-title search.
  * An Open Library failure throws: sourceBook's cache then keeps it as an error for minutes, not as "no book".
  */
-async function openLibraryDocOf(entity: any, fetcher?: Fetch): Promise<Doc | null> {
+async function openLibraryDocOf(entity: Entity, fetcher?: Fetch): Promise<Doc | null> {
   const first = async (params: Record<string, string>) => (await searchDocs({ ...params, limit: "1" }, fetcher)).find((d) => d?.key && d?.title);
-  const olid = (entity.claims.P648 ?? []).map((c: any) => c?.mainsnak?.datavalue?.value).find((v: unknown) => typeof v === "string" && /^OL\d+[MW]$/.test(v));
+  const olid = (entity.claims?.P648 ?? []).map((c) => c?.mainsnak?.datavalue?.value).find((v): v is string => typeof v === "string" && /^OL\d+[MW]$/.test(v));
   const byId = olid ? await first({ q: olid.endsWith("W") ? `key:/works/${olid}` : `edition_key:${olid}` }) : null;
   if (byId) return byId;
   const label = entity.labels?.en?.value;
-  const byTitle = label ? await first({ title: label }) : null;
+  if (!label) return null;
+  const byTitle = await first({ title: label });
   return byTitle && confidentMatch(label, byTitle, null) ? byTitle : null;
 }
