@@ -209,7 +209,7 @@ export const filmography = (info: TmdbDetails | null, person: TmdbItem) => {
   const movies = credits(info?.movie_credits).map((c) => ({ ...c, media_type: "movie" })).filter((c) => c.title && c.release_date);
   const shows = credits(info?.tv_credits).map((c) => ({ ...c, media_type: "tv" })).filter((c) => c.name && date(c));
   const newest = (a: TmdbItem, b: TmdbItem) => date(b).localeCompare(date(a));
-  return { dept, items: [...movies.sort(newest), ...shows.sort(newest)].slice(0, 30) };
+  return { dept, items: [...movies.toSorted(newest), ...shows.toSorted(newest)].slice(0, 30) };
 };
 
 export const personPanel = (info: TmdbDetails | null, person: TmdbItem, name: string, { locale, dateLocale }: View) => {
