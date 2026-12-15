@@ -6,3 +6,11 @@
   font-display: swap;
   src: url("fonts/IBMPlexMono-Bold.woff2") format("woff2");
 }
+
+/* The settings gear spins on hover or keyboard focus, in CSS instead of mouse handlers on the icon. */
+@media (prefers-reduced-motion: no-preference) {
+  #nav-settings-results:hover .fa-gear,
+  #nav-settings-results:focus-visible .fa-gear {
+    animation: fa-spin 2s linear infinite;
+  }
+}
