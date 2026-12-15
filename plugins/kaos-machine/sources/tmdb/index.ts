@@ -7,6 +7,7 @@ import { description as wikidataDescription } from "../../core/wikidata.ts";
 import { castTerm, confident, hasMediaIntent, keywordPatterns, mediaMatches, NON_MEDIA_PATTERNS, stripKeywords } from "./match.ts";
 import { castPanel, creditsKey, itemPanel, localeInfo, personPanel, tabLabel, type View } from "./render.ts";
 import { DEFAULT_MIN_VOTES, state, TTL, type Opts } from "./state.ts";
+import type { TmdbCollection, TmdbCredits, TmdbDetails, TmdbItem, TmdbList } from "./types.ts";
 
 const DEFAULT_LANG = "en-US";
 // The description waits only this long after the search began: the whole answer has 9 s.
@@ -14,11 +15,11 @@ const DESCRIPTION_UNTIL_MS = 7500;
 
 const tab = (label: string, html: string, score = 1, ref?: Tab["ref"]): Tab => ({ label, html, score, ref });
 
-const castTabs = async (results: any[], fetch?: Fetch): Promise<Found> => {
+const castTabs = async (results: TmdbItem[], fetch?: Fetch): Promise<Found> => {
   const item = results.find((r) => r.media_type === "movie" || r.media_type === "tv") || results[0];
   if (!item?.id) return NOTHING;
   const mediaType = item.media_type || "movie";
-  const credits = await api(`${mediaType}/${item.id}/${creditsKey(mediaType)}`, fetch);
+  const credits = await api<TmdbCredits>(`${mediaType}/${item.id}/${creditsKey(mediaType)}`, fetch);
   return { tabs: [tab(item.title || item.name || "", castPanel(item, mediaType, credits?.cast || []))], complete: true };
 };
 
@@ -27,7 +28,7 @@ const NOTHING: Found = { tabs: [], complete: true };
 
 // A failed details request drops only its own tab; the answer is then marked incomplete and not cached.
 // A description that did not come in time keeps its tab but is not cached either, so the next search can get it.
-const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch): Promise<Found> => {
+const titleTabs = async (items: TmdbItem[], view: View, until: number, fetch?: Fetch): Promise<Found> => {
   const translations = view.locale.lang ? ",translations" : "";
   let late = false;
   const describe = async (qid: unknown) => {
@@ -40,12 +41,12 @@ const titleTabs = async (items: any[], view: View, until: number, fetch?: Fetch)
     items.map(async (item, rank): Promise<Tab | null> => {
       const mediaType = item.media_type || "movie";
       const ratings = mediaType === "tv" ? "content_ratings" : "release_dates";
-      const details = await api(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings},external_ids${translations}`, fetch).catch(() => null);
+      const details = await api<TmdbDetails>(`${mediaType}/${item.id}?append_to_response=${creditsKey(mediaType)},${ratings},external_ids${translations}`, fetch).catch(() => null);
       if (!details) return null;
       const collectionId = state.opts.collection && details?.belongs_to_collection?.id;
       // The Wikidata description ("2010 film directed by …") stands in for year and genres; only in the page's language.
       const [collection, description] = await Promise.all([
-        collectionId ? apiOrNull(`collection/${collectionId}`, fetch) : null,
+        collectionId ? apiOrNull<TmdbCollection>(`collection/${collectionId}`, fetch) : null,
         state.opts.details ? describe(details?.external_ids?.wikidata_id) : "",
       ]);
       // Rank, not raw similarity: keeps TMDB's exact-first, then popularity order when tabs are merged.
@@ -68,12 +69,12 @@ const datedMatches = async (term: string, exact: boolean, fetch?: Fetch) => {
   if (!dated || !title) return [];
   const query = encodeURIComponent(title);
   const [movies, shows] = await Promise.all([
-    api(`search/movie?query=${query}&year=${dated[1]}`, fetch),
-    api(`search/tv?query=${query}&first_air_date_year=${dated[1]}`, fetch),
+    api<TmdbList>(`search/movie?query=${query}&year=${dated[1]}`, fetch),
+    api<TmdbList>(`search/tv?query=${query}&first_air_date_year=${dated[1]}`, fetch),
   ]);
   const results = [
-    ...(movies?.results ?? []).map((r: any) => ({ ...r, media_type: "movie" })),
-    ...(shows?.results ?? []).map((r: any) => ({ ...r, media_type: "tv" })),
+    ...(movies?.results ?? []).map((r) => ({ ...r, media_type: "movie" })),
+    ...(shows?.results ?? []).map((r) => ({ ...r, media_type: "tv" })),
   ];
   // The filter also lets through films with only a later release that year ("redline 2009" gives the 2007 film).
   const ofYear = results.filter((r) => String(r.release_date || r.first_air_date || "").startsWith(dated[1]));
@@ -92,12 +93,12 @@ const search = async (raw: string, ctx: Ctx, patterns: RegExp[], exact: boolean)
     dateLocale: /^[a-z]{2}(-[a-z]{2})?$/i.test(ctx?.locale ?? "") ? (ctx.locale as string) : DEFAULT_LANG,
   };
   // api() throws on a TMDB failure, so the empty answer is not cached.
-  const results: any[] = (await api(`search/multi?query=${encodeURIComponent(searchTerm)}`, ctx?.fetch))?.results || [];
+  const results = (await api<TmdbList>(`search/multi?query=${encodeURIComponent(searchTerm)}`, ctx?.fetch))?.results || [];
   if (cast !== null) return castTabs(results, ctx?.fetch);
 
   const person = results.find((r) => r.media_type === "person");
   if (person?.id && confident(searchTerm, person, false, exact)) {
-    const info = await apiOrNull(`person/${person.id}?append_to_response=movie_credits,tv_credits${view.locale.lang ? ",translations" : ""}`, ctx?.fetch);
+    const info = await apiOrNull<TmdbDetails>(`person/${person.id}?append_to_response=movie_credits,tv_credits${view.locale.lang ? ",translations" : ""}`, ctx?.fetch);
     const html = personPanel(info, person, person.name || searchTerm, view);
     if (html) return { tabs: [tab(person.name || searchTerm, html)], complete: true };
   }

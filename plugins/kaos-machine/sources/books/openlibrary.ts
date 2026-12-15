@@ -82,7 +82,7 @@ export async function fetchInventaireCover(isbn: string | null | undefined, fetc
   if (!isbn) return "";
   return env.cached(`inventaire:${isbn}`, async () => {
     const data = await get(`${INVENTAIRE}/api/entities/by-uris?uris=isbn:${isbn}`, fetcher);
-    const path = (Object.values(data?.entities ?? {})[0] as any)?.image?.url;
+    const path = (Object.values(data?.entities ?? {})[0] as { image?: { url?: string } } | undefined)?.image?.url;
     return typeof path === "string" && /^\/img\/entities\/[0-9a-f]{40}$/.test(path) ? `${INVENTAIRE}${path}` : "";
   }, "");
 }
