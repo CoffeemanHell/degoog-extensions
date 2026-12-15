@@ -1,0 +1,13 @@
+{
+  "name": "kaosearch",
+  "author": "coffeelover",
+  "description": "Custom branding: kaosearch name and logo.",
+  "css": "style.css",
+  "html": {
+    "layout": "layout.html"
+  },
+  "templates": {
+    "home-logo": "templates/home-logo.html",
+    "search-header": "templates/search-header.html"
+  }
+}
