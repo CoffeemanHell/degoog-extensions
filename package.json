@@ -1,6 +1,6 @@
 {
   "name": "kao-sources",
-  "description": "Game, movie and book lookup plugins for degoog search.",
+  "description": "Game, movie and book lookup plugins and the kaosearch theme for degoog search.",
   "author": "coffeelover",
   "repo-image": "https://raw.githubusercontent.com/CoffeemanHell/kao-sources/main/logo.png",
   "license": "AGPL-3.0-only",
@@ -19,6 +19,14 @@
       "version": "1.12.1",
       "minDegoogVersion": "1.3.0",
       "type": "slot"
+    }
+  ],
+  "themes": [
+    {
+      "path": "themes/kaosearch",
+      "name": "kaosearch",
+      "description": "kaosearch name and logo; click the logo three times for a kaomoji.",
+      "version": "1.0.0"
     }
   ],
   "devDependencies": {

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="__LANG_ATTR__" __THEME_ATTRS__ __RTL_SUPPORT__>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="kaosearch search." />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="__THEME_PATH__/favicon.svg"
+    />
+    <link
+      rel="manifest"
+      href="/public/favicon/site.webmanifest"
+      crossorigin="use-credentials"
+    />
+    <link
+      rel="search"
+      type="application/opensearchdescription+xml"
+      title="kaosearch"
+      href="/opensearch.xml"
+    />
+    <title>kaosearch</title>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        var r = document.documentElement;
+        if (t === "light") r.dataset.theme = "light";
+        else if (t === "dark") r.dataset.theme = "dark";
+        else {
+          var m = window.matchMedia("(prefers-color-scheme: dark)");
+          r.dataset.theme = m.matches ? "dark" : "light";
+        }
+      })();
+    </script>
+    <link
+      rel="preload"
+      href="/public/themes/degoog-theme/fonts/google-sans/static/GoogleSans-Medium.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="modulepreload" href="/public/app.js?v=__APP_VERSION__" />
+    <link
+      rel="stylesheet"
+      href="/public/themes/degoog-theme/style.css?v=__APP_VERSION__"
+    />
+    __THEME_CSS__ __PLUGIN_ASSETS__ __CUSTOM_CSS__
+  </head>
+  <body __BODY_CLASS__>
+    __PAGE_CONTENT__ __THEME_TEMPLATES__
+    <script type="module" src="/public/app.js?v=__APP_VERSION__"></script>
+
+    <script>
+      (function () {
+        const kaomojis = [
+          '(◕‿◕)',
+          '(⌐■_■)',
+          '(*/ω＼*)',
+          '(ㆆ_ㆆ)',
+          '₍ᐢ•ﻌ•ᐢ₎',
+          '(´・ᴗ・`)',
+          '(¬‿¬)',
+          'ʕ•ᴥ•ʔ',
+          '(づ｡◕‿‿◕｡)づ',
+          '╰(▔∀▔)╯',
+          '( ´ー`)',
+          '٩(◕‿◕｡)۶',
+          '(*￣ii￣)',
+          '|･ω･)',
+          '(・・ ) ?',
+          '( ͡° ʖ̯ ͡°)',
+        ];
+
+        const STORAGE_KEY_EXPIRES = 'kaosearch_kaomoji_expires';
+        const STORAGE_KEY_INDEX = 'kaosearch_kaomoji_index';
+        const TWELVE_HOURS = 12 * 60 * 60 * 1000;
+        const REQUIRED_CLICKS = 3;
+
+        let clickCount = 0;
+
+        function isUnlocked() {
+          const expiresAt = localStorage.getItem(STORAGE_KEY_EXPIRES);
+          return expiresAt && Date.now() < Number(expiresAt);
+        }
+
+        function getCurrentIndex() {
+          // A stored index past the end (the list got shorter) or not a number starts over.
+          const idx = Number(localStorage.getItem(STORAGE_KEY_INDEX));
+          return Number.isInteger(idx) && idx >= 0 ? idx % kaomojis.length : 0;
+        }
+
+        function updateAllLogos(val) {
+          const targets = document.querySelectorAll('#kaosearch-text, .logo text, .results-logo text');
+          targets.forEach(el => {
+            if (el.textContent !== val) {
+              el.textContent = val;
+            }
+          });
+        }
+
+        function syncLogos() {
+          if (isUnlocked()) {
+            updateAllLogos(kaomojis[getCurrentIndex()]);
+          } else {
+            updateAllLogos('kaosearch');
+          }
+        }
+
+        const observer = new MutationObserver(syncLogos);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+        syncLogos();
+
+        document.addEventListener('click', function (e) {
+          if (e.target.closest('.results-logo')) return;
+
+          const logo = e.target.closest('.logo');
+          if (!logo) return;
+
+          logo.style.transition = 'transform 0.1s ease';
+          logo.style.transform = 'scale(0.92)';
+          setTimeout(() => {
+            logo.style.transform = 'scale(1)';
+          }, 100);
+
+          if (isUnlocked()) {
+            let nextIndex = (getCurrentIndex() + 1) % kaomojis.length;
+            localStorage.setItem(STORAGE_KEY_INDEX, nextIndex);
+            updateAllLogos(kaomojis[nextIndex]);
+          } else {
+            clickCount++;
+            if (clickCount >= REQUIRED_CLICKS) {
+              const expireTime = Date.now() + TWELVE_HOURS;
+              localStorage.setItem(STORAGE_KEY_EXPIRES, expireTime);
+              localStorage.setItem(STORAGE_KEY_INDEX, 0);
+              updateAllLogos(kaomojis[0]);
+              clickCount = 0;
+            }
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
