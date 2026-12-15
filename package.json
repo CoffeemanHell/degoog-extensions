@@ -26,7 +26,7 @@
       "path": "themes/kaosearch",
       "name": "kaosearch",
       "description": "kaosearch name and logo; click the logo three times for a kaomoji.",
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ],
   "devDependencies": {

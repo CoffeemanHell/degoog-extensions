@@ -14,3 +14,8 @@
     animation: fa-spin 2s linear infinite;
   }
 }
+
+/* No "degoog Search" or "I'm Feeling Lucky" buttons on the home page; Enter still submits the search. */
+#search-form-home .button-row {
+  display: none;
+}
